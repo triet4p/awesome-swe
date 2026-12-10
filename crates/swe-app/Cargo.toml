@@ -4,3 +4,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[dependencies]
+swe-adapter = { path = "../swe-adapter" }
+swe-check = { path = "../swe-check" }
+swe-context = { path = "../swe-context" }
+swe-model = { path = "../swe-model" }
