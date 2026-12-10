@@ -7,6 +7,10 @@ name = "swe-adapter"
 version = "0.1.0"
 
 [[package]]
+name = "swe-app"
+version = "0.1.0"
+
+[[package]]
 name = "swe-check"
 version = "0.1.0"
 
@@ -28,6 +32,10 @@ version = "0.1.0"
 
 [[package]]
 name = "swe-registry"
+version = "0.1.0"
+
+[[package]]
+name = "swe-report"
 version = "0.1.0"
 
 [[package]]
