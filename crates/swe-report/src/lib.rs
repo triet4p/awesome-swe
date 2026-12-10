@@ -1,12 +1,18 @@
 //! Formatting of check reports: JSON for machines, plain text for
-//! people.
+//! people, and generated Markdown for the active rule catalog.
 //!
 //! Formatting only. The verdict, findings, and runs are taken from
 //! the [`Report`] exactly as recorded; nothing is re-derived,
 //! dropped, or invented here. A report with no runs formats as a
-//! report with no runs, never as a completed one.
+//! report with no runs, never as a completed one. Catalog
+//! rendering takes caller-mapped [`rules_markdown::RuleDocView`]s
+//! and no counter snapshot, so absent counters stay absent.
+
+pub mod rules_markdown;
 
 use swe_model::{Report, RunStatus, Verdict};
+
+pub use rules_markdown::{RuleDocView, render_rules_markdown};
 
 /// Serialize a report as one JSON object.
 pub fn to_json(report: &Report) -> Result<String, String> {
