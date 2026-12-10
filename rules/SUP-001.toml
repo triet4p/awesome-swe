@@ -1,0 +1,6 @@
+id = "SUP-001"
+title = "Require specific Python lint suppressions"
+axis = "legibility"
+language = "python"
+severity = "error"
+verifier = "built-in"
