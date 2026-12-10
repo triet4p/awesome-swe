@@ -272,7 +272,11 @@ fn check_shipped_catalog(
 
 /// Run the built `aw-swe` binary. A spawn failure is infrastructure
 /// (exit 2 at suite level); any exit code it returns is evidence the
-/// calling case asserts.
+/// calling case asserts. The wrong-version Ruff validated during
+/// preflight is propagated to every child through
+/// `AW_SWE_TEST_WRONG_RUFF` unless a case overrides it, so the
+/// doctor pin replay in each child sees the same real executable
+/// without relying on inherited process environment.
 pub(crate) fn run_aw(
     services: &Services,
     cwd: &Path,
@@ -281,6 +285,7 @@ pub(crate) fn run_aw(
 ) -> Result<CmdOut, String> {
     let mut cmd = base_command(&services.aw_exe);
     cmd.current_dir(cwd).args(args);
+    cmd.env("AW_SWE_TEST_WRONG_RUFF", &services.wrong_ruff_exe);
     for (key, value) in env_overrides {
         cmd.env(key, value);
     }

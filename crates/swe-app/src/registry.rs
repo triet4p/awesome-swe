@@ -18,11 +18,12 @@ use serde::Serialize;
 use swe_model::counters::{Evaluation, consecutive_clean_evaluations};
 use swe_registry::{
     Diagnostic, DoctorOptions, FixtureReceipt, KNOWN_VERIFIERS, RetirementEvidence, RuleRecord,
-    Status, TransitionContext, VERIFIER_GRANTS, VERIFIER_SCOPE, VERIFIER_SUPPRESSION,
+    Status, TransitionContext, VERIFIER_GRANTS, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION,
     lint_catalog_at, parse_record, validate_against_previous,
 };
 
 pub mod grants;
+pub mod pin;
 
 /// Fixture replay receipt for one active rule, as observed by running
 /// its bound predicate over the red and green fixture trees.
@@ -47,10 +48,14 @@ pub struct DoctorOutcome {
     pub exit_code: i32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum PinFailure {
     VersionMismatch,
     MissingTool,
+    /// A replay precondition (for example a missing or invalid
+    /// wrong-version Ruff for the pin replay) was not met, so the
+    /// replay could not run at all; doctor exits `2`.
+    Precondition(String),
 }
 
 struct ReplayOutcome {
@@ -113,6 +118,7 @@ pub fn doctor(
             VERIFIER_GRANTS => {
                 grants::replay_grants(catalog_root, record, &records, now_epoch_seconds)
             }
+            VERIFIER_PIN => pin::replay_pin(catalog_root, record),
             _ => continue,
         };
         let receipt = outcome.receipt.clone();
@@ -127,15 +133,20 @@ pub fn doctor(
         receipts.push(receipt.clone());
         if let Some(pin) = outcome.pin {
             pin_incomplete = true;
-            let (code, message) = match pin {
+            let (code, message): (&str, String) = match pin {
                 PinFailure::VersionMismatch => (
                     "version_mismatch",
                     "fixture replay did not complete: the Ruff on PATH is not the \
-                     pinned version, so no fixture result is recognized",
+                     pinned version, so no fixture result is recognized"
+                        .to_string(),
                 ),
                 PinFailure::MissingTool => (
                     "missing-tool",
-                    "fixture replay did not complete: no pinned Ruff was found on PATH",
+                    "fixture replay did not complete: no pinned Ruff was found on PATH".to_string(),
+                ),
+                PinFailure::Precondition(reason) => (
+                    "pin-replay-precondition",
+                    format!("fixture replay did not complete: {reason}"),
                 ),
             };
             diagnostics.push(Diagnostic::error(code, message).with_rule(record.id.clone()));

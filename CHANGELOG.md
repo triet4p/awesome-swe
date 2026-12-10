@@ -28,3 +28,15 @@
   grant-data rule from its red/green fixtures. Valid grant data is
   never a disposition: it does not accept the grant, suppress a
   finding, or change `check` results or counters.
+- Added the active `CFG-002` pin rule and the single Ruff pin in
+  `tools/ruff.lock`, which the adapter reads as `RUFF_VERSION`. The
+  existing required Ruff run is now attributed to `CFG-002`: when
+  the Ruff first on `PATH` probes as a different version, the
+  report carries a `CFG-002` finding naming the expected and
+  observed versions, the run stays required but not completed with
+  no native exit or findings, and the check exits `2` with no
+  fallback to a later Ruff; a missing Ruff still exits `2` without
+  claiming a mismatch. Doctor replays the pin fixtures through the
+  same check path with explicit `PATH` entries, using the real
+  wrong-version Ruff from `AW_SWE_TEST_WRONG_RUFF` for the red
+  side, and exits `2` when that replay prerequisite is missing.

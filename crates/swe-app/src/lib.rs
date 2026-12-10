@@ -24,7 +24,8 @@ use swe_model::counters::RuleCounters;
 use swe_model::{Finding, Report, Run, RunStatus};
 use swe_policy::scope::FindingKind;
 use swe_registry::{
-    RuleRecord, Status, VERIFIER_SCOPE, VERIFIER_SUPPRESSION, embedded_catalog, parse_record,
+    RuleRecord, Status, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION, embedded_catalog,
+    parse_record,
 };
 
 /// Severity assigned to native diagnostics: every native diagnostic
@@ -193,6 +194,7 @@ pub fn check_with_scope(
         head,
         scope_request,
         embedded_binding(VERIFIER_SUPPRESSION),
+        embedded_binding(VERIFIER_PIN),
         ruff::run,
     )
 }
@@ -277,7 +279,40 @@ pub(crate) fn check_with_record(
     head: Option<&str>,
     record: &RuleRecord,
 ) -> CheckOutcome {
-    run_check(cwd, base, head, None, Some(binding_info(record)), ruff::run)
+    run_check(
+        cwd,
+        base,
+        head,
+        None,
+        Some(binding_info(record)),
+        embedded_binding(VERIFIER_PIN),
+        ruff::run,
+    )
+}
+
+/// Replay one catalog record's pin binding over a real repository
+/// with an explicit `PATH` entry list, through the same
+/// orchestration and resolve/probe/execute path as [`check`]. The
+/// suppression predicate keeps its embedded binding; only the pin
+/// binding comes from the record being replayed. The caller's
+/// process `PATH` is never mutated.
+pub(crate) fn check_with_record_and_path_entries(
+    cwd: &Path,
+    base: &str,
+    head: Option<&str>,
+    record: &RuleRecord,
+    path_entries: &[PathBuf],
+) -> CheckOutcome {
+    let owned_entries: Vec<PathBuf> = path_entries.to_vec();
+    run_check(
+        cwd,
+        base,
+        head,
+        None,
+        embedded_binding(VERIFIER_SUPPRESSION),
+        Some(binding_info(record)),
+        move |root, targets| ruff::run_with_path_entries(&owned_entries, root, targets),
+    )
 }
 
 fn run_check<F>(
@@ -286,6 +321,7 @@ fn run_check<F>(
     head: Option<&str>,
     scope_request: Option<scope::ScopeRequest<'_>>,
     sup_binding: Option<BindingInfo>,
+    pin_binding: Option<BindingInfo>,
     run_ruff: F,
 ) -> CheckOutcome
 where
@@ -328,6 +364,7 @@ where
             &changeset.files,
             changeset.snapshot.root(),
             &sup_binding,
+            &pin_binding,
             parts,
             run_ruff,
         ),
@@ -345,6 +382,7 @@ fn orchestrate_full<F>(
     files: &[ChangedPythonFile],
     snapshot_root: &Path,
     sup_binding: &Option<BindingInfo>,
+    pin_binding: &Option<BindingInfo>,
     scope_parts: Option<ScopeParts>,
     run_ruff: F,
 ) -> CheckOutcome
@@ -423,7 +461,7 @@ where
 
     let targets: Vec<PathBuf> = files.iter().map(|file| PathBuf::from(&file.path)).collect();
     let ruff_run = run_ruff(snapshot_root, &targets);
-    let (run, native_findings) = map_ruff_run(&ruff_run);
+    let (run, native_findings) = map_ruff_run(&ruff_run, pin_binding);
     findings.extend(native_findings);
 
     let mut runs = vec![run];
@@ -450,6 +488,10 @@ where
             sup_fired,
         ));
     }
+    if let Some(info) = pin_binding {
+        let (executed, fired) = pin_evaluation(&ruff_run);
+        counters.push(counter_row(info, 1, executed, fired));
+    }
     if let Some(parts) = &scope_parts {
         counters.extend(parts.counter.iter().cloned());
     }
@@ -470,14 +512,14 @@ where
     }
 }
 
-fn map_ruff_run(run: &RuffRun) -> (Run, Vec<Finding>) {
+fn map_ruff_run(run: &RuffRun, pin_binding: &Option<BindingInfo>) -> (Run, Vec<Finding>) {
     let status = match run.status {
         RuffRunStatus::Completed => RunStatus::Completed,
         RuffRunStatus::MissingTool => RunStatus::MissingTool,
         RuffRunStatus::VersionMismatch => RunStatus::VersionMismatch,
         RuffRunStatus::Failed => RunStatus::Failed,
     };
-    let findings = run
+    let mut findings: Vec<Finding> = run
         .diagnostics
         .iter()
         .map(|diagnostic| Finding {
@@ -492,6 +534,32 @@ fn map_ruff_run(run: &RuffRun) -> (Run, Vec<Finding>) {
             message: diagnostic.message.clone(),
         })
         .collect();
+    // An observed wrong version is a pin finding; a missing tool or
+    // an unobserved probe failure never claims a mismatch. The run
+    // itself stays required and not completed either way, so the
+    // verdict remains incomplete without any native finding.
+    if let Some(info) = pin_binding {
+        if run.status == RuffRunStatus::VersionMismatch {
+            if let Some(observed) = &run.version {
+                if observed != ruff::RUFF_VERSION {
+                    findings.push(Finding {
+                        rule_id: info.rule_id.clone(),
+                        severity: info.severity.clone(),
+                        path: run.targets.first().cloned().unwrap_or_default(),
+                        line: 1,
+                        column: 1,
+                        message: format!(
+                            "Ruff version mismatch: expected pinned version {}, observed {}; \
+                             install Ruff {} and put it first on PATH",
+                            ruff::RUFF_VERSION,
+                            observed,
+                            ruff::RUFF_VERSION
+                        ),
+                    });
+                }
+            }
+        }
+    }
     let mapped = Run {
         tool: "ruff".to_string(),
         required: true,
@@ -506,6 +574,23 @@ fn map_ruff_run(run: &RuffRun) -> (Run, Vec<Finding>) {
         reason: run.reason.clone(),
     };
     (mapped, findings)
+}
+
+/// Pin predicate evaluation for counters: completed clean, an
+/// observed mismatch, or not executed (missing/unobserved/failed).
+fn pin_evaluation(run: &RuffRun) -> (u64, u64) {
+    match run.status {
+        RuffRunStatus::Completed => (1, 0),
+        RuffRunStatus::VersionMismatch
+            if run
+                .version
+                .as_deref()
+                .is_some_and(|version| version != ruff::RUFF_VERSION) =>
+        {
+            (1, 1)
+        }
+        _ => (0, 0),
+    }
 }
 
 /// Test-facing pilot orchestration: embedded suppression binding, no
@@ -527,6 +612,7 @@ where
         files,
         snapshot_root,
         &embedded_binding(VERIFIER_SUPPRESSION),
+        &embedded_binding(VERIFIER_PIN),
         None,
         run_ruff,
     )
@@ -546,6 +632,7 @@ where
         head,
         None,
         embedded_binding(VERIFIER_SUPPRESSION),
+        embedded_binding(VERIFIER_PIN),
         run_ruff,
     )
     .report
@@ -614,6 +701,21 @@ mod tests {
         }
     }
 
+    /// An observed wrong-version native run: version read, no
+    /// native exit, no diagnostics.
+    fn mismatch_run(observed: &str) -> RuffRun {
+        RuffRun {
+            status: RuffRunStatus::VersionMismatch,
+            version: Some(observed.to_string()),
+            native_exit: None,
+            targets: vec!["sample.py".to_string()],
+            diagnostics: Vec::new(),
+            reason: Some(format!(
+                "Ruff version {observed} on PATH does not match pinned version {RUFF_VERSION}"
+            )),
+        }
+    }
+
     #[derive(Default)]
     struct RunCapture {
         calls: RefCell<Vec<(PathBuf, Vec<PathBuf>)>>,
@@ -665,6 +767,61 @@ mod tests {
         assert!(json.contains("\"verdict\": 2"), "{json}");
         assert!(json.contains("\"status\": \"missing_tool\""), "{json}");
         assert!(!json.contains("native_exit"), "{json}");
+    }
+
+    #[test]
+    fn observed_version_mismatch_adds_pin_finding_and_keeps_suppression() {
+        let files = vec![python_file(
+            "sample.py",
+            "import os  # noqa\nVALUE = 2\n",
+            &[(1, 1)],
+        )];
+        let capture = RunCapture::default();
+        let report = orchestrate(
+            BASE_OID,
+            HEAD_OID,
+            &files,
+            Path::new("snapshot"),
+            capture.runner(mismatch_run("9.9.9")),
+        );
+        assert_eq!(report.verdict(), Verdict::Incomplete);
+        assert_eq!(report.verdict().code(), 2);
+        assert_eq!(report.findings().len(), 2);
+        assert!(report.findings().iter().any(|f| f.rule_id == "SUP-001"));
+        let pin = report
+            .findings()
+            .iter()
+            .find(|f| f.rule_id == "CFG-002")
+            .expect("pin finding fires on observed mismatch");
+        assert_eq!(pin.severity, "error");
+        assert_eq!(pin.path, "sample.py");
+        assert!(pin.message.contains(RUFF_VERSION), "{}", pin.message);
+        assert!(pin.message.contains("9.9.9"), "{}", pin.message);
+        assert_eq!(report.runs().len(), 1);
+        let run = &report.runs()[0];
+        assert!(run.required);
+        assert_eq!(run.status, RunStatus::VersionMismatch);
+        assert_eq!(run.version.as_deref(), Some("9.9.9"));
+        assert_eq!(run.native_exit, None);
+    }
+
+    #[test]
+    fn missing_tool_never_claims_a_version_mismatch() {
+        let files = vec![python_file("sample.py", "VALUE = 2\n", &[(1, 1)])];
+        let capture = RunCapture::default();
+        let report = orchestrate(
+            BASE_OID,
+            HEAD_OID,
+            &files,
+            Path::new("snapshot"),
+            capture.runner(missing_tool_run()),
+        );
+        assert_eq!(report.verdict(), Verdict::Incomplete);
+        assert!(
+            report.findings().iter().all(|f| f.rule_id != "CFG-002"),
+            "{:?}",
+            report.findings()
+        );
     }
 
     #[test]
@@ -841,6 +998,7 @@ mod tests {
             &files,
             Path::new("snapshot"),
             &embedded_binding(VERIFIER_SUPPRESSION),
+            &embedded_binding(VERIFIER_PIN),
             Some(parts),
             capture.runner(completed_run(0, Vec::new())),
         );
@@ -856,7 +1014,7 @@ mod tests {
         assert_eq!(report.runs()[1].status, RunStatus::Failed);
         let reason = report.reason().expect("scope reason recorded");
         assert!(reason.contains("stale"), "{reason}");
-        assert_eq!(outcome.counters.len(), 2);
+        assert_eq!(outcome.counters.len(), 3);
         let sup = &outcome.counters[0];
         assert_eq!(
             (
@@ -868,7 +1026,17 @@ mod tests {
             ("SUP-001", 1, 1, 1)
         );
         assert!(sup.suppressed.is_none() && sup.fixed.is_none());
-        let scp = &outcome.counters[1];
+        let pin = &outcome.counters[1];
+        assert_eq!(
+            (
+                pin.rule_id.as_str(),
+                pin.applicable,
+                pin.executed,
+                pin.fired
+            ),
+            ("CFG-002", 1, 1, 0)
+        );
+        let scp = &outcome.counters[2];
         assert_eq!(
             (
                 scp.rule_id.as_str(),
@@ -901,6 +1069,7 @@ mod tests {
             &[],
             Path::new("snapshot"),
             &embedded_binding(VERIFIER_SUPPRESSION),
+            &embedded_binding(VERIFIER_PIN),
             Some(parts),
             capture.runner(completed_run(0, Vec::new())),
         );

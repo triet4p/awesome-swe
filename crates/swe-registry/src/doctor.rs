@@ -34,8 +34,15 @@ pub const VERIFIER_SUPPRESSION: &str = "check:suppression/bare";
 pub const VERIFIER_SCOPE: &str = "check:scope/paths";
 /// Built-in exception-grant data predicate routing key.
 pub const VERIFIER_GRANTS: &str = "check:exceptions/grant-data";
+/// Built-in Ruff pin predicate routing key.
+pub const VERIFIER_PIN: &str = "native:ruff:pin";
 /// Every verifier the shipped binary can actually run.
-pub const KNOWN_VERIFIERS: &[&str] = &[VERIFIER_SUPPRESSION, VERIFIER_SCOPE, VERIFIER_GRANTS];
+pub const KNOWN_VERIFIERS: &[&str] = &[
+    VERIFIER_SUPPRESSION,
+    VERIFIER_SCOPE,
+    VERIFIER_GRANTS,
+    VERIFIER_PIN,
+];
 /// Consecutive applicable, completed, non-firing evaluations that
 /// make an active rule eligible to move to `dead`.
 pub const DEFAULT_RETIREMENT_WINDOW: u64 = 10;

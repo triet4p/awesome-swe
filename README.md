@@ -16,11 +16,15 @@ host platform must also be available.
 
 ### Pinned Ruff (needed to run checks)
 
-`aw-swe check` and the pilot gate run Ruff natively, and only Ruff
-`0.11.13` is accepted. Install exactly that version into an environment
-you control (for example a Python virtual environment), and put the
-directory containing the `ruff` executable (`ruff.exe` on Windows) on
-`PATH` for the session. Python is only needed to install Ruff this way;
+`aw-swe check` and the pilot gate run Ruff natively, and only the
+pinned Ruff version is accepted. That single pin lives in
+`tools/ruff.lock`; the adapter embeds the file and exposes its
+value as `RUFF_VERSION`, so the check path and the gates never
+keep a second copy of the pin. Install exactly the version named
+there (currently `0.11.13`) into an environment you control (for
+example a Python virtual environment), and put the directory
+containing the `ruff` executable (`ruff.exe` on Windows) on `PATH`
+for the session. Python is only needed to install Ruff this way;
 it is not used at lint time.
 
 ```powershell
@@ -44,6 +48,12 @@ the install/`PATH` and re-run rather than looking for another copy:
 fall back to a different version. Make sure the directory holding
 `ruff` `0.11.13` comes before any other Ruff on `PATH`, confirm with
 `ruff --version`, and re-run.
+
+An observed version mismatch also fires the `CFG-002` pin rule
+(see the check section below): the report adds a `CFG-002` finding
+naming the expected pinned and observed versions, and the required
+Ruff run stays incomplete. A missing Ruff never fires that
+finding, because no version was observed to reject.
 
 ## Build and checks
 
@@ -95,8 +105,17 @@ pinned Ruff over the head version of the changed Python files with
 repository configuration, so an unused import or a suppression that
 Ruff itself rejects as stale is reported as a native finding alongside
 any `SUP-001` finding. Nothing outside the changed Python files is
-linted, and `check` does not modify the checked worktree. This pilot
-covers only that suppression rule and the Ruff run described here.
+linted, and `check` does not modify the checked worktree. The one
+required Ruff run is attributed to the `CFG-002` pin rule: its
+evaluation is counted in the `CFG-002` counter row (`--json`
+counters), fired exactly when a version mismatch is observed.
+When the Ruff first on `PATH` probes as a different version, the
+check adds a `CFG-002` finding naming the expected pinned and
+observed versions, reports the run as `version_mismatch` with no
+native exit and no native findings, and exits `2` — a pinned Ruff
+later on `PATH` is never used as a fallback. When no Ruff is on
+`PATH` at all, the run is `missing_tool`, no pin finding fires,
+and the exit is still `2`.
 
 By default the report is plain text: the verdict, the resolved base
 and head commits, each finding (`path:line:column`, severity, rule,
@@ -115,6 +134,21 @@ Exit statuses:
 ## Command-line binary (`aw-swe doctor`)
 
 Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text.
+
+The pin rule's red fixture replay needs one more prerequisite: a
+real wrong-version Ruff supplied through the
+`AW_SWE_TEST_WRONG_RUFF` environment variable, naming an
+executable file called `ruff` (or `ruff.exe` on Windows) in its
+own directory, installed the same way as the pinned Ruff but at a
+different version. Replay runs the red side with that executable
+first on an explicit `PATH` entry list (the pinned Ruff stays
+later in that same list) and the green side with your own `PATH`
+entries, through the same resolve/probe/execute path as `check`;
+your session `PATH` is never mutated, and `check` itself never
+reads the variable. When the variable is absent or does not name
+a probed different version, doctor exits `2` with a
+`pin-replay-precondition` diagnostic for `CFG-002` rather than
+treating anything as a proved red fixture.
 
 ### Exception grants are data, never a disposition
 
@@ -179,7 +213,8 @@ nothing to stdout, and exits with code 2. It does not report success.
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
 - `xtask/` — internal tooling binary (`cargo xtask release-check pilot`).
-- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), and `SUP-002` (grant data validated by `doctor`).
+- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), and `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`).
+- `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
 - `skills/` — empty placeholder directory.

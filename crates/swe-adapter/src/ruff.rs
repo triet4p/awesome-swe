@@ -12,8 +12,32 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The single pinned Ruff version. Probe output must match it exactly.
-pub const RUFF_VERSION: &str = "0.11.13";
+/// The Ruff pin lock shipped with the product. [`RUFF_VERSION`] is
+/// read from it, so checks and tooling share this one pin.
+const RUFF_LOCK: &str = include_str!("../../../tools/ruff.lock");
+
+/// The version token quoted in [`RUFF_LOCK`].
+const fn lock_version(text: &str) -> &str {
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    while start < bytes.len() && bytes[start] != b'"' {
+        start += 1;
+    }
+    let mut end = start + 1;
+    while end < bytes.len() && bytes[end] != b'"' {
+        end += 1;
+    }
+    let (_, rest) = bytes.split_at(start + 1);
+    let (token, _) = rest.split_at(end - start - 1);
+    match std::str::from_utf8(token) {
+        Ok(version) => version,
+        Err(_) => panic!("tools/ruff.lock version token is not UTF-8"),
+    }
+}
+
+/// The single pinned Ruff version, read from `tools/ruff.lock`.
+/// Probe output must match it exactly.
+pub const RUFF_VERSION: &str = lock_version(RUFF_LOCK);
 /// Rules selected on every native run.
 pub const RUFF_RULES: [&str; 2] = ["F401", "RUF100"];
 
@@ -113,7 +137,12 @@ pub fn run(snapshot_root: &Path, targets: &[PathBuf]) -> RuffRun {
     run_with_path_entries(&entries, snapshot_root, targets)
 }
 
-fn run_with_path_entries(
+/// [`run`] over an explicit list of `PATH` entries instead of the
+/// process `PATH`. Resolution, probing, and execution are identical;
+/// the caller's process environment is never mutated. Replay uses
+/// this entry point so a red side can place a wrong-version Ruff
+/// first while the pinned Ruff remains later in the same list.
+pub fn run_with_path_entries(
     entries: &[PathBuf],
     snapshot_root: &Path,
     targets: &[PathBuf],
@@ -1025,6 +1054,46 @@ mod tests {
                 .iter()
                 .all(|d| d.is_syntax_error() && d.path == "sample.py")
         );
+    }
+
+    #[test]
+    fn explicit_entries_wrong_first_is_never_skipped_for_pinned_later() {
+        let Some(supplied) = env::var_os("AW_SWE_TEST_WRONG_RUFF") else {
+            return;
+        };
+        let wrong_exe = PathBuf::from(supplied);
+        assert!(wrong_exe.is_file(), "wrong Ruff must be a real file");
+        let probe = Command::new(&wrong_exe)
+            .arg("--version")
+            .output()
+            .expect("wrong Ruff probe must spawn");
+        let observed = parse_version_output(&String::from_utf8_lossy(&probe.stdout))
+            .expect("wrong Ruff probe must report a version");
+        assert_ne!(observed, RUFF_VERSION);
+        let wrong_dir = wrong_exe
+            .parent()
+            .expect("wrong Ruff must live in a directory")
+            .to_path_buf();
+        let snapshot = unique_temp_dir("explicit-wrong-first");
+        fs::write(snapshot.join("sample.py"), "VALUE = 2\n").unwrap();
+        let parent: Vec<PathBuf> = env::var_os("PATH")
+            .map(|value| env::split_paths(&value).collect())
+            .unwrap_or_default();
+        let mut entries = vec![wrong_dir];
+        entries.extend(parent.iter().cloned());
+        let run = run_with_path_entries(&entries, &snapshot, &[PathBuf::from("sample.py")]);
+        assert_eq!(run.status, RuffRunStatus::VersionMismatch, "{run:?}");
+        assert_eq!(run.version.as_deref(), Some(observed.as_str()));
+        assert_eq!(run.native_exit, None);
+        assert!(run.diagnostics.is_empty());
+        assert_eq!(run.targets, vec!["sample.py".to_string()]);
+        let pinned = run_with_path_entries(&parent, &snapshot, &[PathBuf::from("sample.py")]);
+        assert_eq!(pinned.status, RuffRunStatus::Completed, "{pinned:?}");
+        assert_eq!(
+            (pinned.native_exit, pinned.version.as_deref()),
+            (Some(0), Some(RUFF_VERSION))
+        );
+        let _ = fs::remove_dir_all(&snapshot);
     }
     static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
 

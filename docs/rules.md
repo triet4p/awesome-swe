@@ -16,6 +16,35 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - `false_pos`: findings reported as false positives, only from consumer-supplied disposition evidence.
 - `baseline`: pre-existing findings, only from consumer-supplied disposition evidence.
 
+## CFG-002
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | The required native Ruff run must execute the pinned Ruff version: the first Ruff on PATH is probed and that same executable runs the check, and an observed version other than the pin is a CFG-002 finding with the required run incomplete, never a pass or a fallback to a later Ruff |
+| Trigger | python |
+| Applies (include) | \*\*/\*.py |
+| Applies (exclude) | — |
+| Verifier | native:ruff:pin |
+| Predicate | the pinned Ruff version from tools/ruff.lock is compared against the version observed from the first Ruff executable resolved on PATH; that same absolute executable runs the required check with --select F401,RUF100, and a completed run carries native exit 0 or 1 with findings matching the native payload |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/CFG-002/red |
+| Fixtures (green) | fixtures/CFG-002/green |
+| Counters | — |
+
+### Bypass
+
+- putting a different Ruff first on PATH and a pinned Ruff later, hoping for fallback
+- checking only that a lock file exists instead of probing the executable that runs
+- probing one executable and spawning the check through a second PATH resolution
+
 ## SCP-001
 
 | Field | Value |
