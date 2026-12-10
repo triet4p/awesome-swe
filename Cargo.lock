@@ -7,5 +7,17 @@ name = "swe-cli"
 version = "0.1.0"
 
 [[package]]
+name = "swe-context"
+version = "0.1.0"
+
+[[package]]
 name = "swe-model"
+version = "0.1.0"
+
+[[package]]
+name = "swe-policy"
+version = "0.1.0"
+
+[[package]]
+name = "swe-registry"
 version = "0.1.0"
