@@ -28,6 +28,21 @@ cargo test --workspace --locked --offline
 After the toolchain is installed, builds and tests can run offline with
 `--offline`. No dependencies are required at this stage.
 
+## Command-line binary
+
+The workspace also builds the `aw-swe` binary from the `swe-cli` package:
+
+```powershell
+cargo build --package swe-cli --bin aw-swe
+cargo run --quiet --package swe-cli --bin aw-swe --
+```
+
+Checking is not implemented yet. For every invocation, including with no
+arguments, `aw-swe` writes a diagnostic to stderr stating that checking is
+not implemented and no verdict was produced, writes nothing to stdout, and
+exits with code 2. It does not run any checks.
+
 ## Layout
 
 - `crates/swe-model/` — shared model library crate.
+- `crates/swe-cli/` — `aw-swe` binary package (not yet implemented).

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/swe-model"]
+members = ["crates/swe-model", "crates/swe-cli"]
 resolver = "3"
 
 [workspace.package]
