@@ -7,6 +7,7 @@
 //! outranks blockers, which outrank a pass.
 
 use serde::{Serialize, Serializer};
+pub mod counters;
 
 /// Overall outcome of a check, serialized as its numeric code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
