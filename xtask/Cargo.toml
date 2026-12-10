@@ -8,3 +8,5 @@ publish.workspace = true
 [dependencies]
 serde_json = "1"
 swe-adapter = { path = "../crates/swe-adapter" }
+swe-registry = { path = "../crates/swe-registry" }
+swe-report = { path = "../crates/swe-report" }
