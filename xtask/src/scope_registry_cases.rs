@@ -9,168 +9,17 @@
 //! findings by rule, path, and kind; required runs; diagnostics;
 //! fixture replay receipts; and per-rule counters.
 
-use std::collections::BTreeSet;
 use std::fs;
 
 use serde_json::Value;
 
-use crate::scope_registry::{GitRepo, Services, Suite, parse_json, read_tracked, run_aw, truncate};
+use crate::release_support::{
+    GitRepo, Services, Suite, all_findings_rule, expect_counter, finding_kinds, has_finding,
+    parse_json, read_tracked, reason_contains, run_aw, run_status, truncate,
+};
 
 const TASK: &str = "task-parser";
 const MANIFEST_REL: &str = ".swe/scope/task-parser.toml";
-
-fn finding_kinds(report: &Value) -> BTreeSet<(String, String)> {
-    let mut kinds = BTreeSet::new();
-    if let Some(findings) = report.get("findings").and_then(Value::as_array) {
-        for finding in findings {
-            let path = finding
-                .get("path")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
-            let message = finding
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let kind = message.split(':').next().unwrap_or_default().to_string();
-            kinds.insert((path, kind));
-        }
-    }
-    kinds
-}
-
-fn has_finding(report: &Value, path: &str, kind: &str) -> bool {
-    finding_kinds(report).contains(&(path.to_string(), kind.to_string()))
-}
-
-fn all_findings_rule(report: &Value, rule: &str) -> bool {
-    report
-        .get("findings")
-        .and_then(Value::as_array)
-        .is_some_and(|findings| {
-            !findings.is_empty()
-                && findings
-                    .iter()
-                    .all(|f| f.get("rule_id").and_then(Value::as_str) == Some(rule))
-        })
-}
-
-fn run_status(report: &Value, tool: &str) -> Option<String> {
-    report
-        .get("runs")
-        .and_then(Value::as_array)
-        .and_then(|runs| {
-            runs.iter()
-                .find(|run| run.get("tool").and_then(Value::as_str) == Some(tool))
-        })
-        .and_then(|run| run.get("status"))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
-fn counter_row<'a>(report: &'a Value, rule: &str) -> Option<&'a Value> {
-    report
-        .get("counters")
-        .and_then(Value::as_array)
-        .and_then(|rows| {
-            rows.iter()
-                .find(|row| row.get("rule_id").and_then(Value::as_str) == Some(rule))
-        })
-}
-
-fn counter_triple(report: &Value, rule: &str) -> Option<(u64, u64, u64)> {
-    let row = counter_row(report, rule)?;
-    Some((
-        row.get("applicable")?.as_u64()?,
-        row.get("executed")?.as_u64()?,
-        row.get("fired")?.as_u64()?,
-    ))
-}
-
-fn dispositions_absent(report: &Value, rule: &str) -> bool {
-    counter_row(report, rule).is_some_and(|row| {
-        ["suppressed", "fixed", "false_pos", "baseline"]
-            .iter()
-            .all(|key| row.get(*key).is_none())
-    })
-}
-
-fn reason_contains(report: &Value, needle: &str) -> bool {
-    report
-        .get("reason")
-        .and_then(Value::as_str)
-        .is_some_and(|reason| reason.contains(needle))
-}
-
-pub(crate) fn diag_codes(outcome: &Value) -> BTreeSet<String> {
-    outcome
-        .get("diagnostics")
-        .and_then(Value::as_array)
-        .map(|diags| {
-            diags
-                .iter()
-                .filter_map(|d| d.get("code"))
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-pub(crate) fn has_error_diag(outcome: &Value) -> bool {
-    outcome
-        .get("diagnostics")
-        .and_then(Value::as_array)
-        .is_some_and(|diags| {
-            diags
-                .iter()
-                .any(|d| d.get("severity").and_then(Value::as_str) == Some("error"))
-        })
-}
-
-pub(crate) fn replay_pattern(outcome: &Value, rule: &str) -> Option<(bool, bool, bool, bool)> {
-    outcome
-        .get("replays")
-        .and_then(Value::as_array)
-        .and_then(|replays| {
-            replays
-                .iter()
-                .find(|r| r.get("rule_id").and_then(Value::as_str) == Some(rule))
-        })
-        .map(|r| {
-            (
-                r.get("red_complete")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                r.get("red_fired").and_then(Value::as_bool).unwrap_or(false),
-                r.get("green_complete")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                r.get("green_fired")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-            )
-        })
-}
-
-fn expect_counter(
-    suite: &mut Suite,
-    name: &str,
-    report: &Value,
-    rule: &str,
-    expected: (u64, u64, u64),
-) {
-    let actual = counter_triple(report, rule);
-    suite.check(
-        name,
-        actual == Some(expected) && dispositions_absent(report, rule),
-        &format!(
-            "expected {rule} counters applicable/executed/fired = {expected:?} with no \
-             disposition keys; got {actual:?} from {}",
-            report.get("counters").cloned().unwrap_or(Value::Null)
-        ),
-    );
-}
 
 fn fixture_bytes(services: &Services, rel: &str) -> Result<Vec<u8>, String> {
     read_tracked(&services.root, rel)

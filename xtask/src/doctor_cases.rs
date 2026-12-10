@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::scope_registry::{
-    CmdOut, GitRepo, Services, Suite, copy_tree, parse_json, run_aw, snapshot_rules,
+use crate::release_support::{
+    CmdOut, GitRepo, Services, Suite, copy_tree, diag_codes, has_error_diag, parse_json,
+    replay_pattern, run_aw, snapshot_rules,
 };
-use crate::scope_registry_cases::{diag_codes, has_error_diag, replay_pattern};
 
 // ---------------------------------------------------------------------
 // Doctor cases.

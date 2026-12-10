@@ -776,15 +776,14 @@ fn report_run(report: &Value) -> Result<&Value, String> {
         .get("runs")
         .and_then(Value::as_array)
         .ok_or_else(|| "report missing runs[]".to_string())?;
-    if runs.len() != 1 {
-        return Err(format!(
-            "report runs[] has {} entries, expected exactly one Ruff run",
-            runs.len()
-        ));
-    }
-    let run = &runs[0];
-    if run.get("tool").and_then(Value::as_str) != Some("ruff") {
-        return Err("report run tool is not ruff".to_string());
+    let mut ruff_runs = runs
+        .iter()
+        .filter(|run| run.get("tool").and_then(Value::as_str) == Some("ruff"));
+    let run = ruff_runs
+        .next()
+        .ok_or_else(|| "runs[] has no Ruff run".to_string())?;
+    if ruff_runs.next().is_some() {
+        return Err("runs[] has more than one Ruff run".to_string());
     }
     if run.get("required").and_then(Value::as_bool) != Some(true) {
         return Err("report run is not required".to_string());

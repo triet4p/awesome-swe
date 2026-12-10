@@ -55,3 +55,9 @@
   `DEP-004` fixtures through the same comparison, materializing
   each side's `oversize.txt` from its tracked `budget.lines`
   count in the scratch repository.
+- Added `cargo xtask release-check pilot-policy`, which builds
+  `aw-swe` and verifies the grant-data, Ruff-pin, and file-budget
+  policy cases from real fixture commits, asserts the exact
+  five-record active catalog and byte-matching generated rule
+  docs, and distinguishes evidence mismatches (exit `1`) from
+  cases that could not be built or run (exit `2`).

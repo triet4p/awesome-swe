@@ -1,16 +1,20 @@
 mod docs;
 mod doctor_cases;
 mod pilot;
+mod pilot_policy;
+mod pilot_policy_cases;
+mod release_support;
 mod scope_registry;
 mod scope_registry_cases;
 
 use std::ffi::OsString;
 
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check pilot\n       cargo xtask release-check scope-registry\n       cargo xtask docs rules [--check]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check scope-registry\n       cargo xtask docs rules [--check]";
 
 enum Decision {
     Help,
     Pilot,
+    PilotPolicy,
     ScopeRegistry,
     Docs { check: bool },
     Unsupported(String),
@@ -21,6 +25,7 @@ fn decide(args: &[OsString]) -> Decision {
     match texts.as_slice() {
         [] | [Some("--help")] => Decision::Help,
         [Some("release-check"), Some("pilot")] => Decision::Pilot,
+        [Some("release-check"), Some("pilot-policy")] => Decision::PilotPolicy,
         [Some("release-check"), Some("scope-registry")] => Decision::ScopeRegistry,
         [Some("docs"), Some("rules")] => Decision::Docs { check: false },
         [Some("docs"), Some("rules"), Some("--check")] => Decision::Docs { check: true },
@@ -28,10 +33,11 @@ fn decide(args: &[OsString]) -> Decision {
             "unexpected extra argument: {}",
             extra.unwrap_or("invalid UTF-8 argument")
         )),
-        [Some("release-check")] => {
-            Decision::Unsupported("missing suite; expected `pilot` or `scope-registry`".to_string())
-        }
+        [Some("release-check")] => Decision::Unsupported(
+            "missing suite; expected `pilot`, `pilot-policy`, or `scope-registry`".to_string(),
+        ),
         [Some("release-check"), Some("pilot"), extra, ..]
+        | [Some("release-check"), Some("pilot-policy"), extra, ..]
         | [Some("release-check"), Some("scope-registry"), extra, ..] => {
             Decision::Unsupported(format!(
                 "unexpected extra argument: {}",
@@ -39,7 +45,7 @@ fn decide(args: &[OsString]) -> Decision {
             ))
         }
         [Some("release-check"), Some(suite)] => Decision::Unsupported(format!(
-            "unknown suite `{suite}`; expected `pilot` or `scope-registry`"
+            "unknown suite `{suite}`; expected `pilot`, `pilot-policy`, or `scope-registry`"
         )),
         [Some("release-check"), None, ..] => {
             Decision::Unsupported("invalid suite argument".to_string())
@@ -67,6 +73,7 @@ fn main() {
     match decide(&args) {
         Decision::Help => println!("{USAGE}"),
         Decision::Pilot => std::process::exit(pilot::run()),
+        Decision::PilotPolicy => std::process::exit(pilot_policy::run()),
         Decision::ScopeRegistry => std::process::exit(scope_registry::run()),
         Decision::Docs { check } => std::process::exit(docs::run(check)),
         Decision::Unsupported(message) => {
