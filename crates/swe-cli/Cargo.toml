@@ -9,3 +9,7 @@ autobins = false
 [[bin]]
 name = "aw-swe"
 path = "src/main.rs"
+
+[dependencies]
+swe-app = { path = "../swe-app" }
+swe-report = { path = "../swe-report" }
