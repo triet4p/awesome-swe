@@ -11,11 +11,11 @@ pub mod doctor;
 pub mod record;
 
 pub use doctor::{
-    CatalogSource, DEFAULT_RETIREMENT_WINDOW, DoctorOptions, DoctorReport, FixtureReceipt,
-    KNOWN_VERIFIERS, RetirementEvidence, SpanFinding, SpanResolution, TransitionContext,
-    VERIFIER_SCOPE, VERIFIER_SUPPRESSION, grant_shape_valid, lint_catalog_at, lint_catalog_sources,
-    promotion_diagnostics, resolve_spans, validate_against_previous, validate_grant_shape,
-    validate_transition,
+    CatalogSource, DEFAULT_RETIREMENT_WINDOW, DoctorOptions, DoctorReport, FixtureReceipt, Grant,
+    GrantExpiry, GrantParse, KNOWN_VERIFIERS, RetirementEvidence, SpanFinding, SpanResolution,
+    TransitionContext, VERIFIER_GRANTS, VERIFIER_SCOPE, VERIFIER_SUPPRESSION, grant_shape_valid,
+    lint_catalog_at, lint_catalog_sources, parse_grants, promotion_diagnostics, resolve_spans,
+    validate_against_previous, validate_grant_shape, validate_transition,
 };
 pub use record::{
     Applies, Binding, Diagnostic, Fixtures, Kind, ParsedRecord, Precedence, RuleRecord, Severity,

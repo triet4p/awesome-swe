@@ -19,7 +19,9 @@ mod precedence;
 #[cfg(test)]
 mod tests;
 
-pub use grant::{grant_shape_valid, validate_grant_shape};
+pub use grant::{
+    Grant, GrantExpiry, GrantParse, grant_shape_valid, parse_grants, validate_grant_shape,
+};
 pub use lifecycle::{
     FixtureReceipt, RetirementEvidence, TransitionContext, promotion_diagnostics,
     validate_against_previous, validate_transition,
@@ -30,8 +32,10 @@ pub use precedence::{SpanFinding, SpanResolution, resolve_spans};
 pub const VERIFIER_SUPPRESSION: &str = "check:suppression/bare";
 /// Built-in scope predicate routing key.
 pub const VERIFIER_SCOPE: &str = "check:scope/paths";
+/// Built-in exception-grant data predicate routing key.
+pub const VERIFIER_GRANTS: &str = "check:exceptions/grant-data";
 /// Every verifier the shipped binary can actually run.
-pub const KNOWN_VERIFIERS: &[&str] = &[VERIFIER_SUPPRESSION, VERIFIER_SCOPE];
+pub const KNOWN_VERIFIERS: &[&str] = &[VERIFIER_SUPPRESSION, VERIFIER_SCOPE, VERIFIER_GRANTS];
 /// Consecutive applicable, completed, non-firing evaluations that
 /// make an active rule eligible to move to `dead`.
 pub const DEFAULT_RETIREMENT_WINDOW: u64 = 10;

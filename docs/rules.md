@@ -73,3 +73,33 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - moving a broad suppression onto an unchanged line
 - naming rule codes that do not exist or do not match the diagnostic
 - suppressing at file level instead of on the affected line
+
+## SUP-002
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | protocol |
+| Claim | Exception grants in .swe/exceptions.toml are checked as data only: doctor validates grant shape, active-rule/approval/target references in the caller-supplied snapshot, and expiry, and a grant-data-valid note is never a disposition |
+| Trigger | exceptions |
+| Applies (include) | .swe/exceptions.toml |
+| Applies (exclude) | — |
+| Verifier | check:exceptions/grant-data |
+| Predicate | doctor reads the exceptions file at the caller-supplied snapshot ref and validates each grant record's shape, rule/target/approval references against that snapshot, and expiry against one snapshot clock; approval content is never read and no grant is accepted, suppressed, or counted |
+| Gate | doctor |
+| Required | no |
+| Severity | warning |
+| Precedence | project |
+| Verdict | artifact |
+| Consumer | reviewer |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/SUP-002/red |
+| Fixtures (green) | fixtures/SUP-002/green |
+| Counters | — |
+
+### Bypass
+
+- treating a grant-data-valid note as acceptance or a reviewer disposition
+- editing the grant, approval, or target in the worktree after the snapshot ref was chosen
+- naming a non-existent or renamed approval file that no longer resolves in the snapshot

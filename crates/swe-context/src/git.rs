@@ -339,6 +339,102 @@ pub fn collect_current(base: &str, head: Option<&str>) -> Result<Changeset> {
     collect(&cwd, base, head)
 }
 
+/// What a committed path is in a snapshot tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapshotBlobKind {
+    Regular,
+    Symlink,
+    Gitlink,
+    Tree,
+    Other,
+}
+
+/// One committed file/stream taken from a resolved commit: its kind
+/// and, for a regular blob, its exact bytes. Non-regular entries
+/// carry no content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotBlob {
+    pub kind: SnapshotBlobKind,
+    pub content: Vec<u8>,
+}
+
+fn snapshot_entry(
+    root: &Path,
+    commit_oid: &str,
+    path: &str,
+) -> Result<Option<(SnapshotBlobKind, String)>> {
+    validate_relative_path(path)?;
+    let out = run_git(
+        root,
+        "ls-tree snapshot entry",
+        &[
+            "--literal-pathspecs",
+            "ls-tree",
+            "-z",
+            commit_oid,
+            "--",
+            path,
+        ],
+    )?;
+    let mut saw_children = false;
+    for record in out.split(|b| *b == 0) {
+        if record.is_empty() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(record);
+        let Some((meta, entry_path)) = text.split_once('\t') else {
+            continue;
+        };
+        if entry_path != path {
+            saw_children = true;
+            continue;
+        }
+        let mut fields = meta.splitn(3, ' ');
+        let (mode, object_type, blob_oid) = (
+            fields.next().unwrap_or_default(),
+            fields.next().unwrap_or_default(),
+            fields.next().unwrap_or_default(),
+        );
+        let kind = match (mode, object_type) {
+            ("100644" | "100755", "blob") => SnapshotBlobKind::Regular,
+            ("120000", "blob") => SnapshotBlobKind::Symlink,
+            ("160000", "commit") => SnapshotBlobKind::Gitlink,
+            ("040000", "tree") => SnapshotBlobKind::Tree,
+            _ => SnapshotBlobKind::Other,
+        };
+        return Ok(Some((kind, blob_oid.to_string())));
+    }
+    Ok(if saw_children {
+        Some((SnapshotBlobKind::Tree, String::new()))
+    } else {
+        None
+    })
+}
+
+/// Kind of `path` at `rev` in the repository containing `dir`, read
+/// from the resolved commit tree only; the worktree never contributes.
+pub fn snapshot_blob_kind(dir: &Path, rev: &str, path: &str) -> Result<Option<SnapshotBlobKind>> {
+    let root = repo_root(dir)?;
+    let oid = resolve_commit(&root, rev)?;
+    Ok(snapshot_entry(&root, &oid, path)?.map(|(kind, _)| kind))
+}
+
+/// The committed blob at `path` under `rev`: kind plus exact bytes
+/// for a regular blob, nothing else read. `Ok(None)` when absent.
+pub fn read_snapshot_blob(dir: &Path, rev: &str, path: &str) -> Result<Option<SnapshotBlob>> {
+    let root = repo_root(dir)?;
+    let oid = resolve_commit(&root, rev)?;
+    let Some((kind, blob_oid)) = snapshot_entry(&root, &oid, path)? else {
+        return Ok(None);
+    };
+    let content = if kind == SnapshotBlobKind::Regular {
+        run_git(&root, "cat-file blob", &["cat-file", "blob", &blob_oid])?
+    } else {
+        Vec::new()
+    };
+    Ok(Some(SnapshotBlob { kind, content }))
+}
+
 fn validate_relative_path(path: &str) -> Result<()> {
     let reject = |reason: &'static str| GitError::InvalidPath {
         path: path.to_string(),
@@ -745,6 +841,48 @@ mod tests {
         assert!(
             matches!(err, GitError::NonRegularFile { ref path, ref mode } if path == "link.py" && mode == "120000"),
             "unexpected error: {err:?}"
+        );
+    }
+
+    #[test]
+    fn snapshot_reads_commit_blob_and_entry_kinds_not_worktree() {
+        let repo = TestRepo::new();
+        repo.write(".swe/exceptions.toml", "committed\n");
+        repo.write("src/x.py", "VALUE = 1\n");
+        let committed = repo.commit("base");
+        repo.write(".swe/exceptions.toml", "worktree only\n");
+
+        let blob = read_snapshot_blob(&repo.root, &committed, ".swe/exceptions.toml")
+            .expect("read committed blob")
+            .expect("blob present");
+        assert_eq!(blob.kind, SnapshotBlobKind::Regular);
+        assert_eq!(blob.content, b"committed\n");
+        assert_eq!(
+            snapshot_blob_kind(&repo.root, &committed, "src")
+                .expect("directory kind")
+                .expect("directory present"),
+            SnapshotBlobKind::Tree
+        );
+        assert_eq!(
+            snapshot_blob_kind(&repo.root, &committed, "src/gone.py").expect("absent path"),
+            None
+        );
+
+        let link_blob = repo.git_with_stdin(&["hash-object", "-w", "--stdin"], Some(b"src/x.py\n"));
+        let link_oid = String::from_utf8_lossy(&link_blob).trim().to_string();
+        repo.git(&[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("120000,{link_oid},link.py"),
+        ]);
+        repo.git(&["commit", "-q", "-m", "add symlink"]);
+        let head = repo.head_oid();
+        assert_eq!(
+            snapshot_blob_kind(&repo.root, &head, "link.py")
+                .expect("symlink kind")
+                .expect("symlink present"),
+            SnapshotBlobKind::Symlink
         );
     }
 }

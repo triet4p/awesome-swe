@@ -1,7 +1,8 @@
 //! Registry doctor wiring: lint an explicit catalog snapshot, replay
 //! each active rule's red/green fixtures through the same execution
 //! path and typed binding as `check`, validate lifecycle transitions
-//! against caller-supplied evidence, and check exception/grant shape.
+//! against caller-supplied evidence, and validate exception-grant
+//! data (shape, references, expiry) at a caller-chosen snapshot.
 //! The catalog snapshot is only read, never mutated. Replay runs are
 //! evidence for this invocation only; they never become production
 //! counters.
@@ -17,9 +18,11 @@ use serde::Serialize;
 use swe_model::counters::{Evaluation, consecutive_clean_evaluations};
 use swe_registry::{
     Diagnostic, DoctorOptions, FixtureReceipt, KNOWN_VERIFIERS, RetirementEvidence, RuleRecord,
-    Status, TransitionContext, VERIFIER_SCOPE, VERIFIER_SUPPRESSION, lint_catalog_at, parse_record,
-    validate_against_previous, validate_grant_shape,
+    Status, TransitionContext, VERIFIER_GRANTS, VERIFIER_SCOPE, VERIFIER_SUPPRESSION,
+    lint_catalog_at, parse_record, validate_against_previous,
 };
+
+pub mod grants;
 
 /// Fixture replay receipt for one active rule, as observed by running
 /// its bound predicate over the red and green fixture trees.
@@ -34,7 +37,8 @@ pub struct FixtureReplay {
 }
 
 /// Outcome of one doctor invocation. Exit code: `2` when a required
-/// replay could not complete (for example a wrong pinned Ruff),
+/// replay could not complete (for example a wrong pinned Ruff) or
+/// an exceptions snapshot could not be resolved or read,
 /// else `1` when any diagnostic is an error, else `0`.
 #[derive(Debug, Clone, Serialize)]
 pub struct DoctorOutcome {
@@ -74,12 +78,14 @@ impl ReplayOutcome {
 /// `previous_catalog` is given, lifecycle transitions from that
 /// snapshot are validated against the replay receipts and the
 /// retirement evidence derived from `counters` (a JSON array of
-/// `swe-model` evaluations). `exceptions` is shape-checked only.
+/// `swe-model` evaluations). `exceptions`, when given, is read and
+/// validated as grant data at the caller's chosen snapshot ref; it
+/// never accepts a grant.
 pub fn doctor(
     catalog_root: &Path,
     previous_catalog: Option<&Path>,
     counters: Option<&Path>,
-    exceptions: Option<&Path>,
+    exceptions: Option<&grants::ExceptionsRequest>,
 ) -> DoctorOutcome {
     // A standalone catalog must bind every known verifier. In a
     // transition review (`--previous-catalog`), retiring the sole
@@ -99,10 +105,14 @@ pub fn doctor(
     let mut replays: Vec<FixtureReplay> = Vec::new();
     let mut receipts: Vec<FixtureReceipt> = Vec::new();
     let mut pin_incomplete = false;
+    let now_epoch_seconds = grants::now_epoch_seconds();
     for record in records.iter().filter(|r| r.status == Status::Active) {
         let outcome = match record.verifier.as_str() {
             VERIFIER_SUPPRESSION => replay_suppression(catalog_root, record),
             VERIFIER_SCOPE => replay_scope(catalog_root, record),
+            VERIFIER_GRANTS => {
+                grants::replay_grants(catalog_root, record, &records, now_epoch_seconds)
+            }
             _ => continue,
         };
         let receipt = outcome.receipt.clone();
@@ -162,20 +172,15 @@ pub fn doctor(
         diagnostics.extend(validate_against_previous(&previous, &records, &ctx));
     }
 
-    if let Some(path) = exceptions {
-        match fs::read_to_string(path) {
-            Ok(text) => diagnostics.extend(validate_grant_shape(&text)),
-            Err(e) => diagnostics.push(
-                Diagnostic::error(
-                    "invalid-grant-shape",
-                    format!("cannot read exceptions file {}: {e}", path.display()),
-                )
-                .with_path(path.display().to_string()),
-            ),
-        }
+    let mut grants_incomplete = false;
+    if let Some(request) = exceptions {
+        let (grant_diagnostics, incomplete) =
+            grants::evaluate_exceptions_request(request, &records, now_epoch_seconds);
+        diagnostics.extend(grant_diagnostics);
+        grants_incomplete = incomplete;
     }
 
-    let exit_code = if pin_incomplete {
+    let exit_code = if pin_incomplete || grants_incomplete {
         2
     } else if diagnostics.iter().any(Diagnostic::is_error) {
         1

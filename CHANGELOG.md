@@ -18,3 +18,13 @@
   the checkout and verifies the tracked `SUP-001` pilot cases from
   real commits against direct native Ruff runs. It exits with code
   `0` only when every case ran and matched.
+- Added `aw-swe doctor --exceptions <file> --exceptions-ref <ref>`,
+  which validates exception grants in a caller-chosen snapshot as
+  data only: grant shape, active-rule/approval/target references,
+  and expiry are checked per record (`invalid-grant-shape`,
+  `invalid-grant-reference`, `stale-grant`, exit `1`), valid data
+  earns a `grant-data-valid` note, and an unresolvable snapshot
+  exits `2`. Doctor now also replays the new active `SUP-002`
+  grant-data rule from its red/green fixtures. Valid grant data is
+  never a disposition: it does not accept the grant, suppress a
+  finding, or change `check` results or counters.

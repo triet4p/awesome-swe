@@ -112,6 +112,31 @@ Exit statuses:
 - `1` — blocked: every required run completed, but a finding blocks the change (a `SUP-001` finding and/or a native Ruff diagnostic such as `F401` or `RUF100`).
 - `2` — incomplete: the check could not complete, for example because Ruff is missing or is not `0.11.13`, a ref cannot be resolved, no changed Python files were found, or the snapshot could not be read. The report records the reason and never reports a pass. Invalid usage also exits `2`, as described above.
 
+## Command-line binary (`aw-swe doctor`)
+
+Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text.
+
+### Exception grants are data, never a disposition
+
+A user repository may record exception grants in `.swe/exceptions.toml` (the canonical path), one `[[grants]]` record per grant with five non-empty string fields: `rule`, `target`, `rationale`, `expiry`, and `approval`. The `approval` field is the exact path of a committed reference file in the same snapshot; doctor checks only that the path exists as a regular file there and never reads its content.
+
+```toml
+[[grants]]
+rule = "SUP-001"
+target = "src/sample.py"
+rationale = "Why this exception exists"
+expiry = "2099-12-31"
+approval = "reviews/ref.md"
+```
+
+Pass `--exceptions <file>` and `--exceptions-ref <ref>` together, from the grant repository. The ref is resolved once and only regular blobs at that commit are read — never the worktree and never a default `HEAD` — so editing the grant, approval, or target in the worktree afterwards cannot change the input. `doctor` then validates the grant data against the checked catalog: the rule must name an active catalog record, the target must be an exact in-scope path to a regular file in that snapshot, the approval path must resolve there, and the grant must not be expired at one snapshot clock for the whole run (a bare date is valid through the end of its UTC day; a timestamp expires at its instant). Problems are reported per record at `grants[<index>].<field>`:
+
+- `invalid-grant-shape` — malformed TOML, or a missing, wrongly typed, empty, or unparseable field.
+- `invalid-grant-reference` — an unknown or inactive rule, a dead approval reference, a target outside the rule's scope, an invalid path (traversal, glob, or URL forms), or a symlink/gitlink where a regular file is required.
+- `stale-grant` — an expired grant, or a well-formed target that no longer exists in the snapshot.
+
+Each of those exits with code `1`. Fully valid grant data earns a `grant-data-valid` note and no error; that note is **not** a disposition — it does not accept the grant, suppress any finding, or move any counter, and the reviewer who owns disposition decides separately. An unresolvable ref, a missing or non-regular exceptions file at the ref, or either exceptions flag given without the other exits with code `2` (with the catalog diagnostics still reported). `aw-swe check` never reads exceptions at all: a grant never removes a `SUP-001` finding or increments a suppressed counter.
+
 ## Internal tooling (`cargo xtask`)
 
 The workspace includes an internal tooling binary, run from the repository
@@ -154,7 +179,7 @@ nothing to stdout, and exits with code 2. It does not report success.
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
 - `xtask/` — internal tooling binary (`cargo xtask release-check pilot`).
-- `rules/SUP-001.toml` — the pilot suppression rule embedded by the built-in check.
+- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), and `SUP-002` (grant data validated by `doctor`).
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
 - `skills/` — empty placeholder directory.

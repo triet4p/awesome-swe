@@ -1,7 +1,7 @@
 //! Doctor gate cases: catalog linting, fixture replays, lifecycle
 //! transitions, retirement counters, the Ruff pin boundary, and
-//! exception-grant shape, all through the real binary over mutated
-//! copies of the shipped catalog.
+//! exception-grant data at caller-chosen snapshots, all through the
+//! real binary over mutated copies of the shipped catalog.
 
 use std::env;
 use std::ffi::OsString;
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::scope_registry::{
-    CmdOut, Services, Suite, copy_tree, parse_json, run_aw, snapshot_rules,
+    CmdOut, GitRepo, Services, Suite, copy_tree, parse_json, run_aw, snapshot_rules,
 };
 use crate::scope_registry_cases::{diag_codes, has_error_diag, replay_pattern};
 
@@ -49,7 +49,7 @@ fn doctor(
     catalog: &Path,
     previous: Option<&Path>,
     counters: Option<&Path>,
-    exceptions: Option<&Path>,
+    exceptions: Option<(&Path, &str, &Path)>,
     env_overrides: &[(&str, OsString)],
 ) -> Result<CmdOut, String> {
     let mut own_args: Vec<String> = vec![
@@ -66,12 +66,18 @@ fn doctor(
         own_args.push("--counters".to_string());
         own_args.push(file.to_string_lossy().into_owned());
     }
-    if let Some(file) = exceptions {
-        own_args.push("--exceptions".to_string());
-        own_args.push(file.to_string_lossy().into_owned());
-    }
+    let cwd: PathBuf = match exceptions {
+        Some((file, snapshot_ref, cwd)) => {
+            own_args.push("--exceptions".to_string());
+            own_args.push(file.to_string_lossy().into_owned());
+            own_args.push("--exceptions-ref".to_string());
+            own_args.push(snapshot_ref.to_string());
+            cwd.to_path_buf()
+        }
+        None => services.root.clone(),
+    };
     let refs: Vec<&str> = own_args.iter().map(String::as_str).collect();
-    run_aw(services, &services.root, &refs, env_overrides)
+    run_aw(services, &cwd, &refs, env_overrides)
 }
 
 fn doctor_json(suite: &mut Suite, name: &str, out: &CmdOut) -> Option<Value> {
@@ -79,7 +85,7 @@ fn doctor_json(suite: &mut Suite, name: &str, out: &CmdOut) -> Option<Value> {
 }
 
 pub(crate) fn doctor_cases(suite: &mut Suite, services: &Services) -> Result<(), String> {
-    // Shipped catalog: clean lint, both rules replay red/green.
+    // Shipped catalog: clean lint, every active rule replays red/green.
     let shipped = doctor(services, &services.root, None, None, None, &[])?;
     suite.expect_exit("doctor-shipped-exit", shipped.exit, 0, &shipped.combined());
     if let Some(outcome) = doctor_json(suite, "doctor-shipped", &shipped) {
@@ -91,11 +97,13 @@ pub(crate) fn doctor_cases(suite: &mut Suite, services: &Services) -> Result<(),
         suite.check(
             "doctor-shipped-replays",
             replay_pattern(&outcome, "SUP-001") == Some((true, true, true, false))
-                && replay_pattern(&outcome, "SCP-001") == Some((true, true, true, false)),
+                && replay_pattern(&outcome, "SCP-001") == Some((true, true, true, false))
+                && replay_pattern(&outcome, "SUP-002") == Some((true, true, true, false)),
             &format!(
-                "SUP {:?} SCP {:?}",
+                "SUP {:?} SCP {:?} SUP2 {:?}",
                 replay_pattern(&outcome, "SUP-001"),
-                replay_pattern(&outcome, "SCP-001")
+                replay_pattern(&outcome, "SCP-001"),
+                replay_pattern(&outcome, "SUP-002")
             ),
         );
     }
@@ -420,53 +428,140 @@ fn pin_and_grant_cases(suite: &mut Suite, services: &Services) -> Result<(), Str
         );
     }
 
-    // Exception grants: shape only. Missing approval is invalid;
-    // a complete record is shape-valid and nothing more.
-    let work = services.scratch_root.join("work");
-    fs::create_dir_all(&work)
-        .map_err(|err| format!("could not create {}: {err}", work.display()))?;
-    let grants_bad = work.join("grants-bad.toml");
-    fs::write(
-        &grants_bad,
-        "grants = [{ rule = \"SUP-001\", target = \"src/x.py\", rationale = \"r\", \
-         expiry = \"2030-01-01\" }]\n",
-    )
-    .map_err(|err| format!("could not write {}: {err}", grants_bad.display()))?;
-    let out = doctor(services, &services.root, None, None, Some(&grants_bad), &[])?;
-    suite.expect_exit(
-        "doctor-grant-missing-approval-exit",
-        out.exit,
-        1,
-        &out.combined(),
-    );
-    if let Some(outcome) = doctor_json(suite, "doctor-grant-missing-approval", &out) {
-        suite.check(
-            "doctor-grant-missing-approval-diagnostic",
-            diag_codes(&outcome).contains("invalid-grant-shape"),
-            &format!("diagnostics: {:?}", diag_codes(&outcome)),
+    // Exception grants: data only, read at the caller's snapshot
+    // ref. Missing approval is a shape error; complete records
+    // earn a grant-data-valid note and nothing more.
+    let grant_repo = GitRepo::create(&services.git_exe, &services.scratch_root, "doctor-grants")?;
+    grant_repo.write("src/x.py", b"VALUE = 1\n")?;
+    grant_repo.write("reviews/ref.md", b"# Review reference\n")?;
+    let grant_text = |rule: &str, expiry: &str, approval: Option<&str>| {
+        let approval_line = approval.map_or_else(String::new, |a| format!("approval = \"{a}\"\n"));
+        format!(
+            "[[grants]]\nrule = \"{rule}\"\ntarget = \"src/x.py\"\nrationale = \"r\"\n\
+             expiry = \"{expiry}\"\n{approval_line}"
+        )
+    };
+    let grant_cases: Vec<(&str, String, i32, &str)> = vec![
+        (
+            "doctor-grant-missing-approval",
+            grant_text("SUP-001", "2099-12-31", None),
+            1,
+            "invalid-grant-shape",
+        ),
+        (
+            "doctor-grant-data-valid",
+            grant_text("SUP-001", "2099-12-31", Some("reviews/ref.md")),
+            0,
+            "grant-data-valid",
+        ),
+        (
+            "doctor-grant-unknown-rule",
+            grant_text("NOPE-9", "2099-12-31", Some("reviews/ref.md")),
+            1,
+            "invalid-grant-reference",
+        ),
+        (
+            "doctor-grant-expired",
+            grant_text("SUP-001", "2000-01-01", Some("reviews/ref.md")),
+            1,
+            "stale-grant",
+        ),
+    ];
+    let mut grant_refs: Vec<String> = Vec::new();
+    for (name, text, expected_exit, expected_code) in &grant_cases {
+        grant_repo.write(".swe/exceptions.toml", text.as_bytes())?;
+        let snapshot_ref = grant_repo.commit_all("grant snapshot")?;
+        let out = doctor(
+            services,
+            &services.root,
+            None,
+            None,
+            Some((
+                Path::new(".swe/exceptions.toml"),
+                &snapshot_ref,
+                &grant_repo.root,
+            )),
+            &[],
+        )?;
+        suite.expect_exit(
+            &format!("{name}-exit"),
+            out.exit,
+            *expected_exit,
+            &out.combined(),
         );
+        if let Some(outcome) = doctor_json(suite, name, &out) {
+            suite.check(
+                &format!("{name}-diagnostic"),
+                diag_codes(&outcome).contains(*expected_code),
+                &format!("diagnostics: {:?}", diag_codes(&outcome)),
+            );
+        }
+        grant_refs.push(snapshot_ref);
     }
-
-    let grants_ok = work.join("grants-ok.toml");
-    fs::write(
-        &grants_ok,
-        "grants = [{ rule = \"SUP-001\", target = \"src/x.py\", rationale = \"r\", \
-         expiry = \"2030-01-01\", approval = \"reviewer\" }]\n",
-    )
-    .map_err(|err| format!("could not write {}: {err}", grants_ok.display()))?;
-    let out = doctor(services, &services.root, None, None, Some(&grants_ok), &[])?;
+    // A dirty worktree edit never changes the snapshot that is read.
+    grant_repo.write(".swe/exceptions.toml", b"garbage = [\n")?;
+    let out = doctor(
+        services,
+        &services.root,
+        None,
+        None,
+        Some((
+            Path::new(".swe/exceptions.toml"),
+            &grant_refs[1],
+            &grant_repo.root,
+        )),
+        &[],
+    )?;
     suite.expect_exit(
-        "doctor-grant-shape-valid-exit",
+        "doctor-grant-snapshot-not-worktree-exit",
         out.exit,
         0,
         &out.combined(),
     );
-    if let Some(outcome) = doctor_json(suite, "doctor-grant-shape-valid", &out) {
+    if let Some(outcome) = doctor_json(suite, "doctor-grant-snapshot-not-worktree", &out) {
         suite.check(
-            "doctor-grant-shape-valid-diagnostic",
-            diag_codes(&outcome).contains("shape-valid"),
+            "doctor-grant-snapshot-not-worktree-diagnostic",
+            diag_codes(&outcome).contains("grant-data-valid"),
             &format!("diagnostics: {:?}", diag_codes(&outcome)),
         );
     }
+    // An unresolvable snapshot ref is incomplete (2), as is a lone flag.
+    let out = doctor(
+        services,
+        &services.root,
+        None,
+        None,
+        Some((
+            Path::new(".swe/exceptions.toml"),
+            "no-such-ref",
+            &grant_repo.root,
+        )),
+        &[],
+    )?;
+    suite.expect_exit(
+        "doctor-grant-unresolved-ref-exit",
+        out.exit,
+        2,
+        &out.combined(),
+    );
+    if let Some(outcome) = doctor_json(suite, "doctor-grant-unresolved-ref", &out) {
+        suite.check(
+            "doctor-grant-unresolved-ref-diagnostic",
+            diag_codes(&outcome).contains("unresolved-exceptions-snapshot"),
+            &format!("diagnostics: {:?}", diag_codes(&outcome)),
+        );
+    }
+    let catalog_arg = services.root.to_string_lossy().into_owned();
+    let lone_args: Vec<String> = vec![
+        "doctor".to_string(),
+        "--catalog".to_string(),
+        catalog_arg,
+        "--exceptions".to_string(),
+        ".swe/exceptions.toml".to_string(),
+        "--json".to_string(),
+    ];
+    let lone_refs: Vec<&str> = lone_args.iter().map(String::as_str).collect();
+    let out = run_aw(services, &grant_repo.root, &lone_refs, &[])?;
+    suite.expect_exit("doctor-grant-lone-flag-exit", out.exit, 2, &out.combined());
     Ok(())
 }

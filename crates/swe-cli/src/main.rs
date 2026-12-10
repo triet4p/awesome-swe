@@ -12,7 +12,8 @@ Commands:
              --allow <glob>... --forbid <glob>... [--criterion <id>...] [--uc <slug>]
   aw-swe scope check --task <id> --scope-ref <approved-oid> [--head <head>] [--json]
   aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>]
-             [--counters <evaluations.json>] [--exceptions <grants.toml>] [--json]
+             [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>]
+             [--json]
   aw-swe --help
 
 check:
@@ -59,8 +60,12 @@ doctor:
   --counters <file>         JSON array of evaluations
                             ({rule_id, project, rule_version, outcome}) used
                             only as retirement evidence for transitions.
-  --exceptions <file>       Exception/grant records shape-checked only;
-                            a valid shape never accepts or applies a grant.
+  --exceptions <file>       Grant records at this snapshot-relative path (canonical:
+                            .swe/exceptions.toml), validated as data only. Must be
+                            given together with --exceptions-ref; a valid grant is
+                            a grant-data-valid note and never accepts or applies it.
+  --exceptions-ref <ref>    Commit supplying the exceptions snapshot; resolved once
+                            and read from that commit, never the worktree or HEAD.
   --json                    Print diagnostics and fixture replays as JSON.
 
 Exit codes:
@@ -72,9 +77,10 @@ Exit codes:
   scope init:           0 created, 2 not created (usage error, extraction or
                         validation failure, or the manifest already exists).
   doctor:               0 only notes/warnings, 1 lint, fixture, transition,
-                        or grant-shape errors, 2 a required replay could
-                        not complete (for example a Ruff version mismatch);
-                        2 takes precedence over 1. Usage errors exit 2.
+                        or grant errors, 2 a required replay could not
+                        complete or an exceptions snapshot could not be
+                        resolved/read; 2 takes precedence over 1. Usage
+                        errors (including an unpaired exceptions flag) exit 2.
 ";
 
 #[derive(Debug, PartialEq)]
@@ -121,6 +127,7 @@ struct DoctorArgs {
     previous_catalog: Option<String>,
     counters: Option<String>,
     exceptions: Option<String>,
+    exceptions_ref: Option<String>,
     json: bool,
 }
 
@@ -372,6 +379,7 @@ fn parse_doctor(args: &[OsString]) -> Result<Command, String> {
     let mut previous_catalog: Option<String> = None;
     let mut counters: Option<String> = None;
     let mut exceptions: Option<String> = None;
+    let mut exceptions_ref: Option<String> = None;
     let mut json = false;
 
     let mut index = 0;
@@ -403,6 +411,11 @@ fn parse_doctor(args: &[OsString]) -> Result<Command, String> {
                 exceptions = Some(value_at(args, index + 1, "--exceptions")?);
                 index += 1;
             }
+            "--exceptions-ref" => {
+                take_once(&mut exceptions_ref, "--exceptions-ref")?;
+                exceptions_ref = Some(value_at(args, index + 1, "--exceptions-ref")?);
+                index += 1;
+            }
             "--json" => {
                 if json {
                     return Err("repeated `--json`; pass it at most once".to_string());
@@ -419,11 +432,16 @@ fn parse_doctor(args: &[OsString]) -> Result<Command, String> {
         index += 1;
     }
 
+    if exceptions.is_some() != exceptions_ref.is_some() {
+        return Err("`--exceptions` and `--exceptions-ref` must be given together".to_string());
+    }
+
     Ok(Command::Doctor(DoctorArgs {
         catalog,
         previous_catalog,
         counters,
         exceptions,
+        exceptions_ref,
         json,
     }))
 }
@@ -531,8 +549,15 @@ fn run_doctor(args: &DoctorArgs) -> ExitCode {
     let catalog = args.catalog.as_deref().unwrap_or(".");
     let previous = args.previous_catalog.as_deref().map(Path::new);
     let counters = args.counters.as_deref().map(Path::new);
-    let exceptions = args.exceptions.as_deref().map(Path::new);
-    let outcome = swe_app::registry::doctor(Path::new(catalog), previous, counters, exceptions);
+    let exceptions = match (&args.exceptions, &args.exceptions_ref) {
+        (Some(path), Some(snapshot_ref)) => Some(swe_app::registry::grants::ExceptionsRequest {
+            path: path.clone(),
+            snapshot_ref: snapshot_ref.clone(),
+        }),
+        _ => None,
+    };
+    let outcome =
+        swe_app::registry::doctor(Path::new(catalog), previous, counters, exceptions.as_ref());
     if args.json {
         match serde_json::to_string_pretty(&outcome) {
             Ok(output) => println!("{output}"),
@@ -782,6 +807,8 @@ mod tests {
             "stats.json",
             "--exceptions",
             "grants.toml",
+            "--exceptions-ref",
+            "abc123",
             "--json",
         ])) {
             Ok(Command::Doctor(parsed)) => {
@@ -789,6 +816,7 @@ mod tests {
                 assert_eq!(parsed.previous_catalog.as_deref(), Some("prev"));
                 assert_eq!(parsed.counters.as_deref(), Some("stats.json"));
                 assert_eq!(parsed.exceptions.as_deref(), Some("grants.toml"));
+                assert_eq!(parsed.exceptions_ref.as_deref(), Some("abc123"));
                 assert!(parsed.json);
             }
             other => panic!("expected doctor, got {other:?}"),
@@ -800,9 +828,13 @@ mod tests {
                 previous_catalog: None,
                 counters: None,
                 exceptions: None,
+                exceptions_ref: None,
                 json: false,
             }))
         );
+        // The exceptions pair must be given together, either half alone fails.
+        assert!(parse(&args(&["doctor", "--exceptions", "grants.toml"])).is_err());
+        assert!(parse(&args(&["doctor", "--exceptions-ref", "abc123"])).is_err());
     }
 
     #[test]
