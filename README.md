@@ -42,6 +42,30 @@ arguments, `aw-swe` writes a diagnostic to stderr stating that checking is
 not implemented and no verdict was produced, writes nothing to stdout, and
 exits with code 2. It does not run any checks.
 
+## Internal tooling (`cargo xtask`)
+
+The workspace includes an internal tooling binary, run from the repository
+root through the `xtask` Cargo alias defined in `.cargo/config.toml` inside
+this checkout:
+
+```powershell
+cargo xtask
+cargo xtask --help
+```
+
+The alias applies inside the checkout (from the root or a subdirectory of
+the repository); Cargo does not load it from outside the checkout, so run
+these commands from the repository root.
+
+With no arguments, or with exactly one `--help` argument, `cargo xtask`
+prints usage to stdout, writes nothing to stderr, and exits with code 0.
+
+Any other input — an unknown subcommand or option, extra arguments, or a
+release suite such as `release-check` — writes a diagnostic naming the
+unsupported input plus usage to stderr, writes nothing to stdout, and exits
+with code 2. Release suites are not implemented yet, so for example
+`cargo xtask release-check r1` exits with code 2 and does not report success.
+
 ## Layout
 
 - `crates/swe-model/` — shared model library crate.

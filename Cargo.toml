@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/swe-model", "crates/swe-registry", "crates/swe-policy", "crates/swe-context", "crates/swe-check", "crates/swe-adapter", "crates/swe-verifier", "crates/swe-app", "crates/swe-report", "crates/swe-cli"]
+members = ["crates/swe-model", "crates/swe-registry", "crates/swe-policy", "crates/swe-context", "crates/swe-check", "crates/swe-adapter", "crates/swe-verifier", "crates/swe-app", "crates/swe-report", "crates/swe-cli", "xtask"]
 resolver = "3"
 
 [workspace.package]
