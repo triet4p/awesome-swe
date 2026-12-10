@@ -1,0 +1,144 @@
+# aw-swe — Roadmap v1
+
+Nguồn: [50 — decisions](research/50-decisions.md), [55 — scope/registry](research/55-scope-and-registry.md), [70 — architecture](research/70-architecture.md), [75 — plugin case](research/75-plugin-case.md), [20 — adapters](research/20-lang-adapters.md). Binary `aw-swe`, workspace Rust với crate `swe-*`, policy dự án trong `.swe/`.
+
+## A. Milestones theo release
+
+Các lệnh dưới đây là giao diện nghiệm thu phải có khi release tương ứng đóng, chưa phải lệnh của repo hiện tại. Chạy từ root với toolchain đã pin. `cargo xtask release-check` chạy các ca độc lập trên fixture Git nhỏ có base/head thật, gọi chính binary và kiểm exit code, finding và `runs[]`; không dùng verdict giả. Các tên sprint như `pilot` và `scope-registry` chọn từng nhóm ca của cùng một bộ kiểm; `cargo xtask release-check r<N>` gom toàn bộ ca của các sprint thuộc release đó (trừ sprint cắt được nếu đã cắt), cộng các gate hồi quy từ release trước và ca tích hợp release. Không có bộ test riêng cho milestone. Exit `0` chỉ khi mọi kỳ vọng khớp; sai kỳ vọng hoặc không dựng được fixture ⇒ khác `0`. Với chính `aw-swe check`: `0` = đủ required run và không có blocker; `1` = vi phạm; `2` = required run không hoàn tất, kể cả khi có blocker khác.
+
+Core floor tính **cộng dồn**, theo ba trục: boundary = `DEP-001`, verifier = `TST-006`, legibility = `SUP-001`. Từ R2, mỗi lệnh nghiệm thu phải gọi `aw-swe doctor --coverage`; ma trận phải có cả ba binding đã chạy fixture cho từng ngôn ngữ công bố. Thiếu binding, đường extraction hoặc coverage thực ⇒ `gap`, job required đỏ. Có adapter hoặc native tool xanh không tự tính là đạt floor.
+
+### Phạm vi v1
+
+- **Có sprint binding:** `DEP-001`, `DEP-002`, `DEP-004`, `TST-006`, `SUP-001`, `SUP-002`, `SUP-003`, `CFG-001`, `CFG-002`, `SCP-001`, `SCP-002`, `SCP-004`, `DOC-005`, `HYG-001`, `HYG-002`, `HYG-004`.
+- **Không bind thành gate:** ship sáu skill `DEP-006`, `DEP-007`, `TST-003`, `TST-005`, `DOC-002`, `DOC-004`; `DEP-008` chỉ là ứng viên ratchet trong audit, có thể cắt audit mà không đổi gate.
+- **Cắt khỏi binding riêng v1:** `DEP-003`, `DEP-005`, `TST-001`, `TST-002`, `TST-004`, `SUP-004`, `SCP-003`, `DOC-001`, `DOC-003`, `HYG-003` (gộp, giữ ở advisory/note, bỏ hoặc chưa mở opt-in theo `50` §2).
+
+### R1 — Pilot có gate thật
+
+Suppression trần và thay đổi ngoài scope đã duyệt có thể chặn luồng dù native lint xanh; thiếu lượt kiểm bắt buộc không được tính là pass.
+
+- **Exit:** `cargo xtask release-check r1`. Trên cùng một diff Python có `import os  # noqa`, chạy Ruff đã pin với `F401,RUF100`: native exit `0`; `aw-swe check` exit `1` với `SUP-001` và lượt Ruff hoàn tất. Giữ nguyên diff, môi trường chỉ bỏ Ruff: `aw-swe` exit `2` và báo lượt required thiếu tool. Khôi phục Ruff rồi bỏ import thừa thay vì đổi suppression: `aw-swe` exit `0`. Ca riêng chứng minh RUF100 vẫn bắt `noqa` ghi mã cụ thể nhưng thừa. Scope: rename có một đầu ngoài allow và path bị forbid ⇒ `1`; scope đúng ⇒ `0`; thiếu manifest hoặc base lỗi khi scope bắt buộc ⇒ `2`. Registry phải xác thực binding/fixture thật, báo unknown key mà không crash; ca pin sai không được xanh, grant thiếu shape không được tính hợp lệ, file vượt budget chỉ advisory.
+- **ID:** `SUP-001`, `SUP-002` (shape), `CFG-002`, `SCP-001`, `DEP-004` (advisory); RUF100 là lượt native bắt buộc của pilot, chưa claim toàn bộ `SUP-003`.
+- **Core floor:** chưa có; Python mới chứng minh legibility.
+- **Trước R2:** chốt verdict, lượt native và gate CI trên một failure thật trước khi mở rộng coverage Python.
+
+### R2 — Python có core floor và gate PR được bảo vệ
+
+Python chặn cạnh mới tạo cycle, import trái topology khai báo, stage test bắt buộc thu thập rỗng và schema đã đăng ký thiếu description; policy cũng chặn thay đổi không đạt hygiene/budget mà không để PR tự nới gate.
+
+- **Exit:** `cargo xtask release-check r2`. Fixture từ base có cycle cũ không đổi ⇒ `0`; cạnh mới tạo cycle ⇒ `1` kèm cycle path; cạnh bị deny ⇒ `1`, cạnh hợp lệ lân cận ⇒ `0`. Stage pytest khai báo thu thập zero hoặc thiếu mapping CI bắt buộc ⇒ `1`; có test và job tương ứng ⇒ `0`; môi trường bắt buộc hỏng ⇒ `2`. Head nới policy, rule, exception, workflow hoặc pin: verdict vẫn theo base, có `CFG-001 policy-changed` và require approval độc lập, không lấy approval từ head. Ma trận đủ hàng Python. Ca `SUP-003` chỉ xác nhận Ruff × phiên bản pin × form `noqa` đã khai; form chưa hỗ trợ phải hiện rõ.
+- **Ca bổ sung trong cùng lệnh:** Path tuyệt đối thuộc form cấm, secret fixture nhận ra bởi scanner đã pin và path tracked bị policy cấm ⇒ `1` từng ca; finding secret phải che giá trị. Path thuộc deployment contract và artifact được policy cho ship không bị chặn. Commit vượt 800 dòng nhưng dưới 2000 ⇒ warn, không block; commit vượt 2000 ⇒ `1`. Schema export đã đăng ký thiếu description ở field bắt buộc ⇒ `1`; đủ description hoặc schema không đăng ký ⇒ `0`.
+- **ID:** kế thừa R1; thêm `DEP-001`, `DEP-002`, `TST-006`, `CFG-001`, `SUP-003` (đơn vị đã bind), `SCP-002`, `DOC-005`, `HYG-001`, `HYG-002`, `HYG-004`.
+- **Core floor:** Python.
+- **Trước R3:** Python cung cấp hợp đồng fixture đỏ/xanh và cách báo vùng yêu cầu so với vùng thực kiểm để đối chiếu adapter thứ hai.
+
+### R3 — Rust có core floor và thay đổi theo seam
+
+Rust phải qua cùng ba trục core; một task có UC đã khai không được lan ra ngoài seam, dù mọi path vẫn nằm trong scope rộng hơn.
+
+- **Exit:** `cargo xtask release-check r3`. Ma trận đủ Python và Rust. Fixture Rust chứng minh cạnh module mới tạo cycle, zero collection ở stage đã bind và suppression rộng lần lượt ⇒ `1`, với ca lân cận hợp lệ ⇒ `0`; `cargo metadata` lỗi ở lượt required ⇒ `2`. Fixture seam derive từ diff tham chiếu rồi check: path ngoài seam hoặc một đầu rename/copy chạm `deny` ⇒ `1`; chỉ chạm path hợp lệ và path `exclude` ⇒ `0`; khai UC nhưng thiếu seam ⇒ `2` ở lượt required; không khai UC thì không áp `SCP-004`.
+- **ID:** kế thừa R2; bind `DEP-001`, `TST-006`, `SUP-001` cho Rust; thêm `SCP-004`.
+- **Core floor:** Python, Rust.
+- **Trước R4:** hai adapter và scope/seam xác lập phần host phải sở hữu; plugin chỉ bổ sung vocabulary riêng của repo, không nhận quyền phán scope hay verdict.
+
+### R4 — Convention riêng chạy qua verifier có bảo vệ
+
+Một convention của project có thể chặn merge mà không rebuild host; candidate không được tự thay verifier. CLI cài sáu skill có trigger cụ thể và lệnh kiểm cuối; kết quả chỉ chứng minh predicate mà gate quan sát, không thay phán quyết review.
+
+- **Exit:** `cargo xtask release-check r4`. Chạy plugin mẫu bằng host đã build: tên `@tool` trùng với tên ở file không đổi ⇒ `1` với đúng namespace; tên hợp lệ ⇒ `0`. PR đổi manifest, rule hoặc code plugin: vẫn chạy bản từ base và báo `CFG-001`; plugin chỉ có ở head không được thực thi. Với binding required, schema sai, timeout, rule không khai, thiếu run hoặc sai major ⇒ `2` kèm lý do; ca ghi file bị `aw-swe plugin test` từ chối. Host mới chạy được cả template cũ đã check-in. Trong home cô lập, `aw-swe skills install` cài đúng bundle offline vào `~/.agents/skills`; `--source` dùng bundle được chỉ định, marker khớp version/hash và `aw-swe skills status` nhận ra file đã sửa sau cài.
+- **Ca skill trong cùng lệnh:** Bundle mặc định đã cài phải chứa đủ đúng sáu file theo R4.S3; từng file có trigger cụ thể và kết thúc bằng `aw-swe check --changed` theo `40` §3. `aw-swe skills status` phải báo hash khớp cho cả sáu file ngay sau cài và báo drift đúng file khi fixture sửa tay một skill. Bundle rỗng, thiếu file, thiếu lệnh cuối hoặc không phát hiện drift ⇒ không đạt R4.
+- **ID:** kế thừa R3; mở rộng `CFG-001` sang plugin; ship skill cho `DEP-006`, `DEP-007`, `TST-003`, `TST-005`, `DOC-002`, `DOC-004` mà không bind thành gate. Protocol v1 và phân phối skill theo `70` §0, §4, §7, không gán ID mới.
+- **Core floor:** Python, Rust.
+- **Trước R5:** đã có đường riêng cho vocabulary/framework để adapter Java giữ phần core ở graph/stage/suppression, không đưa convention riêng vào catalog chung.
+
+### R5 — Java có core floor
+
+Java chặn cycle theo graph khai báo, stage test cấu hình nhưng thu thập rỗng và suppression rộng; không mượn kết quả compile xanh làm bằng chứng coverage.
+
+- **Exit:** `cargo xtask release-check r5`. Ma trận đủ Python, Rust, Java. Fixture Java: cạnh mới tạo cycle ở package/slice đã khai, stage Surefire thu thập zero và `@SuppressWarnings("all")` lần lượt ⇒ `1`; ca lân cận hợp lệ ⇒ `0`. Thiếu JDK hoặc Maven ở lượt required ⇒ `2`. Không tính graph class/package là bằng chứng đã kiểm boundary file-level.
+- **ID:** kế thừa R4; bind `DEP-001`, `TST-006`, `SUP-001` cho Java; pin invocation theo `CFG-002`.
+- **Core floor:** Python, Rust, Java.
+- **Trước R6:** chuẩn hoá việc báo coverage theo đơn vị build/project trước khi thêm extraction phụ thuộc compilation database của C++.
+
+### R6 — C++ có core floor, hoàn tất floor v1
+
+C++ chặn hồi quy trong include graph đã khai, stage test rỗng và NOLINT trần; thiếu compilation database không được giả xanh.
+
+- **Exit:** `cargo xtask release-check r6`. Ma trận đủ bốn hàng. Fixture C++ có include guard để phân biệt cycle graph với compile lỗi: cạnh mới tạo cycle ⇒ `1` kèm cycle path; CTest thu thập zero ở stage bắt buộc và `NOLINT` trần lần lượt ⇒ `1`; ca hợp lệ ⇒ `0`. Compilation database thiếu hoặc không dùng được ở lượt required ⇒ `2`, không fallback sang coverage hẹp rồi báo pass.
+- **ID:** kế thừa R5; bind `DEP-001`, `TST-006`, `SUP-001` cho C++; pin invocation theo `CFG-002`. `DEP-008` nếu đo trong audit chỉ là ứng viên ratchet; không thêm blocker hay claim đã bind nếu chưa có binding/fixture.
+- **Core floor:** Python, Rust, Java, C++.
+- **Sau R6:** không có release tiếp trong horizon v1. Chưa nâng audit thành gate nếu chưa có regression cụ thể, ngưỡng từ ít nhất hai repo độc lập và ratchet thay cho ngưỡng tuyệt đối.
+
+## B. Sprints theo milestone
+
+Đọc theo thứ tự trong từng bảng. **Gate** chặn release; **Cắt được** có thể bỏ khỏi release nếu không đạt, không đổi exit criterion. Gộp binding floor vào sprint adapter của từng ngôn ngữ; gộp plugin mẫu và các ca trust/output vào sprint protocol, không tách thành release theo số artifact.
+
+### R1
+
+| Sprint | Mục tiêu | Deliverable | ID | Chặn release |
+|---|---|---|---|---|
+| R1.S1 | Dựng nền workspace có thể build và lint thống nhất. | Workspace Cargo ở root: mười crate rỗng đúng `70` §1 (`swe-model`, `swe-registry`, `swe-policy`, `swe-context`, `swe-check`, `swe-adapter`, `swe-verifier`, `swe-app`, `swe-report`, `swe-cli`), `rust-toolchain.toml` pin cả rustfmt/clippy, baseline `cargo fmt --all --check` và `cargo clippy --workspace --all-targets -- -D warnings`, `cargo xtask` tối thiểu, layout `docs/`, `skills/`, `rules/`, `fixtures/`, `plugins/`. | `infra` | Gate |
+| R1.S2 | Chứng minh binding đầu phân biệt suppression lách lint, lượt native bị thiếu và sửa thật trên cùng một thay đổi. | `cargo xtask release-check pilot` — ca ba trạng thái của R1 và native RUF100; `rules/SUP-001.toml` và fixture đỏ/xanh đi cùng binding đầu. | `SUP-001` | Gate |
+| R1.S3 | Cưỡng chế scope duyệt độc lập bằng binding có thể kiểm và truy vết. | `cargo xtask release-check scope-registry` — kiểm `aw-swe scope init/check`, lifecycle TOML, `aw-swe doctor`, counters và `docs/rules.md` sinh từ registry theo `55`. | `SCP-001` | Gate |
+| R1.S4 | Buộc tín hiệu của policy pilot đúng cấp verdict đã công bố. | `cargo xtask release-check pilot-policy` — fixtures kiểm grant shape/reference/expiry, invocation thực dùng tool đã pin và file budget chỉ advisory. | `SUP-002`, `CFG-002`, `DEP-004` | Gate |
+| R1.S5 | Đưa verdict pilot đã định hình vào check bắt buộc của repo. | `.github/workflows/aw-swe.yml` — job `aw-swe-gate` là required check của `main` trên PR; dùng baseline fmt/clippy và `cargo xtask release-check r1` gọi chính `aw-swe check --changed` trong fixture, không lặp script gọi lint để ra verdict. | `infra` | Gate |
+
+Main ghi `.swe/scope/<task>.toml` lúc dispatch trước khi worker sửa, ghi base và hash mục plan, xác thực glob; chỉ Main duyệt extension append-only có lý do, không rewrite `allow`. Scope check dùng cả hai vế rename/copy và không bỏ qua config/lock/workflow. Chỉ active khi có fixture đỏ/xanh và binding; đợt pilot chốt đúng năm record ở R1, không điền trước catalog; chỉ có vài `draft` trong sprint đang làm, không vào gate/docs. `SUP-002` ở đây chỉ xác thực dữ liệu: grant không tự được chấp nhận khi reviewer chưa disposition.
+
+CI cache tải Cargo theo OS/arch, Rust pin và `Cargo.lock`; native cache theo runtime + lock chứa pin. Không cache verdict, policy, plugin thực thi hay coverage. Cache miss vẫn cài đúng pin; PR không ghi cache tin cậy của base. Từ R2 job required kiểm cả ma trận; workflow/pin/policy/rule/exception nằm trong protected inputs, runner lấy binding từ base. Chỉ bảo vệ bằng tên job không đủ nếu head sửa được chính workflow.
+
+### R2
+
+| Sprint | Mục tiêu | Deliverable | ID | Chặn release |
+|---|---|---|---|---|
+| R2.S1 | Ngăn PR tự đổi đầu vào mà gate dùng để phán PR đó. | `cargo xtask release-check protected-inputs` — fixture PR có base/head khác nhau và review consumer cho thay đổi đầu vào. | `CFG-001` | Gate |
+| R2.S2 | Đưa Python lên core floor qua một adapter báo đúng coverage của Ruff format/lint, một typed gate và pytest. | `cargo xtask release-check python-floor` — graph import, pytest collection/mapping, suppression và stale `noqa` của Ruff đã pin; fixture env hỏng. | `DEP-001`, `TST-006`, `SUP-001`, `SUP-003` | Gate |
+| R2.S3 | Cưỡng chế allow/deny trên graph có topology do repo khai báo. | `cargo xtask release-check edge-policy` — cạnh được phép và cạnh bị cấm, gồm biên crate của chính workspace trên graph dependency từ manifest Cargo. | `DEP-002` | Gate |
+| R2.S4 | Cưỡng chế hygiene và budget trên thay đổi mà không phụ thuộc ngôn ngữ. | `cargo xtask release-check change-hygiene` — ca commit budget 800 warn/2000 hard, path tuyệt đối theo form khai báo, secret scanner pin và redact, tracked-path có allow cho artifact được ship. | `SCP-002`, `HYG-001`, `HYG-002`, `HYG-004` | Gate |
+| R2.S5 | Buộc schema export đã đăng ký có description ở các field bắt buộc. | `cargo xtask release-check schema-description` — fixture JSON Schema xuất từ Python, gồm ca thiếu description và ca schema ngoài registry không áp rule. | `DOC-005` | Gate |
+
+### R3
+
+| Sprint | Mục tiêu | Deliverable | ID | Chặn release |
+|---|---|---|---|---|
+| R3.S1 | Đưa Rust lên core floor ở đơn vị crate và vùng phụ thuộc bị ảnh hưởng. | `cargo xtask release-check rust-floor` — `cargo fmt`, Clippy/rustc, Cargo test, graph import module khai báo, fixture metadata/feature set và `doctor --coverage`. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
+| R3.S2 | Cưỡng chế seam theo UC đã khai mà không thay quyền duyệt scope. | `cargo xtask release-check seam` — bao `aw-swe scope seam derive --uc add-parser-variant --from main..HEAD` và check shared diff, deny/exclude, thiếu seam, nới seam có lý do. | `SCP-004` | Gate |
+
+### R4
+
+| Sprint | Mục tiêu | Deliverable | ID | Chặn release |
+|---|---|---|---|---|
+| R4.S1 | Cho host cưỡng chế convention riêng qua protocol v1 mà plugin không tự quyết policy, scope hay verdict. | `cargo xtask release-check plugin-v1` — plugin mẫu `plugins/acme-tools/` theo `75`, schema `schema/{context,result}.schema.json`, fixture `aw-swe plugin test` và load manifest/rule/code từ base; host validate output/runs, ghi severity theo policy và không hứa sandbox v1. | `CFG-001` | Gate |
+| R4.S2 | Phân phối cùng bản skill với binary để agent biết gọi và đọc gate. | `cargo xtask release-check skills-install` — kiểm `aw-swe skills install` nhúng/offline vào `~/.agents/skills`, `--source` override và `aw-swe skills status` đọc `.aw-swe-skills.json`, trong home fixture. | `infra` | Gate |
+| R4.S3 | Viết sáu skill theo trigger để agent kiểm phần quan sát được trước khi chuyển phần phán đoán cho reviewer. | `skills/<id>.md` — đúng sáu file tương ứng; mỗi file có trigger cụ thể và kết thúc bằng `aw-swe check --changed` theo `40` §3; `cargo xtask release-check skills-content` kiểm bundle sau cài, hash khớp và drift khi sửa tay. | `DEP-006`, `DEP-007`, `TST-003`, `TST-005`, `DOC-002`, `DOC-004` (skill, không bind) | Gate |
+
+### R5
+
+| Sprint | Mục tiêu | Deliverable | ID | Chặn release |
+|---|---|---|---|---|
+| R5.S1 | Đưa Java lên core floor ở bề mặt build và package/slice khai báo. | `cargo xtask release-check java-floor` — formatter đã pin, javac/Error Prone, Maven/Surefire, graph khai báo, suppression và `doctor --coverage`; không dùng ArchUnit để claim file-level. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
+
+### R6
+
+| Sprint | Mục tiêu | Deliverable | ID | Chặn release |
+|---|---|---|---|---|
+| R6.S1 | Đưa C++ lên core floor với coverage phụ thuộc compilation database đã probe. | `cargo xtask release-check cpp-floor` — clang-format, compiler/clang-tidy, CTest, include extraction từ Clang, suppression và `doctor --coverage`. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
+| R6.S2 | Đo coupling và change surface mà không biến số đo thành gate. | `aw-swe audit --metrics` — report `Ca`, `Ce`, `I` và fan-in theo module đã khai (`undefined` nếu không có boundary), fan-out theo file và surface theo UC; không findings, counters hay verdict block. | `DEP-002`, `SCP-004` là nguồn dữ liệu; `DEP-008` chỉ là ứng viên | Cắt được |
+
+## Ngoài horizon v1
+
+| ID | Lý do chưa bind |
+|---|---|
+| `TST-004` | `50` §2 giữ protocol cho regression fix, không auto-revert. Chưa đưa vào gate v1 khi chưa có workflow chỉ định consumer disposition record base/head, lệnh và kết quả fail/pass ở bước review; record chỉ có shape không đủ theo `55` §B.3b. |
+| `DOC-001` | `50` §2 chỉ giữ protocol nếu quy trình release thật có consumer dùng record ở PR scope. Roadmap v1 định nghĩa lệnh nghiệm thu, không giả định consumer đó hay lấy sự tồn tại changelog làm verdict. |
+
+## Điều gì sẽ khiến roadmap này sai
+
+| Giả định có thể vỡ | Dấu hiệu nhận ra sớm |
+|---|---|
+| Gate bổ sung predicate thật thay vì phạt cách viết hợp lệ. | Ca hợp lệ lân cận chỉ xanh sau khi viết code xấu hơn; hoặc fixture thiếu analyzer vẫn xanh. |
+| Graph và stage mapping đủ tin cậy để công bố floor theo ngôn ngữ. | Package/crate bị bỏ khỏi requested scope, stage zero collection báo pass hoặc C++ không dựng được DB dùng được trên repo pilot. |
+| Gate PR thực sự độc lập với candidate. | Head đổi workflow, pin hoặc code plugin thì verdict đổi mà không xuất hiện `policy-changed` hay yêu cầu review. |
+| Protocol nhỏ vẫn đủ diễn đạt convention thật. | Plugin bỏ sót tên trùng ở file không đổi, hoặc chỉ sửa được bằng cách thêm field vocabulary riêng vào schema host. |
+| Seam derive phản ánh surface của UC. | Seam chỉ có `**`, hoặc cùng một UC phải nới seam lặp lại cho các reference diff hợp lệ. |
