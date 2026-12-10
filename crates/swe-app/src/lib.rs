@@ -1,19 +1,31 @@
 //! Check orchestration: collect the changed set, run the built-in
 //! suppression predicate and the required native lint over the head
-//! snapshot, and merge everything into a single report.
+//! snapshot, optionally judge the changed paths against an approved
+//! scope manifest, and merge everything into a single report with
+//! per-rule counters.
 //!
 //! The native lint always runs once a lintable snapshot exists, even
 //! when the predicate found blockers or failed on a file; whatever
-//! each branch produced is recorded in the one report. Input that
-//! cannot be resolved yields a report carrying the reason and no
-//! runs at all, never a pass and never a fabricated run.
+//! each branch produced is recorded in the one report. An incomplete
+//! scope evaluation outranks blockers but never hides them: the
+//! suppression findings and the Ruff run are still recorded. Input
+//! that cannot be resolved yields a report carrying the reason and
+//! no runs at all, never a pass and never a fabricated run.
+
+pub mod registry;
+pub mod scope;
 
 use std::path::{Path, PathBuf};
 
 use swe_adapter::ruff::{self, RuffRun, RuffRunStatus};
-use swe_check::suppression::{self, ChangedLineRange};
+use swe_check::suppression::{self, ChangedLineRange, SuppressionBinding};
 use swe_context::git::{self, ChangedPythonFile};
+use swe_model::counters::RuleCounters;
 use swe_model::{Finding, Report, Run, RunStatus};
+use swe_policy::scope::FindingKind;
+use swe_registry::{
+    RuleRecord, Status, VERIFIER_SCOPE, VERIFIER_SUPPRESSION, embedded_catalog, parse_record,
+};
 
 /// Severity assigned to native diagnostics: every native diagnostic
 /// in the pilot run blocks, whether it carries a rule code or not.
@@ -21,6 +33,139 @@ const NATIVE_SEVERITY: &str = "error";
 /// Rule identifier for native diagnostics that carry no rule code
 /// (syntax errors). They block like any other native diagnostic.
 const NATIVE_SYNTAX_RULE_ID: &str = "syntax";
+/// Project dimension stamped on every counter row this binary emits.
+pub(crate) const COUNTER_PROJECT: &str = "aw-swe";
+
+/// The merged result of one check: the report plus one counter row
+/// per evaluated catalog rule. Disposition counters stay absent:
+/// this binary observes applicable/executed/fired only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckOutcome {
+    pub report: Report,
+    pub counters: Vec<RuleCounters>,
+    pub warnings: Vec<String>,
+}
+
+/// Typed catalog binding resolved for one verifier: the rule id,
+/// severity, and version findings and counters are stamped with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BindingInfo {
+    pub(crate) rule_id: String,
+    pub(crate) severity: String,
+    pub(crate) version: String,
+}
+
+fn binding_info(record: &RuleRecord) -> BindingInfo {
+    BindingInfo {
+        rule_id: record.id.clone(),
+        severity: record.binding.severity.clone(),
+        version: record.version.to_string(),
+    }
+}
+
+/// Resolve the active embedded-catalog record bound to `verifier`.
+/// This is the runtime catalog shipped inside the binary; explicit
+/// doctor snapshots never replace it for `check`.
+fn embedded_binding(verifier: &str) -> Option<BindingInfo> {
+    embedded_catalog()
+        .iter()
+        .map(|(name, text)| parse_record(*name, text).record)
+        .flatten()
+        .find(|record| record.verifier == verifier && record.status == Status::Active)
+        .map(|record| binding_info(&record))
+}
+
+fn counter_row(binding: &BindingInfo, applicable: u64, executed: u64, fired: u64) -> RuleCounters {
+    let mut row = RuleCounters::new(
+        binding.rule_id.clone(),
+        COUNTER_PROJECT,
+        binding.version.clone(),
+    );
+    row.applicable = applicable;
+    row.executed = executed;
+    row.fired = fired;
+    row
+}
+
+/// One scope evaluation mapped into report vocabulary.
+#[derive(Debug, Clone)]
+struct ScopeParts {
+    findings: Vec<Finding>,
+    run: Run,
+    reason: Option<String>,
+    counter: Option<RuleCounters>,
+    warnings: Vec<String>,
+}
+
+fn scope_parts(eval: &scope::ScopeRunOutcome, binding: Option<&BindingInfo>) -> ScopeParts {
+    let unbound = binding.is_none();
+    let incomplete = unbound || eval.incomplete_code.is_some();
+    let code: &str = if unbound {
+        "unbound"
+    } else {
+        eval.incomplete_code.as_deref().unwrap_or_default()
+    };
+    let detail: String = if unbound {
+        format!("no active catalog binding for {VERIFIER_SCOPE} resolves")
+    } else {
+        eval.detail.clone()
+    };
+    let fired = if incomplete {
+        0
+    } else {
+        eval.findings.len() as u64
+    };
+    let findings: Vec<Finding> = if incomplete {
+        Vec::new()
+    } else {
+        let info = binding.expect("bound when complete");
+        eval.findings
+            .iter()
+            .map(|finding| Finding {
+                rule_id: info.rule_id.clone(),
+                severity: info.severity.clone(),
+                path: finding.path.clone(),
+                line: 1,
+                column: 1,
+                message: match finding.kind {
+                    FindingKind::OutsideScope => format!(
+                        "outside-scope: path {:?} is not covered by the approved scope \
+                         for task {}; revert it or extend the approved manifest",
+                        finding.path, eval.task
+                    ),
+                    FindingKind::ForbiddenPath => format!(
+                        "forbidden-path: path {:?} is forbidden by the approved scope \
+                         for task {}",
+                        finding.path, eval.task
+                    ),
+                },
+            })
+            .collect()
+    };
+    let run = Run {
+        tool: format!("scope:{}", eval.task),
+        required: true,
+        status: if incomplete {
+            RunStatus::Failed
+        } else {
+            RunStatus::Completed
+        },
+        rules: binding
+            .map(|info| vec![info.rule_id.clone()])
+            .unwrap_or_default(),
+        targets: eval.changed_paths.clone(),
+        version: None,
+        native_exit: None,
+        reason: incomplete.then(|| format!("{code}: {detail}")),
+    };
+    ScopeParts {
+        findings,
+        run,
+        reason: incomplete.then(|| format!("scope:{} incomplete ({code}): {detail}", eval.task)),
+        counter: binding.map(|info| counter_row(info, 1, if incomplete { 0 } else { 1 }, fired)),
+        warnings: eval.warnings.clone(),
+    }
+}
 
 /// Check the tree-to-tree change `base`..`head` in the repository
 /// containing `cwd`. `head` defaults to `HEAD`.
@@ -29,84 +174,251 @@ const NATIVE_SYNTAX_RULE_ID: &str = "syntax";
 /// incomplete verdict with the reason recorded and no runs, rather
 /// than an error the caller could mistake for a completed check.
 pub fn check(cwd: &Path, base: &str, head: Option<&str>) -> Report {
-    run_with(cwd, base, head, ruff::run)
+    check_with_scope(cwd, base, head, None).report
+}
+
+/// [`check`] with an optional approved-scope requirement. When a
+/// scope is requested, its evaluation joins the same report: an
+/// incomplete scope forces verdict 2 while keeping suppression
+/// findings and the Ruff run.
+pub fn check_with_scope(
+    cwd: &Path,
+    base: &str,
+    head: Option<&str>,
+    scope_request: Option<scope::ScopeRequest<'_>>,
+) -> CheckOutcome {
+    run_check(
+        cwd,
+        base,
+        head,
+        scope_request,
+        embedded_binding(VERIFIER_SUPPRESSION),
+        ruff::run,
+    )
 }
 
 /// [`check`] from the repository containing the current directory.
 pub fn check_current(base: &str, head: Option<&str>) -> Report {
+    check_current_with_scope(base, head, None).report
+}
+
+/// [`check_current`] with an optional approved-scope requirement.
+pub fn check_current_with_scope(
+    base: &str,
+    head: Option<&str>,
+    scope_request: Option<scope::ScopeRequest<'_>>,
+) -> CheckOutcome {
     match std::env::current_dir() {
-        Ok(cwd) => check(&cwd, base, head),
-        Err(err) => Report::new(
-            None,
-            None,
-            Vec::new(),
-            Vec::new(),
-            Some(format!("cannot determine current directory: {err}")),
-        ),
+        Ok(cwd) => check_with_scope(&cwd, base, head, scope_request),
+        Err(err) => CheckOutcome {
+            report: Report::new(
+                None,
+                None,
+                Vec::new(),
+                Vec::new(),
+                Some(format!("cannot determine current directory: {err}")),
+            ),
+            counters: Vec::new(),
+            warnings: Vec::new(),
+        },
     }
 }
 
-fn run_with<F>(cwd: &Path, base: &str, head: Option<&str>, run_ruff: F) -> Report
+/// Standalone approved-scope check: no suppression predicate and no
+/// Ruff run, only the required `scope:<task>` run read from the
+/// caller-supplied approved ref.
+pub fn scope_check(cwd: &Path, task: &str, scope_ref: &str, head: Option<&str>) -> CheckOutcome {
+    let eval = scope::evaluate_scope(
+        cwd,
+        &scope::ScopeRequest { task, scope_ref },
+        head.unwrap_or("HEAD"),
+        None,
+    );
+    let parts = scope_parts(&eval, embedded_binding(VERIFIER_SCOPE).as_ref());
+    CheckOutcome {
+        report: Report::new(
+            eval.base_oid.clone(),
+            eval.head_oid.clone(),
+            parts.findings.clone(),
+            vec![parts.run.clone()],
+            parts.reason.clone(),
+        ),
+        counters: parts.counter.iter().cloned().collect(),
+        warnings: parts.warnings.clone(),
+    }
+}
+
+/// [`scope_check`] from the repository containing the current directory.
+pub fn scope_check_current(task: &str, scope_ref: &str, head: Option<&str>) -> CheckOutcome {
+    match std::env::current_dir() {
+        Ok(cwd) => scope_check(&cwd, task, scope_ref, head),
+        Err(err) => CheckOutcome {
+            report: Report::new(
+                None,
+                None,
+                Vec::new(),
+                Vec::new(),
+                Some(format!("cannot determine current directory: {err}")),
+            ),
+            counters: Vec::new(),
+            warnings: Vec::new(),
+        },
+    }
+}
+
+/// Replay one catalog record's suppression binding over a real
+/// repository, through the same orchestration as [`check`]. Used by
+/// the registry doctor so fixture replay and production checks share
+/// one execution path; only the binding source differs (the snapshot
+/// record being replayed instead of the embedded catalog).
+pub(crate) fn check_with_record(
+    cwd: &Path,
+    base: &str,
+    head: Option<&str>,
+    record: &RuleRecord,
+) -> CheckOutcome {
+    run_check(cwd, base, head, None, Some(binding_info(record)), ruff::run)
+}
+
+fn run_check<F>(
+    cwd: &Path,
+    base: &str,
+    head: Option<&str>,
+    scope_request: Option<scope::ScopeRequest<'_>>,
+    sup_binding: Option<BindingInfo>,
+    run_ruff: F,
+) -> CheckOutcome
 where
     F: FnOnce(&Path, &[PathBuf]) -> RuffRun,
 {
+    let scope_eval = scope_request
+        .map(|request| scope::evaluate_scope(cwd, &request, head.unwrap_or("HEAD"), Some(base)));
+    let parts = scope_eval
+        .as_ref()
+        .map(|eval| scope_parts(eval, embedded_binding(VERIFIER_SCOPE).as_ref()));
     match git::collect(cwd, base, head) {
-        Err(err) => Report::new(None, None, Vec::new(), Vec::new(), Some(err.to_string())),
-        Ok(changeset) => orchestrate(
+        Err(err) => {
+            let reason = parts
+                .as_ref()
+                .and_then(|p| p.reason.clone())
+                .map(|scope_reason| format!("{err}; {scope_reason}"))
+                .unwrap_or_else(|| err.to_string());
+            match (&parts, &scope_eval) {
+                (Some(parts), Some(eval)) => CheckOutcome {
+                    report: Report::new(
+                        eval.base_oid.clone(),
+                        eval.head_oid.clone(),
+                        parts.findings.clone(),
+                        vec![parts.run.clone()],
+                        Some(reason),
+                    ),
+                    counters: parts.counter.iter().cloned().collect(),
+                    warnings: parts.warnings.clone(),
+                },
+                _ => CheckOutcome {
+                    report: Report::new(None, None, Vec::new(), Vec::new(), Some(reason)),
+                    counters: Vec::new(),
+                    warnings: Vec::new(),
+                },
+            }
+        }
+        Ok(changeset) => orchestrate_full(
             &changeset.base_oid,
             &changeset.head_oid,
             &changeset.files,
             changeset.snapshot.root(),
+            &sup_binding,
+            parts,
             run_ruff,
         ),
     }
 }
 
 /// Run the predicate over every changed file, then the required
-/// native lint over the snapshot, and merge both into one report.
-/// The snapshot stays alive until the report is built; the caller
-/// owns it and drops it (removing the scratch files) afterwards.
-fn orchestrate<F>(
+/// native lint over the snapshot, merge any scope evaluation, and
+/// emit counters for the rules that were evaluated. The snapshot
+/// stays alive until the report is built; the caller owns it and
+/// drops it (removing the scratch files) afterwards.
+fn orchestrate_full<F>(
     base_oid: &str,
     head_oid: &str,
     files: &[ChangedPythonFile],
     snapshot_root: &Path,
+    sup_binding: &Option<BindingInfo>,
+    scope_parts: Option<ScopeParts>,
     run_ruff: F,
-) -> Report
+) -> CheckOutcome
 where
     F: FnOnce(&Path, &[PathBuf]) -> RuffRun,
 {
     let base = Some(base_oid.to_string());
     let head = Some(head_oid.to_string());
     if files.is_empty() {
-        return Report::new(
-            base,
-            head,
-            Vec::new(),
-            Vec::new(),
-            Some("no changed Python files to check".to_string()),
-        );
+        if let Some(parts) = &scope_parts {
+            return CheckOutcome {
+                report: Report::new(
+                    base,
+                    head,
+                    parts.findings.clone(),
+                    vec![parts.run.clone()],
+                    parts.reason.clone(),
+                ),
+                counters: parts.counter.iter().cloned().collect(),
+                warnings: parts.warnings.clone(),
+            };
+        }
+        return CheckOutcome {
+            report: Report::new(
+                base,
+                head,
+                Vec::new(),
+                Vec::new(),
+                Some("no changed Python files to check".to_string()),
+            ),
+            counters: Vec::new(),
+            warnings: Vec::new(),
+        };
     }
 
     let mut findings: Vec<Finding> = Vec::new();
     let mut predicate_errors: Vec<String> = Vec::new();
-    for file in files {
-        let ranges: Vec<ChangedLineRange> = file
-            .head_ranges
-            .iter()
-            .map(|range| ChangedLineRange::new(range.start, range.count))
-            .collect();
-        match suppression::check(&file.path, &file.content, &ranges) {
-            Ok(found) => findings.extend(found.into_iter().map(|finding| Finding {
-                rule_id: finding.rule_id,
-                severity: finding.severity,
-                path: finding.path,
-                line: finding.line,
-                column: finding.column,
-                message: finding.message,
-            })),
-            Err(err) => predicate_errors.push(err.to_string()),
+    let mut sup_fired: u64 = 0;
+    match sup_binding {
+        Some(info) => {
+            let binding = SuppressionBinding {
+                rule_id: &info.rule_id,
+                severity: &info.severity,
+            };
+            for file in files {
+                let ranges: Vec<ChangedLineRange> = file
+                    .head_ranges
+                    .iter()
+                    .map(|range| ChangedLineRange::new(range.start, range.count))
+                    .collect();
+                match suppression::check(&file.path, &file.content, &ranges, &binding) {
+                    Ok(found) => {
+                        sup_fired += found.len() as u64;
+                        findings.extend(found.into_iter().map(|finding| Finding {
+                            rule_id: finding.rule_id,
+                            severity: finding.severity,
+                            path: finding.path,
+                            line: finding.line,
+                            column: finding.column,
+                            message: finding.message,
+                        }));
+                    }
+                    Err(err) => predicate_errors.push(err.to_string()),
+                }
+            }
         }
+        None => predicate_errors.push(format!(
+            "no active catalog binding for {VERIFIER_SUPPRESSION} resolves; \
+             suppression predicate did not run"
+        )),
+    }
+
+    if let Some(parts) = &scope_parts {
+        findings.extend(parts.findings.iter().cloned());
     }
 
     let targets: Vec<PathBuf> = files.iter().map(|file| PathBuf::from(&file.path)).collect();
@@ -114,15 +426,48 @@ where
     let (run, native_findings) = map_ruff_run(&ruff_run);
     findings.extend(native_findings);
 
-    let reason = if predicate_errors.is_empty() {
-        None
-    } else {
-        Some(format!(
+    let mut runs = vec![run];
+    let mut reason_parts: Vec<String> = Vec::new();
+    if !predicate_errors.is_empty() {
+        reason_parts.push(format!(
             "built-in suppression check did not complete: {}",
             predicate_errors.join("; ")
-        ))
-    };
-    Report::new(base, head, findings, vec![run], reason)
+        ));
+    }
+    if let Some(parts) = &scope_parts {
+        runs.push(parts.run.clone());
+        if let Some(reason) = &parts.reason {
+            reason_parts.push(reason.clone());
+        }
+    }
+
+    let mut counters = Vec::new();
+    if let Some(info) = sup_binding {
+        counters.push(counter_row(
+            info,
+            1,
+            if predicate_errors.is_empty() { 1 } else { 0 },
+            sup_fired,
+        ));
+    }
+    if let Some(parts) = &scope_parts {
+        counters.extend(parts.counter.iter().cloned());
+    }
+
+    CheckOutcome {
+        report: Report::new(
+            base,
+            head,
+            findings,
+            runs,
+            (!reason_parts.is_empty()).then(|| reason_parts.join("; ")),
+        ),
+        counters,
+        warnings: scope_parts
+            .as_ref()
+            .map(|parts| parts.warnings.clone())
+            .unwrap_or_default(),
+    }
 }
 
 fn map_ruff_run(run: &RuffRun) -> (Run, Vec<Finding>) {
@@ -163,6 +508,48 @@ fn map_ruff_run(run: &RuffRun) -> (Run, Vec<Finding>) {
     (mapped, findings)
 }
 
+/// Test-facing pilot orchestration: embedded suppression binding, no
+/// scope requirement, report only.
+#[cfg(test)]
+fn orchestrate<F>(
+    base_oid: &str,
+    head_oid: &str,
+    files: &[ChangedPythonFile],
+    snapshot_root: &Path,
+    run_ruff: F,
+) -> Report
+where
+    F: FnOnce(&Path, &[PathBuf]) -> RuffRun,
+{
+    orchestrate_full(
+        base_oid,
+        head_oid,
+        files,
+        snapshot_root,
+        &embedded_binding(VERIFIER_SUPPRESSION),
+        None,
+        run_ruff,
+    )
+    .report
+}
+
+/// Test-facing pilot runner: embedded suppression binding, no scope
+/// requirement, report only.
+#[cfg(test)]
+fn run_with<F>(cwd: &Path, base: &str, head: Option<&str>, run_ruff: F) -> Report
+where
+    F: FnOnce(&Path, &[PathBuf]) -> RuffRun,
+{
+    run_check(
+        cwd,
+        base,
+        head,
+        None,
+        embedded_binding(VERIFIER_SUPPRESSION),
+        run_ruff,
+    )
+    .report
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -418,6 +805,119 @@ mod tests {
         assert!(report.findings().is_empty());
         let reason = report.reason().expect("reason recorded");
         assert!(reason.contains("Python"), "{reason}");
+    }
+
+    fn scope_binding() -> BindingInfo {
+        BindingInfo {
+            rule_id: "SCP-001".to_string(),
+            severity: "error".to_string(),
+            version: "1".to_string(),
+        }
+    }
+
+    #[test]
+    fn incomplete_scope_keeps_suppression_finding_and_native_run() {
+        let files = vec![python_file(
+            "sample.py",
+            "import os  # noqa\nVALUE = 2\n",
+            &[(1, 1)],
+        )];
+        let eval = scope::ScopeRunOutcome {
+            task: "task-parser".to_string(),
+            verdict: swe_policy::scope::ScopeVerdict::Incomplete,
+            findings: Vec::new(),
+            warnings: Vec::new(),
+            incomplete_code: Some("stale".to_string()),
+            detail: "plan section changed since approval".to_string(),
+            base_oid: Some(BASE_OID.to_string()),
+            head_oid: Some(HEAD_OID.to_string()),
+            changed_paths: vec!["sample.py".to_string()],
+        };
+        let parts = scope_parts(&eval, Some(&scope_binding()));
+        let capture = RunCapture::default();
+        let outcome = orchestrate_full(
+            BASE_OID,
+            HEAD_OID,
+            &files,
+            Path::new("snapshot"),
+            &embedded_binding(VERIFIER_SUPPRESSION),
+            Some(parts),
+            capture.runner(completed_run(0, Vec::new())),
+        );
+        let report = &outcome.report;
+        assert_eq!(capture.call_count(), 1);
+        assert_eq!(report.verdict(), Verdict::Incomplete);
+        assert_eq!(report.verdict().code(), 2);
+        assert_eq!(report.findings().len(), 1);
+        assert_eq!(report.findings()[0].rule_id, "SUP-001");
+        assert_eq!(report.runs().len(), 2);
+        assert_eq!(report.runs()[0].status, RunStatus::Completed);
+        assert_eq!(report.runs()[1].tool, "scope:task-parser");
+        assert_eq!(report.runs()[1].status, RunStatus::Failed);
+        let reason = report.reason().expect("scope reason recorded");
+        assert!(reason.contains("stale"), "{reason}");
+        assert_eq!(outcome.counters.len(), 2);
+        let sup = &outcome.counters[0];
+        assert_eq!(
+            (
+                sup.rule_id.as_str(),
+                sup.applicable,
+                sup.executed,
+                sup.fired
+            ),
+            ("SUP-001", 1, 1, 1)
+        );
+        assert!(sup.suppressed.is_none() && sup.fixed.is_none());
+        let scp = &outcome.counters[1];
+        assert_eq!(
+            (
+                scp.rule_id.as_str(),
+                scp.applicable,
+                scp.executed,
+                scp.fired
+            ),
+            ("SCP-001", 1, 0, 0)
+        );
+    }
+
+    #[test]
+    fn completed_scope_alone_passes_without_python_files() {
+        let eval = scope::ScopeRunOutcome {
+            task: "task-parser".to_string(),
+            verdict: swe_policy::scope::ScopeVerdict::Pass,
+            findings: Vec::new(),
+            warnings: Vec::new(),
+            incomplete_code: None,
+            detail: String::new(),
+            base_oid: Some(BASE_OID.to_string()),
+            head_oid: Some(HEAD_OID.to_string()),
+            changed_paths: vec!["notes.md".to_string()],
+        };
+        let parts = scope_parts(&eval, Some(&scope_binding()));
+        let capture = RunCapture::default();
+        let outcome = orchestrate_full(
+            BASE_OID,
+            HEAD_OID,
+            &[],
+            Path::new("snapshot"),
+            &embedded_binding(VERIFIER_SUPPRESSION),
+            Some(parts),
+            capture.runner(completed_run(0, Vec::new())),
+        );
+        assert_eq!(capture.call_count(), 0);
+        assert_eq!(outcome.report.verdict(), Verdict::Pass);
+        assert_eq!(outcome.report.runs().len(), 1);
+        assert_eq!(outcome.report.runs()[0].tool, "scope:task-parser");
+        assert_eq!(outcome.report.runs()[0].status, RunStatus::Completed);
+        assert_eq!(outcome.counters.len(), 1);
+        assert_eq!(
+            (
+                outcome.counters[0].applicable,
+                outcome.counters[0].executed,
+                outcome.counters[0].fired
+            ),
+            (1, 1, 0)
+        );
     }
 
     struct TestRepo {

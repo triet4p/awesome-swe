@@ -1,31 +1,153 @@
 use std::ffi::OsString;
+use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "Usage: aw-swe check --changed <base> [--head <head>] [--json]";
+const USAGE: &str = "\
+Usage: aw-swe <command> [options]
 
-#[derive(Debug)]
-struct Args {
+Commands:
+  aw-swe check --changed <base> [--head <head>]
+             [--scope-task <task> --scope-ref <approved-oid>] [--json]
+  aw-swe scope init --task <id> --base <ref> --plan <path> --section <heading>
+             --allow <glob>... --forbid <glob>... [--criterion <id>...] [--uc <slug>]
+  aw-swe scope check --task <id> --scope-ref <approved-oid> [--head <head>] [--json]
+  aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>]
+             [--counters <evaluations.json>] [--exceptions <grants.toml>] [--json]
+  aw-swe --help
+
+check:
+  --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
+  --head <head>             Head rev to check.
+  --scope-task <task>       Approved scope task id. Must be given together with --scope-ref.
+  --scope-ref <oid>         Approved manifest commit OID supplied by the caller; the
+                            manifest is read at that commit, never from the candidate.
+                            The resolved --changed base must match the manifest base,
+                            otherwise the check is incomplete (exit 2).
+  --json                    Print the report as JSON (including per-rule counters).
+
+scope init:
+  Creates .swe/scope/<task>.toml in the worktree and never overwrites an
+  existing manifest (a repeated call exits 2). Commit the result to create
+  the approved ref that later checks are judged against.
+  --task <id>               Scope task id (one safe ASCII component).
+  --base <ref>              Base rev; resolved to a full commit OID and stored.
+  --plan <path>             Repository-relative plan path, read at the base.
+  --section <heading>       The unique plan heading whose bytes are hashed into
+                            the manifest (plan_hash); later edits make scope stale.
+  --allow <glob>...         Repeatable. Each glob must match a path existing at base.
+                            The literal manifest path is added automatically.
+  --forbid <glob>...        Repeatable, at least one required. Each glob must
+                            match a path existing at base; forbid wins over allow.
+  --criterion <id>...       Repeatable, optional criterion ids stored in the manifest.
+  --uc <slug>               Optional use-case slug requiring a seam predicate.
+
+scope check:
+  --task <id>               Scope task id whose manifest should be judged.
+  --scope-ref <approved-oid> Approved manifest commit OID (see check --scope-ref).
+  --head <head>             Head rev to judge (default HEAD).
+  --json                    Print the report as JSON (including per-rule counters).
+  Standalone scope check never runs Ruff.
+
+doctor:
+  Lints a catalog snapshot (default: the current directory as product root,
+  holding rules/ and fixtures/), replays every active rule's red/green
+  fixtures through the same bindings as check, and reports diagnostics.
+  The snapshot is only read, never modified.
+  --catalog <root>          Product root to lint and replay (default: current directory).
+  --previous-catalog <root> Previous product root; lifecycle transitions from
+                            it to the current catalog are validated.
+  --counters <file>         JSON array of evaluations
+                            ({rule_id, project, rule_version, outcome}) used
+                            only as retirement evidence for transitions.
+  --exceptions <file>       Exception/grant records shape-checked only;
+                            a valid shape never accepts or applies a grant.
+  --json                    Print diagnostics and fixture replays as JSON.
+
+Exit codes:
+  check / scope check:  0 pass, 1 a required run completed with blocking
+                        findings, 2 incomplete (missing/bad/stale/invalid
+                        scope, uncompleted required run, or usage error).
+                        An incomplete scope outranks blockers (exit 2) but
+                        suppression findings and runs are still reported.
+  scope init:           0 created, 2 not created (usage error, extraction or
+                        validation failure, or the manifest already exists).
+  doctor:               0 only notes/warnings, 1 lint, fixture, transition,
+                        or grant-shape errors, 2 a required replay could
+                        not complete (for example a Ruff version mismatch);
+                        2 takes precedence over 1. Usage errors exit 2.
+";
+
+#[derive(Debug, PartialEq)]
+enum Command {
+    Check(CheckArgs),
+    ScopeInit(ScopeInitArgs),
+    ScopeCheck(ScopeCheckArgs),
+    Doctor(DoctorArgs),
+    Help,
+}
+
+#[derive(Debug, PartialEq)]
+struct CheckArgs {
     base: String,
+    head: Option<String>,
+    json: bool,
+    scope_task: Option<String>,
+    scope_ref: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+struct ScopeInitArgs {
+    task: String,
+    base: String,
+    plan: String,
+    section: String,
+    allow: Vec<String>,
+    forbid: Vec<String>,
+    criteria: Vec<String>,
+    uc: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+struct ScopeCheckArgs {
+    task: String,
+    scope_ref: String,
     head: Option<String>,
     json: bool,
 }
 
-fn parse(args: &[OsString]) -> Result<Args, String> {
-    let Some(command) = args.first() else {
-        return Err("missing subcommand; expected `check`".to_string());
-    };
-    if command.to_str() != Some("check") {
-        return Err(format!(
-            "unknown command `{}`; expected `check`",
-            command.to_string_lossy()
-        ));
-    }
+#[derive(Debug, PartialEq)]
+struct DoctorArgs {
+    catalog: Option<String>,
+    previous_catalog: Option<String>,
+    counters: Option<String>,
+    exceptions: Option<String>,
+    json: bool,
+}
 
+fn parse(args: &[OsString]) -> Result<Command, String> {
+    let Some(command) = args.first() else {
+        return Err("missing subcommand; expected `check`, `scope`, or `doctor`".to_string());
+    };
+    match command.to_str() {
+        Some("check") => parse_check(&args[1..]),
+        Some("scope") => parse_scope(&args[1..]),
+        Some("doctor") => parse_doctor(&args[1..]),
+        Some("--help") | Some("-h") | Some("help") => Ok(Command::Help),
+        _ => Err(format!(
+            "unknown command `{}`; expected `check`, `scope`, or `doctor`",
+            command.to_string_lossy()
+        )),
+    }
+}
+
+fn parse_check(args: &[OsString]) -> Result<Command, String> {
     let mut base: Option<String> = None;
     let mut head: Option<String> = None;
+    let mut scope_task: Option<String> = None;
+    let mut scope_ref: Option<String> = None;
     let mut json = false;
 
-    let mut index = 1;
+    let mut index = 0;
     while index < args.len() {
         let Some(arg) = args[index].to_str() else {
             return Err(format!(
@@ -35,17 +157,23 @@ fn parse(args: &[OsString]) -> Result<Args, String> {
         };
         match arg {
             "--changed" => {
-                if base.is_some() {
-                    return Err("repeated `--changed`; pass exactly one base".to_string());
-                }
+                take_once(&mut base, "--changed")?;
                 base = Some(value_at(args, index + 1, "--changed")?);
                 index += 1;
             }
             "--head" => {
-                if head.is_some() {
-                    return Err("repeated `--head`; pass at most one head".to_string());
-                }
+                take_once(&mut head, "--head")?;
                 head = Some(value_at(args, index + 1, "--head")?);
+                index += 1;
+            }
+            "--scope-task" => {
+                take_once(&mut scope_task, "--scope-task")?;
+                scope_task = Some(value_at(args, index + 1, "--scope-task")?);
+                index += 1;
+            }
+            "--scope-ref" => {
+                take_once(&mut scope_ref, "--scope-ref")?;
+                scope_ref = Some(value_at(args, index + 1, "--scope-ref")?);
                 index += 1;
             }
             "--json" => {
@@ -67,7 +195,244 @@ fn parse(args: &[OsString]) -> Result<Args, String> {
     let Some(base) = base else {
         return Err("missing required `--changed <base>`".to_string());
     };
-    Ok(Args { base, head, json })
+    if scope_task.is_some() != scope_ref.is_some() {
+        return Err("`--scope-task` and `--scope-ref` must be given together".to_string());
+    }
+    Ok(Command::Check(CheckArgs {
+        base,
+        head,
+        json,
+        scope_task,
+        scope_ref,
+    }))
+}
+
+fn parse_scope(args: &[OsString]) -> Result<Command, String> {
+    let Some(subcommand) = args.first() else {
+        return Err("missing scope subcommand; expected `init` or `check`".to_string());
+    };
+    match subcommand.to_str() {
+        Some("init") => parse_scope_init(&args[1..]),
+        Some("check") => parse_scope_check(&args[1..]),
+        Some("--help") | Some("-h") | Some("help") => Ok(Command::Help),
+        _ => Err(format!(
+            "unknown scope subcommand `{}`; expected `init` or `check`",
+            subcommand.to_string_lossy()
+        )),
+    }
+}
+
+fn parse_scope_init(args: &[OsString]) -> Result<Command, String> {
+    let mut task: Option<String> = None;
+    let mut base: Option<String> = None;
+    let mut plan: Option<String> = None;
+    let mut section: Option<String> = None;
+    let mut uc: Option<String> = None;
+    let mut allow: Vec<String> = Vec::new();
+    let mut forbid: Vec<String> = Vec::new();
+    let mut criteria: Vec<String> = Vec::new();
+
+    let mut index = 0;
+    while index < args.len() {
+        let Some(arg) = args[index].to_str() else {
+            return Err(format!(
+                "invalid argument `{}`",
+                args[index].to_string_lossy()
+            ));
+        };
+        match arg {
+            "--task" => {
+                take_once(&mut task, "--task")?;
+                task = Some(value_at(args, index + 1, "--task")?);
+                index += 1;
+            }
+            "--base" => {
+                take_once(&mut base, "--base")?;
+                base = Some(value_at(args, index + 1, "--base")?);
+                index += 1;
+            }
+            "--plan" => {
+                take_once(&mut plan, "--plan")?;
+                plan = Some(value_at(args, index + 1, "--plan")?);
+                index += 1;
+            }
+            "--section" => {
+                take_once(&mut section, "--section")?;
+                section = Some(value_at(args, index + 1, "--section")?);
+                index += 1;
+            }
+            "--allow" => {
+                allow.push(value_at(args, index + 1, "--allow")?);
+                index += 1;
+            }
+            "--forbid" => {
+                forbid.push(value_at(args, index + 1, "--forbid")?);
+                index += 1;
+            }
+            "--criterion" => {
+                criteria.push(value_at(args, index + 1, "--criterion")?);
+                index += 1;
+            }
+            "--uc" => {
+                take_once(&mut uc, "--uc")?;
+                uc = Some(value_at(args, index + 1, "--uc")?);
+                index += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return Err(format!("unknown option `{arg}`"));
+            }
+            _ => {
+                return Err(format!("unexpected argument `{arg}`"));
+            }
+        }
+        index += 1;
+    }
+
+    let task = task.ok_or_else(|| "missing required `--task <id>`".to_string())?;
+    let base = base.ok_or_else(|| "missing required `--base <ref>`".to_string())?;
+    let plan = plan.ok_or_else(|| "missing required `--plan <path>`".to_string())?;
+    let section = section.ok_or_else(|| "missing required `--section <heading>`".to_string())?;
+    if allow.is_empty() {
+        return Err("missing required `--allow <glob>`".to_string());
+    }
+    if forbid.is_empty() {
+        return Err("missing required `--forbid <glob>`".to_string());
+    }
+    Ok(Command::ScopeInit(ScopeInitArgs {
+        task,
+        base,
+        plan,
+        section,
+        allow,
+        forbid,
+        criteria,
+        uc,
+    }))
+}
+
+fn parse_scope_check(args: &[OsString]) -> Result<Command, String> {
+    let mut task: Option<String> = None;
+    let mut scope_ref: Option<String> = None;
+    let mut head: Option<String> = None;
+    let mut json = false;
+
+    let mut index = 0;
+    while index < args.len() {
+        let Some(arg) = args[index].to_str() else {
+            return Err(format!(
+                "invalid argument `{}`",
+                args[index].to_string_lossy()
+            ));
+        };
+        match arg {
+            "--task" => {
+                take_once(&mut task, "--task")?;
+                task = Some(value_at(args, index + 1, "--task")?);
+                index += 1;
+            }
+            "--scope-ref" => {
+                take_once(&mut scope_ref, "--scope-ref")?;
+                scope_ref = Some(value_at(args, index + 1, "--scope-ref")?);
+                index += 1;
+            }
+            "--head" => {
+                take_once(&mut head, "--head")?;
+                head = Some(value_at(args, index + 1, "--head")?);
+                index += 1;
+            }
+            "--json" => {
+                if json {
+                    return Err("repeated `--json`; pass it at most once".to_string());
+                }
+                json = true;
+            }
+            _ if arg.starts_with('-') => {
+                return Err(format!("unknown option `{arg}`"));
+            }
+            _ => {
+                return Err(format!("unexpected argument `{arg}`"));
+            }
+        }
+        index += 1;
+    }
+
+    let task = task.ok_or_else(|| "missing required `--task <id>`".to_string())?;
+    let scope_ref =
+        scope_ref.ok_or_else(|| "missing required `--scope-ref <approved-oid>`".to_string())?;
+    Ok(Command::ScopeCheck(ScopeCheckArgs {
+        task,
+        scope_ref,
+        head,
+        json,
+    }))
+}
+
+fn parse_doctor(args: &[OsString]) -> Result<Command, String> {
+    let mut catalog: Option<String> = None;
+    let mut previous_catalog: Option<String> = None;
+    let mut counters: Option<String> = None;
+    let mut exceptions: Option<String> = None;
+    let mut json = false;
+
+    let mut index = 0;
+    while index < args.len() {
+        let Some(arg) = args[index].to_str() else {
+            return Err(format!(
+                "invalid argument `{}`",
+                args[index].to_string_lossy()
+            ));
+        };
+        match arg {
+            "--catalog" => {
+                take_once(&mut catalog, "--catalog")?;
+                catalog = Some(value_at(args, index + 1, "--catalog")?);
+                index += 1;
+            }
+            "--previous-catalog" => {
+                take_once(&mut previous_catalog, "--previous-catalog")?;
+                previous_catalog = Some(value_at(args, index + 1, "--previous-catalog")?);
+                index += 1;
+            }
+            "--counters" => {
+                take_once(&mut counters, "--counters")?;
+                counters = Some(value_at(args, index + 1, "--counters")?);
+                index += 1;
+            }
+            "--exceptions" => {
+                take_once(&mut exceptions, "--exceptions")?;
+                exceptions = Some(value_at(args, index + 1, "--exceptions")?);
+                index += 1;
+            }
+            "--json" => {
+                if json {
+                    return Err("repeated `--json`; pass it at most once".to_string());
+                }
+                json = true;
+            }
+            _ if arg.starts_with('-') => {
+                return Err(format!("unknown option `{arg}`"));
+            }
+            _ => {
+                return Err(format!("unexpected argument `{arg}`"));
+            }
+        }
+        index += 1;
+    }
+
+    Ok(Command::Doctor(DoctorArgs {
+        catalog,
+        previous_catalog,
+        counters,
+        exceptions,
+        json,
+    }))
+}
+
+fn take_once(slot: &mut Option<String>, flag: &str) -> Result<(), String> {
+    if slot.is_some() {
+        return Err(format!("repeated `{flag}`"));
+    }
+    Ok(())
 }
 
 fn value_at(args: &[OsString], index: usize, flag: &str) -> Result<String, String> {
@@ -91,15 +456,141 @@ fn main() -> ExitCode {
     let parsed = match parse(&args) {
         Ok(parsed) => parsed,
         Err(message) => {
-            eprintln!("error: {message}\n{USAGE}");
+            eprintln!("error: {message}\n\n{USAGE}");
             return ExitCode::from(2);
         }
     };
 
-    let report = swe_app::check_current(&parsed.base, parsed.head.as_deref());
-    let code = report.verdict().code();
-    if parsed.json {
-        match swe_report::to_json(&report) {
+    match parsed {
+        Command::Help => {
+            println!("{USAGE}");
+            ExitCode::from(0)
+        }
+        Command::Check(args) => {
+            let scope_request = match (&args.scope_task, &args.scope_ref) {
+                (Some(task), Some(scope_ref)) => {
+                    Some(swe_app::scope::ScopeRequest { task, scope_ref })
+                }
+                _ => None,
+            };
+            let outcome =
+                swe_app::check_current_with_scope(&args.base, args.head.as_deref(), scope_request);
+            print_outcome(&outcome, args.json)
+        }
+        Command::ScopeCheck(args) => {
+            let outcome =
+                swe_app::scope_check_current(&args.task, &args.scope_ref, args.head.as_deref());
+            print_outcome(&outcome, args.json)
+        }
+        Command::ScopeInit(args) => init_scope(&args),
+        Command::Doctor(args) => run_doctor(&args),
+    }
+}
+
+fn init_scope(args: &ScopeInitArgs) -> ExitCode {
+    let cwd = match std::env::current_dir() {
+        Ok(cwd) => cwd,
+        Err(err) => {
+            eprintln!("error: cannot determine current directory: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    let request = swe_app::scope::ScopeInitRequest {
+        task: args.task.clone(),
+        base: args.base.clone(),
+        plan: args.plan.clone(),
+        section: args.section.clone(),
+        allow: args.allow.clone(),
+        forbid: args.forbid.clone(),
+        criteria: args.criteria.clone(),
+        uc: args.uc.clone(),
+    };
+    match swe_app::scope::init_manifest(&cwd, &request) {
+        Ok(outcome) => {
+            for warning in &outcome.warnings {
+                if warning == "scope-after-fact" {
+                    eprintln!(
+                        "warning: scope-after-fact (HEAD had already advanced past the \
+                         base when the manifest was created)"
+                    );
+                } else {
+                    eprintln!("warning: {warning}");
+                }
+            }
+            println!("created {}", outcome.manifest_path);
+            ExitCode::from(0)
+        }
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run_doctor(args: &DoctorArgs) -> ExitCode {
+    let catalog = args.catalog.as_deref().unwrap_or(".");
+    let previous = args.previous_catalog.as_deref().map(Path::new);
+    let counters = args.counters.as_deref().map(Path::new);
+    let exceptions = args.exceptions.as_deref().map(Path::new);
+    let outcome = swe_app::registry::doctor(Path::new(catalog), previous, counters, exceptions);
+    if args.json {
+        match serde_json::to_string_pretty(&outcome) {
+            Ok(output) => println!("{output}"),
+            Err(err) => {
+                eprintln!("error: failed to format doctor output as JSON: {err}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        print!("{}", doctor_text(&outcome));
+    }
+    ExitCode::from(outcome.exit_code as u8)
+}
+
+fn doctor_text(outcome: &swe_app::registry::DoctorOutcome) -> String {
+    let mut out = String::new();
+    if outcome.diagnostics.is_empty() {
+        out.push_str("diagnostics: none\n");
+    } else {
+        out.push_str("diagnostics:\n");
+        for diagnostic in &outcome.diagnostics {
+            let severity = format!("{:?}", diagnostic.severity).to_lowercase();
+            out.push_str(&format!("  {severity} {}", diagnostic.code));
+            if let Some(rule_id) = &diagnostic.rule_id {
+                out.push_str(&format!(" {rule_id}"));
+            }
+            if let Some(path) = &diagnostic.path {
+                out.push_str(&format!(" {path}"));
+            }
+            out.push_str(&format!(": {}\n", diagnostic.message));
+        }
+    }
+    if outcome.replays.is_empty() {
+        out.push_str("replays: none\n");
+    } else {
+        out.push_str("replays:\n");
+        for replay in &outcome.replays {
+            out.push_str(&format!(
+                "  {} ({}): red_complete={} red_fired={} green_complete={} green_fired={}\n",
+                replay.rule_id,
+                replay.verifier,
+                replay.red_complete,
+                replay.red_fired,
+                replay.green_complete,
+                replay.green_fired
+            ));
+        }
+    }
+    out
+}
+
+fn print_outcome(outcome: &swe_app::CheckOutcome, json: bool) -> ExitCode {
+    for warning in &outcome.warnings {
+        eprintln!("warning: {warning}");
+    }
+    let code = outcome.report.verdict().code();
+    if json {
+        match report_json(outcome) {
             Ok(output) => println!("{output}"),
             Err(err) => {
                 eprintln!("error: failed to format report as JSON: {err}");
@@ -107,9 +598,33 @@ fn main() -> ExitCode {
             }
         }
     } else {
-        print!("{}", swe_report::to_text(&report));
+        print!("{}", swe_report::to_text(&outcome.report));
+        if !outcome.counters.is_empty() {
+            print!("counters:\n");
+            for counter in &outcome.counters {
+                print!(
+                    "  {} applicable={} executed={} fired={}\n",
+                    counter.rule_id, counter.applicable, counter.executed, counter.fired
+                );
+            }
+        }
     }
     ExitCode::from(code)
+}
+
+/// The report JSON with its per-rule counters merged in. The report
+/// itself is serialized by the model exactly as recorded; counters
+/// are the only addition, and disposition counters stay absent
+/// unless evidenced (this binary never fabricates them).
+fn report_json(outcome: &swe_app::CheckOutcome) -> Result<String, String> {
+    let text = outcome
+        .report
+        .to_json_string()
+        .map_err(|err| err.to_string())?;
+    let mut value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|err| err.to_string())?;
+    value["counters"] = serde_json::to_value(&outcome.counters).map_err(|err| err.to_string())?;
+    serde_json::to_string_pretty(&value).map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -120,29 +635,174 @@ mod tests {
         items.iter().map(OsString::from).collect()
     }
 
-    #[test]
-    fn parses_changed_head_and_json() {
-        let parsed = parse(&args(&[
-            "check",
-            "--changed",
-            "base",
-            "--head",
-            "head",
-            "--json",
-        ]))
-        .expect("valid invocation parses");
-        assert_eq!(parsed.base, "base");
-        assert_eq!(parsed.head.as_deref(), Some("head"));
-        assert!(parsed.json);
+    fn check_args(items: &[&str]) -> CheckArgs {
+        match parse(&args(items)) {
+            Ok(Command::Check(parsed)) => parsed,
+            other => panic!("expected check command, got {other:?}"),
+        }
     }
 
     #[test]
-    fn parses_changed_without_head_or_json() {
-        let parsed =
-            parse(&args(&["check", "--changed", "HEAD"])).expect("valid invocation parses");
-        assert_eq!(parsed.base, "HEAD");
-        assert_eq!(parsed.head, None);
-        assert!(!parsed.json);
+    fn parses_changed_head_and_json() {
+        let parsed = check_args(&["check", "--changed", "base", "--head", "head", "--json"]);
+        assert_eq!(parsed.base, "base");
+        assert_eq!(parsed.head.as_deref(), Some("head"));
+        assert!(parsed.json);
+        assert_eq!(parsed.scope_task, None);
+        assert_eq!(parsed.scope_ref, None);
+    }
+
+    #[test]
+    fn parses_changed_with_scope_pair() {
+        let parsed = check_args(&[
+            "check",
+            "--changed",
+            "base",
+            "--scope-task",
+            "task-parser",
+            "--scope-ref",
+            "abc123",
+        ]);
+        assert_eq!(parsed.scope_task.as_deref(), Some("task-parser"));
+        assert_eq!(parsed.scope_ref.as_deref(), Some("abc123"));
+    }
+
+    #[test]
+    fn scope_flags_must_come_as_a_pair() {
+        for invocation in [
+            args(&["check", "--changed", "base", "--scope-task", "task-parser"]),
+            args(&["check", "--changed", "base", "--scope-ref", "abc123"]),
+        ] {
+            let message = parse(&invocation).expect_err("half a scope pair must be rejected");
+            assert!(message.contains("together"), "{message}");
+        }
+    }
+
+    #[test]
+    fn parses_scope_init_with_repeated_globs() {
+        let parsed = parse(&args(&[
+            "scope",
+            "init",
+            "--task",
+            "task-parser",
+            "--base",
+            "main",
+            "--plan",
+            "plan.md",
+            "--section",
+            "Task scope",
+            "--allow",
+            "allowed/**",
+            "--allow",
+            "restricted/**",
+            "--forbid",
+            "restricted/**",
+            "--criterion",
+            "AC-1",
+        ]));
+        match parsed {
+            Ok(Command::ScopeInit(parsed)) => {
+                assert_eq!(parsed.task, "task-parser");
+                assert_eq!(
+                    parsed.allow,
+                    vec!["allowed/**".to_string(), "restricted/**".to_string()]
+                );
+                assert_eq!(parsed.forbid, vec!["restricted/**".to_string()]);
+                assert_eq!(parsed.criteria, vec!["AC-1".to_string()]);
+            }
+            other => panic!("expected scope init, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn scope_init_requires_plan_section_allow_and_forbid() {
+        for invocation in [
+            args(&[
+                "scope",
+                "init",
+                "--task",
+                "t1",
+                "--base",
+                "main",
+                "--plan",
+                "plan.md",
+                "--section",
+                "S",
+                "--allow",
+                "a/**",
+            ]),
+            args(&[
+                "scope",
+                "init",
+                "--task",
+                "t1",
+                "--base",
+                "main",
+                "--section",
+                "S",
+                "--allow",
+                "a/**",
+                "--forbid",
+                "b/**",
+            ]),
+            args(&[
+                "scope", "init", "--task", "t1", "--base", "main", "--plan", "plan.md", "--allow",
+                "a/**", "--forbid", "b/**",
+            ]),
+        ] {
+            assert!(parse(&invocation).is_err(), "{invocation:?}");
+        }
+    }
+
+    #[test]
+    fn parses_scope_check_and_doctor() {
+        match parse(&args(&[
+            "scope",
+            "check",
+            "--task",
+            "task-parser",
+            "--scope-ref",
+            "abc123",
+            "--json",
+        ])) {
+            Ok(Command::ScopeCheck(parsed)) => {
+                assert_eq!(parsed.task, "task-parser");
+                assert_eq!(parsed.scope_ref, "abc123");
+                assert!(parsed.json);
+            }
+            other => panic!("expected scope check, got {other:?}"),
+        }
+        match parse(&args(&[
+            "doctor",
+            "--catalog",
+            "root",
+            "--previous-catalog",
+            "prev",
+            "--counters",
+            "stats.json",
+            "--exceptions",
+            "grants.toml",
+            "--json",
+        ])) {
+            Ok(Command::Doctor(parsed)) => {
+                assert_eq!(parsed.catalog.as_deref(), Some("root"));
+                assert_eq!(parsed.previous_catalog.as_deref(), Some("prev"));
+                assert_eq!(parsed.counters.as_deref(), Some("stats.json"));
+                assert_eq!(parsed.exceptions.as_deref(), Some("grants.toml"));
+                assert!(parsed.json);
+            }
+            other => panic!("expected doctor, got {other:?}"),
+        }
+        assert_eq!(
+            parse(&args(&["doctor"])),
+            Ok(Command::Doctor(DoctorArgs {
+                catalog: None,
+                previous_catalog: None,
+                counters: None,
+                exceptions: None,
+                json: false,
+            }))
+        );
     }
 
     #[test]
@@ -156,6 +816,9 @@ mod tests {
             args(&["check", "--changed", "HEAD", "extra"]),
             args(&["checked", "--changed", "HEAD"]),
             args(&["check", "--changed", "--json"]),
+            args(&["scope"]),
+            args(&["scope", "bogus"]),
+            args(&["doctor", "--bogus"]),
         ] {
             assert!(parse(&invocation).is_err(), "{invocation:?}");
         }
@@ -167,9 +830,38 @@ mod tests {
             args(&["check", "--changed", "a", "--changed", "b"]),
             args(&["check", "--changed", "a", "--head", "h1", "--head", "h2"]),
             args(&["check", "--changed", "a", "--json", "--json"]),
+            args(&[
+                "check",
+                "--changed",
+                "a",
+                "--scope-ref",
+                "x",
+                "--scope-ref",
+                "y",
+            ]),
+            args(&["doctor", "--catalog", "a", "--catalog", "b"]),
+            args(&[
+                "scope",
+                "check",
+                "--task",
+                "t",
+                "--task",
+                "u",
+                "--scope-ref",
+                "x",
+            ]),
         ] {
             let message = parse(&invocation).expect_err("repeated option must be rejected");
             assert!(message.contains("repeated"), "{message}");
         }
+    }
+
+    #[test]
+    fn help_is_a_command() {
+        assert_eq!(parse(&args(&["--help"])), Ok(Command::Help));
+        assert!(USAGE.contains("scope init"));
+        assert!(USAGE.contains("--scope-ref"));
+        assert!(USAGE.contains("--plan <path>"));
+        assert!(USAGE.contains("Exit codes"));
     }
 }

@@ -11,5 +11,6 @@ name = "aw-swe"
 path = "src/main.rs"
 
 [dependencies]
+serde_json = "1"
 swe-app = { path = "../swe-app" }
 swe-report = { path = "../swe-report" }

@@ -6,11 +6,8 @@
 //! metadata failure is an error, never an empty (clean) result.
 
 use rustpython_parser::{Mode, Tok, lexer};
-use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
-
-const EMBEDDED_RULE: &str = include_str!("../../../rules/SUP-001.toml");
 
 const MESSAGE: &str = "broad lint suppression; remove the underlying cause \
 instead of only widening or adjusting the suppression, or narrow it \
@@ -36,6 +33,15 @@ impl ChangedLineRange {
     }
 }
 
+/// Typed rule binding supplied by the caller from the rule catalog:
+/// the id and severity stamped on every finding this predicate
+/// produces. The predicate itself owns no rule file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SuppressionBinding<'a> {
+    pub rule_id: &'a str,
+    pub severity: &'a str,
+}
+
 /// One broad-suppression finding on a changed line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SuppressionFinding {
@@ -52,9 +58,6 @@ pub struct SuppressionFinding {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SuppressionError {
-    /// The embedded rule metadata does not match the expected shape
-    /// or routing values, so no binding can be trusted.
-    InvalidRuleMetadata(String),
     /// The head content could not be lexed; the predicate did not finish.
     Lexer { path: String, message: String },
     /// A changed-line range cannot be interpreted (1-based lines).
@@ -68,9 +71,6 @@ pub enum SuppressionError {
 impl fmt::Display for SuppressionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidRuleMetadata(message) => {
-                write!(f, "invalid embedded rule metadata: {message}")
-            }
             Self::Lexer { path, message } => {
                 write!(f, "could not lex Python source in {path}: {message}")
             }
@@ -84,99 +84,8 @@ impl fmt::Display for SuppressionError {
 
 impl Error for SuppressionError {}
 
-struct RuleMetadata {
-    id: String,
-    severity: String,
-}
-
-fn metadata_error(message: impl Into<String>) -> SuppressionError {
-    SuppressionError::InvalidRuleMetadata(message.into())
-}
-
-/// Parse the embedded rule file under the narrow schema this binding
-/// uses: six string keys, no duplicates, and fixed routing values.
-/// Unknown keys or any deviation reject the whole binding.
-fn parse_rule_metadata(text: &str) -> Result<RuleMetadata, SuppressionError> {
-    const KEYS: [&str; 6] = ["id", "title", "axis", "language", "severity", "verifier"];
-    const ROUTING: [(&str, &str); 5] = [
-        ("id", "SUP-001"),
-        ("axis", "legibility"),
-        ("language", "python"),
-        ("severity", "error"),
-        ("verifier", "built-in"),
-    ];
-
-    let mut values: BTreeMap<String, String> = BTreeMap::new();
-    for (index, raw) in text.lines().enumerate() {
-        let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let bad = || metadata_error(format!("line {}: expected `key = \"value\"`", index + 1));
-        let (key, value) = line.split_once('=').ok_or_else(bad)?;
-        let key = key.trim();
-        if key.is_empty()
-            || !key
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
-        {
-            return Err(bad());
-        }
-        let value = parse_toml_string(value.trim()).ok_or_else(bad)?;
-        if values.insert(key.to_string(), value).is_some() {
-            return Err(metadata_error(format!("duplicate key `{key}`")));
-        }
-    }
-    for key in values.keys() {
-        if !KEYS.contains(&key.as_str()) {
-            return Err(metadata_error(format!("unknown key `{key}`")));
-        }
-    }
-    for key in KEYS {
-        if !values.contains_key(key) {
-            return Err(metadata_error(format!("missing key `{key}`")));
-        }
-    }
-    for (key, expected) in ROUTING {
-        if values[key] != expected {
-            return Err(metadata_error(format!(
-                "key `{key}` must be `{expected}`, found `{}`",
-                values[key]
-            )));
-        }
-    }
-    if values["title"].trim().is_empty() {
-        return Err(metadata_error("key `title` must not be empty"));
-    }
-    Ok(RuleMetadata {
-        id: values.remove("id").unwrap_or_default(),
-        severity: values.remove("severity").unwrap_or_default(),
-    })
-}
-
-fn parse_toml_string(text: &str) -> Option<String> {
-    let inner = text.strip_prefix('"')?.strip_suffix('"')?;
-    let mut out = String::with_capacity(inner.len());
-    let mut chars = inner.chars();
-    while let Some(c) = chars.next() {
-        if c == '"' {
-            return None;
-        }
-        if c == '\\' {
-            match chars.next()? {
-                '"' => out.push('"'),
-                '\\' => out.push('\\'),
-                _ => return None,
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    Some(out)
-}
-
 /// Check `content` (head side) for broad suppression comments whose
-/// line falls in `changed_lines`.
+/// line falls in `changed_lines`, stamping findings with `binding`.
 ///
 /// Bare `# noqa`, `# noqa:` with no codes, wildcard codes (`ALL`, `*`),
 /// and file-wide `# ruff: noqa` / `# flake8: noqa` directives are
@@ -186,8 +95,8 @@ pub fn check(
     path: &str,
     content: &str,
     changed_lines: &[ChangedLineRange],
+    binding: &SuppressionBinding<'_>,
 ) -> Result<Vec<SuppressionFinding>, SuppressionError> {
-    let rule = parse_rule_metadata(EMBEDDED_RULE)?;
     for range in changed_lines {
         if range.start == 0 && range.count > 0 {
             return Err(SuppressionError::InvalidRange {
@@ -219,8 +128,8 @@ pub fn check(
             continue;
         }
         findings.push(SuppressionFinding {
-            rule_id: rule.id.clone(),
-            severity: rule.severity.clone(),
+            rule_id: binding.rule_id.to_string(),
+            severity: binding.severity.to_string(),
             path: path.to_string(),
             line,
             column,
@@ -345,7 +254,11 @@ mod tests {
             .iter()
             .map(|&(start, count)| ChangedLineRange::new(start, count))
             .collect();
-        check("sample.py", source, &ranges)
+        let binding = SuppressionBinding {
+            rule_id: "SUP-001",
+            severity: "error",
+        };
+        check("sample.py", source, &ranges, &binding)
     }
 
     fn flagged_lines(source: &str, ranges: &[(u32, u32)]) -> Vec<u32> {
@@ -486,33 +399,16 @@ mod tests {
     }
 
     #[test]
-    fn embedded_metadata_matches_routing_schema() {
-        let rule = parse_rule_metadata(EMBEDDED_RULE).expect("embedded rule must validate");
-        assert_eq!(rule.id, "SUP-001");
-        assert_eq!(rule.severity, "error");
-    }
-
-    #[test]
-    fn metadata_validation_rejects_bad_routing_and_unknown_keys() {
-        let wrong_severity = EMBEDDED_RULE.replace("\"error\"", "\"warning\"");
-        assert!(matches!(
-            parse_rule_metadata(&wrong_severity),
-            Err(SuppressionError::InvalidRuleMetadata(_))
-        ));
-
-        let unknown_key = format!("{EMBEDDED_RULE}extra = \"x\"\n");
-        assert!(matches!(
-            parse_rule_metadata(&unknown_key),
-            Err(SuppressionError::InvalidRuleMetadata(_))
-        ));
-
-        let missing_title = EMBEDDED_RULE.replace(
-            "title = \"Require specific Python lint suppressions\"\n",
-            "",
-        );
-        assert!(matches!(
-            parse_rule_metadata(&missing_title),
-            Err(SuppressionError::InvalidRuleMetadata(_))
-        ));
+    fn findings_carry_the_caller_binding() {
+        let binding = SuppressionBinding {
+            rule_id: "SUP-999",
+            severity: "warning",
+        };
+        let ranges = [ChangedLineRange::new(1, 1)];
+        let findings = check("sample.py", "import os  # noqa\n", &ranges, &binding)
+            .expect("predicate should finish");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "SUP-999");
+        assert_eq!(findings[0].severity, "warning");
     }
 }
