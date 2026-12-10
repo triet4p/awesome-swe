@@ -117,6 +117,30 @@ later on `PATH` is never used as a fallback. When no Ruff is on
 `PATH` at all, the run is `missing_tool`, no pin finding fires,
 and the exit is still `2`.
 
+The same check also applies the advisory file-budget ratchet
+`DEP-004` (`rules/DEP-004.toml`) to the two resolved commits. It
+compares physical line counts (LF and CRLF endings count the
+same, a final line without a terminator counts, and an empty file
+is zero lines) of the regular UTF-8 blobs without NUL bytes that
+the diff reports; deletions, symlinks, gitlinks, and binary or
+non-UTF-8 blobs are skipped, and unchanged files are never
+re-read. A new or copied file fires at 800 or more lines, an
+existing file fires when it crosses to 800 or more or grows
+while already at or over that size, and a rename is measured
+against its source path; a file over 1500 lines is labelled as
+over the hard cap in the finding message, but the severity stays
+advisory either way. An advisory `DEP-004` finding is visible in
+the report and its counter row, yet it never blocks a check on
+its own: the verdict stays `0` when every required run completed
+clean, `1` when a non-advisory finding or a native blocker is
+present, and `2` when a required run is incomplete, so an
+advisory finding never masks either. The budget itself runs as
+an optional `file-budget` run; a blob that cannot be read is
+reported there as a failed optional run with a warning, without
+changing the verdict. As before, a change with no changed Python
+files stays incomplete (`2`) rather than passing on budget
+evidence alone.
+
 By default the report is plain text: the verdict, the resolved base
 and head commits, each finding (`path:line:column`, severity, rule,
 message), and each tool run (status, whether it is required, its
@@ -127,9 +151,9 @@ and the usage line to stderr, writes no report, and exits with code 2.
 
 Exit statuses:
 
-- `0` — pass: every required run completed and nothing blocked the change.
-- `1` — blocked: every required run completed, but a finding blocks the change (a `SUP-001` finding and/or a native Ruff diagnostic such as `F401` or `RUF100`).
-- `2` — incomplete: the check could not complete, for example because Ruff is missing or is not `0.11.13`, a ref cannot be resolved, no changed Python files were found, or the snapshot could not be read. The report records the reason and never reports a pass. Invalid usage also exits `2`, as described above.
+- `0` — pass: every required run completed and nothing blocked the change. Advisory findings (such as a `DEP-004` file-budget crossing) may be present and reported; on their own they never block.
+- `1` — blocked: every required run completed, but a non-advisory finding blocks the change (a `SUP-001` finding and/or a native Ruff diagnostic such as `F401` or `RUF100`). Any advisory findings present are still reported alongside it.
+- `2` — incomplete: the check could not complete, for example because Ruff is missing or is not `0.11.13`, a ref cannot be resolved, no changed Python files were found, or the snapshot could not be read. The report records the reason and never reports a pass, and incompleteness outranks both blockers and advisory findings (which stay visible in the report). Invalid usage also exits `2`, as described above.
 
 ## Command-line binary (`aw-swe doctor`)
 
@@ -149,6 +173,15 @@ reads the variable. When the variable is absent or does not name
 a probed different version, doctor exits `2` with a
 `pin-replay-precondition` diagnostic for `CFG-002` rather than
 treating anything as a proved red fixture.
+
+The file-budget rule `DEP-004` replays its fixtures by
+materializing each tree's `oversize.txt` from its `budget.lines`
+count (exactly that many `budget row` lines) in the scratch
+repository; `budget.lines` itself is never committed there, and
+replay judges both sides through the same snapshot comparison
+and verdict merge as `check`, so a red side must show the
+advisory finding without blocking and a green side must show no
+finding at all.
 
 ### Exception grants are data, never a disposition
 
@@ -213,7 +246,7 @@ nothing to stdout, and exits with code 2. It does not report success.
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
 - `xtask/` — internal tooling binary (`cargo xtask release-check pilot`).
-- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), and `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`).
+- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), and `DEP-004` (the advisory file-budget ratchet).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.

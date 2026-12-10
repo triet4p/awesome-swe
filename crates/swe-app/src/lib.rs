@@ -12,6 +12,7 @@
 //! that cannot be resolved yields a report carrying the reason and
 //! no runs at all, never a pass and never a fabricated run.
 
+pub mod file_budget;
 pub mod registry;
 pub mod scope;
 
@@ -24,8 +25,8 @@ use swe_model::counters::RuleCounters;
 use swe_model::{Finding, Report, Run, RunStatus};
 use swe_policy::scope::FindingKind;
 use swe_registry::{
-    RuleRecord, Status, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION, embedded_catalog,
-    parse_record,
+    RuleRecord, Status, VERIFIER_BUDGET, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION,
+    embedded_catalog, parse_record,
 };
 
 /// Severity assigned to native diagnostics: every native diagnostic
@@ -195,6 +196,7 @@ pub fn check_with_scope(
         scope_request,
         embedded_binding(VERIFIER_SUPPRESSION),
         embedded_binding(VERIFIER_PIN),
+        embedded_binding(VERIFIER_BUDGET),
         ruff::run,
     )
 }
@@ -286,6 +288,7 @@ pub(crate) fn check_with_record(
         None,
         Some(binding_info(record)),
         embedded_binding(VERIFIER_PIN),
+        None,
         ruff::run,
     )
 }
@@ -311,10 +314,12 @@ pub(crate) fn check_with_record_and_path_entries(
         None,
         embedded_binding(VERIFIER_SUPPRESSION),
         Some(binding_info(record)),
+        None,
         move |root, targets| ruff::run_with_path_entries(&owned_entries, root, targets),
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_check<F>(
     cwd: &Path,
     base: &str,
@@ -322,6 +327,7 @@ fn run_check<F>(
     scope_request: Option<scope::ScopeRequest<'_>>,
     sup_binding: Option<BindingInfo>,
     pin_binding: Option<BindingInfo>,
+    budget_binding: Option<BindingInfo>,
     run_ruff: F,
 ) -> CheckOutcome
 where
@@ -358,16 +364,26 @@ where
                 },
             }
         }
-        Ok(changeset) => orchestrate_full(
-            &changeset.base_oid,
-            &changeset.head_oid,
-            &changeset.files,
-            changeset.snapshot.root(),
-            &sup_binding,
-            &pin_binding,
-            parts,
-            run_ruff,
-        ),
+        Ok(changeset) => {
+            let budget_parts = if changeset.files.is_empty() {
+                None
+            } else {
+                budget_binding.as_ref().map(|info| {
+                    file_budget::evaluate(cwd, &changeset.base_oid, &changeset.head_oid, info)
+                })
+            };
+            orchestrate_full(
+                &changeset.base_oid,
+                &changeset.head_oid,
+                &changeset.files,
+                changeset.snapshot.root(),
+                &sup_binding,
+                &pin_binding,
+                parts,
+                budget_parts,
+                run_ruff,
+            )
+        }
     }
 }
 
@@ -376,6 +392,7 @@ where
 /// emit counters for the rules that were evaluated. The snapshot
 /// stays alive until the report is built; the caller owns it and
 /// drops it (removing the scratch files) afterwards.
+#[allow(clippy::too_many_arguments)]
 fn orchestrate_full<F>(
     base_oid: &str,
     head_oid: &str,
@@ -384,6 +401,7 @@ fn orchestrate_full<F>(
     sup_binding: &Option<BindingInfo>,
     pin_binding: &Option<BindingInfo>,
     scope_parts: Option<ScopeParts>,
+    budget_parts: Option<file_budget::BudgetParts>,
     run_ruff: F,
 ) -> CheckOutcome
 where
@@ -495,6 +513,14 @@ where
     if let Some(parts) = &scope_parts {
         counters.extend(parts.counter.iter().cloned());
     }
+    let mut warnings: Vec<String> = scope_parts
+        .as_ref()
+        .map(|parts| parts.warnings.clone())
+        .unwrap_or_default();
+    if let Some(parts) = &budget_parts {
+        warnings.extend(parts.warnings.iter().cloned());
+        file_budget::merge_into(parts, &mut findings, &mut runs, &mut counters);
+    }
 
     CheckOutcome {
         report: Report::new(
@@ -505,10 +531,7 @@ where
             (!reason_parts.is_empty()).then(|| reason_parts.join("; ")),
         ),
         counters,
-        warnings: scope_parts
-            .as_ref()
-            .map(|parts| parts.warnings.clone())
-            .unwrap_or_default(),
+        warnings,
     }
 }
 
@@ -614,6 +637,7 @@ where
         &embedded_binding(VERIFIER_SUPPRESSION),
         &embedded_binding(VERIFIER_PIN),
         None,
+        None,
         run_ruff,
     )
     .report
@@ -633,6 +657,7 @@ where
         None,
         embedded_binding(VERIFIER_SUPPRESSION),
         embedded_binding(VERIFIER_PIN),
+        None,
         run_ruff,
     )
     .report
@@ -1000,6 +1025,7 @@ mod tests {
             &embedded_binding(VERIFIER_SUPPRESSION),
             &embedded_binding(VERIFIER_PIN),
             Some(parts),
+            None,
             capture.runner(completed_run(0, Vec::new())),
         );
         let report = &outcome.report;
@@ -1071,6 +1097,7 @@ mod tests {
             &embedded_binding(VERIFIER_SUPPRESSION),
             &embedded_binding(VERIFIER_PIN),
             Some(parts),
+            None,
             capture.runner(completed_run(0, Vec::new())),
         );
         assert_eq!(capture.call_count(), 0);
@@ -1231,15 +1258,24 @@ mod tests {
         let report = check(&repo.root, &base, Some(&head));
 
         assert_eq!(report.verdict(), Verdict::Blocked, "{report:?}");
-        assert_eq!(report.runs().len(), 1);
-        assert_eq!(report.runs()[0].status, RunStatus::Completed);
-        assert_eq!(report.runs()[0].version.as_deref(), Some(RUFF_VERSION));
-        assert_eq!(report.runs()[0].native_exit, Some(0));
-        assert_eq!(report.runs()[0].targets, vec!["sample.py".to_string()]);
-        assert_eq!(
-            report.runs()[0].rules,
-            vec!["F401".to_string(), "RUF100".to_string()]
-        );
+        assert_eq!(report.runs().len(), 2);
+        let run = report
+            .runs()
+            .iter()
+            .find(|run| run.tool == "ruff")
+            .expect("required Ruff run recorded");
+        assert_eq!(run.status, RunStatus::Completed);
+        assert_eq!(run.version.as_deref(), Some(RUFF_VERSION));
+        assert_eq!(run.native_exit, Some(0));
+        assert_eq!(run.targets, vec!["sample.py".to_string()]);
+        assert_eq!(run.rules, vec!["F401".to_string(), "RUF100".to_string()]);
+        let budget = report
+            .runs()
+            .iter()
+            .find(|run| run.tool == "file-budget")
+            .expect("optional budget run recorded");
+        assert!(!budget.required);
+        assert_eq!(budget.status, RunStatus::Completed);
         assert_eq!(report.findings().len(), 1);
         assert_eq!(report.findings()[0].rule_id, "SUP-001");
     }

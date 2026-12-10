@@ -36,12 +36,15 @@ pub const VERIFIER_SCOPE: &str = "check:scope/paths";
 pub const VERIFIER_GRANTS: &str = "check:exceptions/grant-data";
 /// Built-in Ruff pin predicate routing key.
 pub const VERIFIER_PIN: &str = "native:ruff:pin";
+/// Built-in file-budget ratchet routing key.
+pub const VERIFIER_BUDGET: &str = "check:file-budget/lines";
 /// Every verifier the shipped binary can actually run.
 pub const KNOWN_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
     VERIFIER_SCOPE,
     VERIFIER_GRANTS,
     VERIFIER_PIN,
+    VERIFIER_BUDGET,
 ];
 /// Consecutive applicable, completed, non-firing evaluations that
 /// make an active rule eligible to move to `dead`.

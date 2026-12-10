@@ -40,3 +40,18 @@
   same check path with explicit `PATH` entries, using the real
   wrong-version Ruff from `AW_SWE_TEST_WRONG_RUFF` for the red
   side, and exits `2` when that replay prerequisite is missing.
+- Added the active `DEP-004` advisory file-budget ratchet: `check`
+  now compares the physical line counts of changed regular text
+  files between the resolved base and head commits (new files at
+  800 or more lines, files crossing to 800 or more, and files
+  already over the cap that grow all produce a visible `DEP-004`
+  advisory finding, labelled as over the 1500-line hard cap in
+  its evidence when applicable) and records an optional
+  `file-budget` run for it. Advisory findings never block a check
+  on their own: a check exits `0` with an advisory finding when
+  every required run completed clean, still exits `1` for a
+  non-advisory blocker or native diagnostic, and still exits `2`
+  when a required run is incomplete. Doctor replays the
+  `DEP-004` fixtures through the same comparison, materializing
+  each side's `oversize.txt` from its tracked `budget.lines`
+  count in the scratch repository.

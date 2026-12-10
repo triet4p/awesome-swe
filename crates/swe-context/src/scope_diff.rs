@@ -267,6 +267,45 @@ pub fn collect_current(base: &str, head: &str) -> Result<ScopeDiff> {
     collect(&cwd, base, head)
 }
 
+/// Collect changed paths directly between two already-resolved
+/// commit OIDs, with the same rename/copy detection as [`collect`]
+/// but no ancestor condition and no rev resolution: the caller
+/// supplies a resolved commit pair and the two trees are compared
+/// as given.
+pub fn collect_trees(cwd: &Path, base_oid: &str, head_oid: &str) -> Result<ScopeDiff> {
+    let root = crate::git::repo_root(cwd).map_err(|err| match err {
+        crate::git::GitError::Io(io) => ScopeDiffError::Io(io),
+        other => ScopeDiffError::Git {
+            operation: "rev-parse --show-toplevel",
+            stderr: other.to_string(),
+        },
+    })?;
+    let raw = run_git(
+        &root,
+        "diff --name-status",
+        &[
+            "diff",
+            "--name-status",
+            "-z",
+            "-M",
+            "-C",
+            "--find-copies-harder",
+            "--no-ext-diff",
+            "--no-textconv",
+            base_oid,
+            head_oid,
+            "--",
+        ],
+    )?;
+    let entries = parse_entries(&raw)?;
+    Ok(ScopeDiff {
+        base_oid: base_oid.to_string(),
+        head_oid: head_oid.to_string(),
+        raw,
+        entries,
+    })
+}
+
 fn resolve(dir: &Path, rev: &str, is_base: bool) -> Result<String> {
     crate::git::resolve_commit(dir, rev).map_err(|err| match err {
         crate::git::GitError::Io(io) => ScopeDiffError::Io(io),

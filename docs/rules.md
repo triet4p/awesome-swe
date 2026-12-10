@@ -45,6 +45,34 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - checking only that a lock file exists instead of probing the executable that runs
 - probing one executable and spawning the check through a second PATH resolution
 
+## DEP-004
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | advisory |
+| Claim | A changed regular text file must not worsen the file-size ratchet: a new or copied file stays under the 800-line soft cap, an existing in-cap file does not cross it, and a file already over it does not grow; crossings are visible advisory findings that never block a check on their own |
+| Trigger | git |
+| Applies (include) | \*\* |
+| Applies (exclude) | — |
+| Verifier | check:file-budget/lines |
+| Predicate | physical line counts (LF and CRLF count the same, a final line without a terminator counts, an empty file is 0) of regular UTF-8 blobs without NUL bytes are compared between the resolved base and head commits; new or copied files fire at 800 or more lines, existing files fire when crossing to 800 or more or growing while already at or over it, renames are measured against their source path, and lines over the 1500-line hard cap are labelled in the evidence while the severity stays advisory |
+| Gate | fast |
+| Required | no |
+| Severity | advisory |
+| Precedence | default |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/DEP-004/red |
+| Fixtures (green) | fixtures/DEP-004/green |
+| Counters | — |
+
+### Bypass
+
+- replacing the file with a symlink or gitlink, which is skipped as a non-regular entry
+- growing a file only in the worktree, which neither resolved commit contains
+
 ## SCP-001
 
 | Field | Value |

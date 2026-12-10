@@ -40,7 +40,10 @@ impl Serialize for Verdict {
     }
 }
 
-/// One blocking finding, from the built-in predicate or a native tool.
+/// One finding, from the built-in predicate or a native tool. A
+/// finding whose severity is `advisory` is reported but never blocks
+/// on its own; every other severity blocks when all required runs
+/// completed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Finding {
     pub rule_id: String,
@@ -126,10 +129,12 @@ impl Report {
     ///   required run is present, or when any required run did not
     ///   complete. Findings and runs are still carried as recorded.
     /// - [`Verdict::Blocked`] when every required run completed and
-    ///   there is a finding, or a completed required run reported a
-    ///   blocking native exit.
+    ///   there is a non-advisory finding, or a completed required
+    ///   run reported a blocking native exit. Findings whose
+    ///   severity is `advisory` never block on their own.
     /// - [`Verdict::Pass`] only when every required run completed
-    ///   and nothing blocked the change.
+    ///   and nothing blocked the change; advisory findings alone
+    ///   still pass.
     pub fn new(
         base: Option<String>,
         head: Option<String>,
@@ -199,9 +204,104 @@ fn derive_verdict(findings: &[Finding], runs: &[Run], incomplete: bool) -> Verdi
         .iter()
         .filter(|run| run.required && run.is_completed())
         .any(|run| run.native_exit == Some(1));
-    if !findings.is_empty() || native_blocked {
+    let blocking = findings
+        .iter()
+        .any(|finding| finding.severity != "advisory");
+    if blocking || native_blocked {
         Verdict::Blocked
     } else {
         Verdict::Pass
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finding(severity: &str) -> Finding {
+        Finding {
+            rule_id: "DEP-004".to_string(),
+            severity: severity.to_string(),
+            path: "oversize.txt".to_string(),
+            line: 1,
+            column: 1,
+            message: "file-budget finding".to_string(),
+        }
+    }
+
+    fn required_run(status: RunStatus, native_exit: Option<i32>) -> Run {
+        Run {
+            tool: "ruff".to_string(),
+            required: true,
+            status,
+            rules: vec!["F401".to_string()],
+            targets: vec!["sample.py".to_string()],
+            version: None,
+            native_exit,
+            reason: None,
+        }
+    }
+
+    #[test]
+    fn verdict_advisory_only_passes_when_required_run_completed() {
+        let report = Report::new(
+            None,
+            None,
+            vec![finding("advisory")],
+            vec![required_run(RunStatus::Completed, Some(0))],
+            None,
+        );
+        assert_eq!(report.verdict(), Verdict::Pass);
+        assert_eq!(report.verdict().code(), 0);
+        assert_eq!(report.findings().len(), 1);
+    }
+
+    #[test]
+    fn verdict_advisory_does_not_mask_native_blocker() {
+        let report = Report::new(
+            None,
+            None,
+            vec![finding("advisory")],
+            vec![required_run(RunStatus::Completed, Some(1))],
+            None,
+        );
+        assert_eq!(report.verdict(), Verdict::Blocked);
+    }
+
+    #[test]
+    fn verdict_advisory_and_blocking_finding_block() {
+        let mut blocker = finding("error");
+        blocker.rule_id = "F401".to_string();
+        let report = Report::new(
+            None,
+            None,
+            vec![finding("advisory"), blocker],
+            vec![required_run(RunStatus::Completed, Some(1))],
+            None,
+        );
+        assert_eq!(report.verdict(), Verdict::Blocked);
+        assert_eq!(report.findings().len(), 2);
+    }
+
+    #[test]
+    fn verdict_advisory_never_outranks_incomplete() {
+        let failed = Report::new(
+            None,
+            None,
+            vec![finding("advisory")],
+            vec![required_run(RunStatus::VersionMismatch, None)],
+            None,
+        );
+        assert_eq!(failed.verdict(), Verdict::Incomplete);
+        let no_required = Report::new(None, None, vec![finding("advisory")], Vec::new(), None);
+        assert_eq!(no_required.verdict(), Verdict::Incomplete);
+        let reasoned = Report::new(
+            None,
+            None,
+            vec![finding("advisory"), finding("error")],
+            vec![required_run(RunStatus::Completed, Some(0))],
+            Some("could not complete".to_string()),
+        );
+        assert_eq!(reasoned.verdict(), Verdict::Incomplete);
     }
 }

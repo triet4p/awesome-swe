@@ -18,10 +18,11 @@ use serde::Serialize;
 use swe_model::counters::{Evaluation, consecutive_clean_evaluations};
 use swe_registry::{
     Diagnostic, DoctorOptions, FixtureReceipt, KNOWN_VERIFIERS, RetirementEvidence, RuleRecord,
-    Status, TransitionContext, VERIFIER_GRANTS, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION,
-    lint_catalog_at, parse_record, validate_against_previous,
+    Status, TransitionContext, VERIFIER_BUDGET, VERIFIER_GRANTS, VERIFIER_PIN, VERIFIER_SCOPE,
+    VERIFIER_SUPPRESSION, lint_catalog_at, parse_record, validate_against_previous,
 };
 
+pub mod budget;
 pub mod grants;
 pub mod pin;
 
@@ -119,6 +120,7 @@ pub fn doctor(
                 grants::replay_grants(catalog_root, record, &records, now_epoch_seconds)
             }
             VERIFIER_PIN => pin::replay_pin(catalog_root, record),
+            VERIFIER_BUDGET => budget::replay_budget(catalog_root, record),
             _ => continue,
         };
         let receipt = outcome.receipt.clone();
