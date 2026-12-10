@@ -1,1 +1,67 @@
-//! Catalog loading and lifecycle for the workspace.
+//! Rule catalog: typed records, an embedded catalog, and a doctor
+//! that lints explicit snapshots without mutating them.
+//!
+//! The tracked `rules/*.toml` files are embedded into the binary by
+//! the build script, so the catalog a binary runs with is always the
+//! catalog it was built from. [`doctor::lint_catalog_at`] and
+//! [`doctor::lint_catalog_sources`] lint caller-supplied snapshots
+//! only; they never replace the embedded runtime catalog.
+
+pub mod doctor;
+pub mod record;
+
+pub use doctor::{
+    CatalogSource, DEFAULT_RETIREMENT_WINDOW, DoctorOptions, DoctorReport, FixtureReceipt,
+    KNOWN_VERIFIERS, RetirementEvidence, SpanFinding, SpanResolution, TransitionContext,
+    VERIFIER_SCOPE, VERIFIER_SUPPRESSION, grant_shape_valid, lint_catalog_at, lint_catalog_sources,
+    promotion_diagnostics, resolve_spans, validate_against_previous, validate_grant_shape,
+    validate_transition,
+};
+pub use record::{
+    Applies, Binding, Diagnostic, Fixtures, Kind, ParsedRecord, Precedence, RuleRecord, Severity,
+    Status, VerdictKind, fixture_inside, parse_record,
+};
+
+mod embedded {
+    include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
+}
+
+/// Every tracked `rules/*.toml` file embedded at build time, as
+/// `(file name, contents)` pairs sorted by file name. This is the
+/// catalog shipped inside the binary; it is parsed and validated by
+/// [`record::parse_record`] / [`doctor::lint_catalog_sources`], never
+/// trusted blindly.
+pub fn embedded_catalog() -> &'static [(&'static str, &'static str)] {
+    embedded::EMBEDDED_CATALOG
+}
+
+/// The embedded catalog as lintable [`CatalogSource`]s.
+pub fn embedded_sources() -> Vec<CatalogSource> {
+    embedded_catalog()
+        .iter()
+        .map(|(name, text)| CatalogSource {
+            name: (*name).to_string(),
+            text: (*text).to_string(),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_catalog_ships_the_tracked_rule_files() {
+        let names: Vec<&str> = embedded_catalog().iter().map(|(n, _)| *n).collect();
+        assert!(names.contains(&"SUP-001.toml"), "embedded: {names:?}");
+        let sup = embedded_catalog()
+            .iter()
+            .find(|(n, _)| *n == "SUP-001.toml")
+            .expect("SUP-001 embedded");
+        assert!(sup.1.contains("SUP-001"), "contents ship verbatim");
+        // Sorted by file name, matching build-time order.
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        assert_eq!(names, sorted);
+    }
+}
