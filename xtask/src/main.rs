@@ -1,25 +1,39 @@
+mod pilot;
+
 use std::ffi::OsString;
 
-const USAGE: &str =
-    "Usage: cargo xtask [--help]\nInternal tooling entry point; no commands are implemented yet.";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check pilot";
 
 enum Decision {
     Help,
+    Pilot,
     Unsupported(String),
 }
 
 fn decide(args: &[OsString]) -> Decision {
-    match args.len() {
-        0 => Decision::Help,
-        1 if args[0].to_str() == Some("--help") => Decision::Help,
-        _ if args[0].to_str() == Some("--help") => Decision::Unsupported(format!(
+    let texts: Vec<Option<&str>> = args.iter().map(|arg| arg.to_str()).collect();
+    match texts.as_slice() {
+        [] | [Some("--help")] => Decision::Help,
+        [Some("release-check"), Some("pilot")] => Decision::Pilot,
+        [Some("--help"), extra, ..] => Decision::Unsupported(format!(
             "unexpected extra argument: {}",
-            args[1].to_string_lossy()
+            extra.unwrap_or("invalid UTF-8 argument")
         )),
-        _ => Decision::Unsupported(format!(
-            "unsupported argument: {}",
-            args[0].to_string_lossy()
+        [Some("release-check")] => {
+            Decision::Unsupported("missing suite; expected `pilot`".to_string())
+        }
+        [Some("release-check"), Some("pilot"), extra, ..] => Decision::Unsupported(format!(
+            "unexpected extra argument: {}",
+            extra.unwrap_or("invalid UTF-8 argument")
         )),
+        [Some("release-check"), Some(suite)] => {
+            Decision::Unsupported(format!("unknown suite `{suite}`; expected `pilot`"))
+        }
+        [Some("release-check"), None, ..] => {
+            Decision::Unsupported("invalid suite argument".to_string())
+        }
+        [Some(first), ..] => Decision::Unsupported(format!("unsupported argument: {first}")),
+        [None, ..] => Decision::Unsupported("unsupported argument".to_string()),
     }
 }
 
@@ -27,6 +41,7 @@ fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match decide(&args) {
         Decision::Help => println!("{USAGE}"),
+        Decision::Pilot => std::process::exit(pilot::run()),
         Decision::Unsupported(message) => {
             eprintln!("error: {message}\n{USAGE}");
             std::process::exit(2);
