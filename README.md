@@ -70,3 +70,8 @@ with code 2. Release suites are not implemented yet, so for example
 
 - `crates/swe-model/` — shared model library crate.
 - `crates/swe-cli/` — `aw-swe` binary package (not yet implemented).
+- `docs/` — documentation.
+- `skills/` — empty placeholder directory.
+- `rules/` — empty placeholder directory.
+- `fixtures/` — empty placeholder directory.
+- `plugins/` — empty placeholder directory.
