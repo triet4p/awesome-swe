@@ -11,20 +11,19 @@ use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use swe_adapter::ruff::{RUFF_RULES, RUFF_VERSION};
 
+use crate::release_support::{
+    ScratchGuard, base_command, build_aw_swe, output_text, unique_scratch_root,
+};
+
 const SAMPLE: &str = "sample.py";
 const SUP_RULE: &str = "SUP-001";
 const FIXTURE_NAMES: [&str; 6] = ["base", "red", "green", "stale", "specific", "unsuppressed"];
-
-static SCRATCH_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 struct CompletedSpec {
     id: &'static str,
@@ -70,7 +69,51 @@ fn run_inner() -> Result<Vec<String>, String> {
     let stripped_path = stripped_path(&entries)?;
 
     let aw_exe = build_aw_swe(&root)?;
-    let built = build_scratch_repo(&git_exe, &fixtures)?;
+    execute_cases(
+        &aw_exe,
+        &git_exe,
+        &ruff_exe,
+        &fixtures,
+        &stripped_path,
+        None,
+    )
+}
+
+/// Run the pilot cases over setup shared with the aggregate: the
+/// already-built `aw-swe` artifact, Git, and the pinned Ruff are
+/// supplied by the caller, with scratch confined to `scratch_root`.
+/// Returns the same failure list as the standalone suite; any
+/// `Err` is trouble building or running a case (the aggregate
+/// classifies it as infrastructure exit 2).
+pub(crate) fn run_prepared(
+    aw_exe: &Path,
+    git_exe: &Path,
+    ruff_exe: &Path,
+    scratch_root: &Path,
+) -> Result<Vec<String>, String> {
+    let root = workspace_root();
+    let fixtures = read_fixtures(&root)?;
+    validate_fixture_shape(&fixtures)?;
+    let stripped_path = stripped_path(&path_entries())?;
+    execute_cases(
+        aw_exe,
+        git_exe,
+        ruff_exe,
+        &fixtures,
+        &stripped_path,
+        Some(scratch_root),
+    )
+}
+
+fn execute_cases(
+    aw_exe: &Path,
+    git_exe: &Path,
+    ruff_exe: &Path,
+    fixtures: &BTreeMap<String, Vec<u8>>,
+    stripped_path: &OsString,
+    scratch_parent: Option<&Path>,
+) -> Result<Vec<String>, String> {
+    let built = build_scratch_repo(git_exe, fixtures, scratch_parent)?;
     let ScratchRepo {
         _guard: _scratch,
         repo,
@@ -86,8 +129,8 @@ fn run_inner() -> Result<Vec<String>, String> {
 
     let runner = CaseRunner {
         repo: &repo,
-        aw_exe: &aw_exe,
-        ruff_exe: &ruff_exe,
+        aw_exe,
+        ruff_exe,
         base: &base,
     };
     let red_line = line_of(&fixtures["red"], "import os");
@@ -96,7 +139,7 @@ fn run_inner() -> Result<Vec<String>, String> {
     run_case(
         "V09",
         "red-missing-ruff",
-        runner.missing(&oids["red"], Some(red_line), &stripped_path),
+        runner.missing(&oids["red"], Some(red_line), stripped_path),
     );
 
     let completed_cases = [
@@ -205,33 +248,6 @@ fn stripped_path(entries: &[PathBuf]) -> Result<OsString, String> {
     env::join_paths(&filtered).map_err(|err| format!("could not build Ruff-less PATH: {err}"))
 }
 
-fn base_command(program: &Path) -> Command {
-    let mut cmd = Command::new(program);
-    for name in [
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_INDEX_FILE",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        "GIT_COMMON_DIR",
-        "GIT_CONFIG",
-        "GIT_CONFIG_COUNT",
-    ] {
-        cmd.env_remove(name);
-    }
-    cmd.env("GIT_CONFIG_NOSYSTEM", "1");
-    cmd.env("GIT_TERMINAL_PROMPT", "0");
-    cmd.stdin(Stdio::null());
-    cmd
-}
-
-fn output_text(output: &Output) -> String {
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let combined = format!("{stdout}{stderr}").trim().to_string();
-    combined.chars().take(2000).collect()
-}
-
 fn probe_ruff(ruff_exe: &Path) -> Result<(), String> {
     let output = base_command(ruff_exe)
         .arg("--version")
@@ -252,64 +268,6 @@ fn probe_ruff(ruff_exe: &Path) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-fn build_aw_swe(root: &Path) -> Result<PathBuf, String> {
-    let cargo = env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
-    let mut cmd = Command::new(&cargo);
-    cmd.args([
-        "build",
-        "--locked",
-        "-p",
-        "swe-cli",
-        "--bin",
-        "aw-swe",
-        "--message-format=json",
-    ]);
-    cmd.current_dir(root);
-    cmd.stdin(Stdio::null());
-    let output = cmd
-        .output()
-        .map_err(|err| format!("could not run cargo build for aw-swe: {err}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "cargo build --locked -p swe-cli --bin aw-swe failed (exit {:?}): {}",
-            output.status.code(),
-            output_text(&output)
-        ));
-    }
-    let mut found: Option<PathBuf> = None;
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if value.get("reason").and_then(Value::as_str) != Some("compiler-artifact") {
-            continue;
-        }
-        let is_aw = value
-            .get("target")
-            .and_then(|target| target.get("name"))
-            .and_then(Value::as_str)
-            == Some("aw-swe");
-        if !is_aw {
-            continue;
-        }
-        if let Some(exe) = value.get("executable").and_then(Value::as_str)
-            && !exe.is_empty()
-        {
-            found = Some(PathBuf::from(exe));
-        }
-    }
-    let exe = found.ok_or_else(|| {
-        "cargo artifact message for aw-swe contained no executable path".to_string()
-    })?;
-    if !exe.is_file() {
-        return Err(format!(
-            "cargo-reported aw-swe executable does not exist: {}",
-            exe.display()
-        ));
-    }
-    Ok(exe)
 }
 
 fn read_fixtures(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
@@ -379,16 +337,6 @@ fn line_of(content: &[u8], needle: &str) -> u64 {
         .unwrap_or(0)
 }
 
-struct ScratchGuard {
-    root: PathBuf,
-}
-
-impl Drop for ScratchGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
 struct GitRepo {
     exe: PathBuf,
     root: PathBuf,
@@ -437,11 +385,17 @@ struct ScratchRepo {
 fn build_scratch_repo(
     git_exe: &Path,
     fixtures: &BTreeMap<String, Vec<u8>>,
+    scratch_parent: Option<&Path>,
 ) -> Result<ScratchRepo, String> {
-    let scratch_root = create_scratch_dir()?;
-    let guard = ScratchGuard {
-        root: scratch_root.clone(),
+    let scratch_root = match scratch_parent {
+        Some(parent) => {
+            fs::create_dir_all(parent)
+                .map_err(|err| format!("could not create scratch dir: {err}"))?;
+            parent.to_path_buf()
+        }
+        None => unique_scratch_root("pilot")?,
     };
+    let guard = ScratchGuard::new(scratch_root.clone());
     let repo_root = scratch_root.join("repo");
     fs::create_dir(&repo_root)
         .map_err(|err| format!("could not create scratch repo dir: {err}"))?;
@@ -515,27 +469,6 @@ fn build_scratch_repo(
         repo,
         oids,
     })
-}
-
-fn create_scratch_dir() -> Result<PathBuf, String> {
-    let base = env::temp_dir();
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|dur| dur.as_nanos())
-        .unwrap_or(0);
-    for _ in 0..100 {
-        let counter = SCRATCH_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = base.join(format!(
-            "aw-swe-pilot-{}-{counter}-{nanos}",
-            std::process::id()
-        ));
-        match fs::create_dir(&dir) {
-            Ok(()) => return Ok(dir),
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(err) => return Err(format!("could not create scratch dir: {err}")),
-        }
-    }
-    Err("could not create a unique scratch directory".to_string())
 }
 
 fn assert_parent(repo: &GitRepo, oid: &str, parent: &str) -> Result<(), String> {

@@ -87,6 +87,59 @@ pub(crate) struct Services {
     pub(crate) scratch_root: PathBuf,
 }
 
+/// External tools resolved and probed once for a suite run. The
+/// wrong-version Ruff is counter-proof evidence, not a product
+/// input: suites whose cases need it require it during preflight
+/// so a missing counter-proof fails closed (exit 2) instead of
+/// being treated as a pass or a skip.
+pub(crate) struct Tools {
+    pub(crate) git_exe: PathBuf,
+    pub(crate) pinned_ruff_exe: PathBuf,
+    pub(crate) wrong_ruff_exe: Option<PathBuf>,
+}
+
+/// Resolve Git and the pinned Ruff from `PATH`, probe the pinned
+/// Ruff version, and — when `require_wrong` — also validate the
+/// wrong-version Ruff from `AW_SWE_TEST_WRONG_RUFF`. Any failure
+/// is infrastructure returned as `Err`.
+pub(crate) fn checked_tools(require_wrong: bool) -> Result<Tools, String> {
+    let git_exe = resolve_tool("git")
+        .ok_or_else(|| "git not found on PATH; the gate requires Git".to_string())?;
+    let pinned_ruff_exe = resolve_tool("ruff")
+        .ok_or("pinned Ruff not found on PATH; install the pinned Ruff and put it first on PATH")?;
+    probe_version(&pinned_ruff_exe, &format!("ruff {RUFF_VERSION}"))?;
+    let wrong_ruff_exe = if require_wrong {
+        Some(wrong_version_ruff(&pinned_ruff_exe)?)
+    } else {
+        None
+    };
+    Ok(Tools {
+        git_exe,
+        pinned_ruff_exe,
+        wrong_ruff_exe,
+    })
+}
+
+/// Assemble the per-suite `Services` view over shared setup: one
+/// checkout root, one built `aw-swe` artifact and one set of tools,
+/// with a scratch namespace belonging to a single suite.
+pub(crate) fn services_for(
+    root: PathBuf,
+    aw_exe: PathBuf,
+    tools: &Tools,
+    wrong_ruff_exe: PathBuf,
+    scratch_root: PathBuf,
+) -> Services {
+    Services {
+        root,
+        aw_exe,
+        git_exe: tools.git_exe.clone(),
+        pinned_ruff_exe: tools.pinned_ruff_exe.clone(),
+        wrong_ruff_exe,
+        scratch_root,
+    }
+}
+
 /// One finished external command.
 pub(crate) struct CmdOut {
     pub(crate) exit: i32,

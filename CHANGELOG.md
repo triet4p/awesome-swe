@@ -61,3 +61,9 @@
   five-record active catalog and byte-matching generated rule
   docs, and distinguishes evidence mismatches (exit `1`) from
   cases that could not be built or run (exit `2`).
+- Added `cargo xtask release-check r1`, which runs the `pilot`,
+  `scope-registry`, and `pilot-policy` suites in that order over a
+  single `aw-swe` build. It exits with code `0` only when every
+  group ran and matched, with code `1` when evidence mismatched,
+  and with code `2` when a case could not be built or run,
+  including a missing wrong-version Ruff counter-proof.

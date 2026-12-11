@@ -264,8 +264,30 @@ wrong-version Ruff executable supplied through
 cargo xtask release-check pilot-policy
 ```
 
+`cargo xtask release-check r1` runs the aggregate of the three
+suites above (`pilot`, `scope-registry`, and `pilot-policy`, in
+that order, each exactly once). It resolves and probes the tools
+once, builds `aw-swe` once from this checkout, and runs every
+case group over that single built artifact with its own scratch
+namespace; it does not invoke the standalone suites as nested
+`cargo xtask` commands. The aggregate needs Git, the pinned Ruff
+first on `PATH`, and a real wrong-version Ruff supplied through
+`AW_SWE_TEST_WRONG_RUFF` (the standalone `pilot` suite does not
+need that variable, but the aggregate includes the pin cases
+that do). It exits with code `0` only when every group ran and
+every case matched its expected evidence, with code `1` when a
+group ran but evidence mismatched, and with code `2` when a
+case could not be built or run at all (including a missing or
+invalid `AW_SWE_TEST_WRONG_RUFF`); infrastructure failure
+outranks evidence mismatch, and a missing precondition is never
+reported as a pass or a skip:
+
+```powershell
+cargo xtask release-check r1
+```
+
 Any other input — an unknown subcommand or suite (for example
-`cargo xtask release-check r1`), or extra arguments — writes a
+`cargo xtask release-check bogus`), or extra arguments — writes a
 diagnostic naming the unsupported input plus usage to stderr, writes
 nothing to stdout, and exits with code 2. It does not report success.
 
@@ -273,7 +295,7 @@ nothing to stdout, and exits with code 2. It does not report success.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check r1`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), and `DEP-004` (the advisory file-budget ratchet).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.

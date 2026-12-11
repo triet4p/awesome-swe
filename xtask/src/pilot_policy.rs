@@ -27,7 +27,6 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde_json::Value;
-use swe_adapter::ruff::RUFF_VERSION;
 use swe_registry::{Status, parse_record};
 
 use crate::docs;
@@ -37,9 +36,9 @@ use crate::pilot_policy_cases::{
     write_rule,
 };
 use crate::release_support::{
-    GitRepo, ScratchGuard, Services, Suite, base_command, build_aw_swe, diag_codes, expect_counter,
-    findings_by_rule, has_error_diag, probe_version, replay_pattern, resolve_tool, snapshot_rules,
-    unique_scratch_root, wrong_version_ruff,
+    GitRepo, ScratchGuard, Services, Suite, base_command, build_aw_swe, checked_tools, diag_codes,
+    expect_counter, findings_by_rule, has_error_diag, replay_pattern, services_for, snapshot_rules,
+    unique_scratch_root,
 };
 
 /// Run the gate suite; see the module docs for exit codes.
@@ -72,12 +71,11 @@ pub fn run() -> i32 {
 
 fn run_inner() -> Result<Suite, String> {
     let root = docs::workspace_root();
-    let git_exe = resolve_tool("git")
-        .ok_or_else(|| "git not found on PATH; the gate requires Git".to_string())?;
-    let pinned_ruff = resolve_tool("ruff")
-        .ok_or("pinned Ruff not found on PATH; install the pinned Ruff and put it first on PATH")?;
-    probe_version(&pinned_ruff, &format!("ruff {RUFF_VERSION}"))?;
-    let wrong_ruff = wrong_version_ruff(&pinned_ruff)?;
+    let tools = checked_tools(true)?;
+    let wrong_ruff = tools
+        .wrong_ruff_exe
+        .clone()
+        .ok_or_else(|| "wrong-version Ruff was not validated during preflight".to_string())?;
 
     let aw_exe = build_aw_swe(&root)?;
     let scratch_root = unique_scratch_root("pilot-policy")?;
@@ -85,17 +83,18 @@ fn run_inner() -> Result<Suite, String> {
     fs::create_dir_all(&scratch_root)
         .map_err(|err| format!("could not create scratch dir: {err}"))?;
 
-    let services = Services {
-        root: root.clone(),
-        aw_exe,
-        git_exe,
-        pinned_ruff_exe: pinned_ruff,
-        wrong_ruff_exe: wrong_ruff,
-        scratch_root,
-    };
+    let services = services_for(root, aw_exe, &tools, wrong_ruff, scratch_root);
+    run_prepared(&services)
+}
 
+/// Run the pilot-policy cases over shared setup: the caller
+/// supplies the checkout root, the built `aw-swe` artifact, the
+/// probed tools, and this suite's scratch namespace in `services`.
+/// Failure classification is unchanged: `Err` is infrastructure,
+/// a returned suite with failures is evidence mismatch.
+pub(crate) fn run_prepared(services: &Services) -> Result<Suite, String> {
     let mut suite = Suite::new("pilot-policy");
-    crate::pilot_policy_cases::run_cases(&mut suite, &services)?;
+    crate::pilot_policy_cases::run_cases(&mut suite, services)?;
     Ok(suite)
 }
 // ---------------------------------------------------------------------
