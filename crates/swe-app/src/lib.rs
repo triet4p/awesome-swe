@@ -16,6 +16,7 @@
 #[allow(dead_code)]
 pub mod base_bindings;
 pub mod file_budget;
+pub mod protected_review;
 pub mod registry;
 pub mod scope;
 
