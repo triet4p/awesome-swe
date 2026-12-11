@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::io::Read as _;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -7,7 +8,8 @@ Usage: aw-swe <command> [options]
 
 Commands:
   aw-swe check --changed <base> [--head <head>]
-             [--scope-task <task> --scope-ref <approved-oid>] [--json]
+             [--scope-task <task> --scope-ref <approved-oid>]
+             [--protected-inputs [--protected-review-stdin]] [--json]
   aw-swe scope init --task <id> --base <ref> --plan <path> --section <heading>
              --allow <glob>... --forbid <glob>... [--criterion <id>...] [--uc <slug>]
   aw-swe scope check --task <id> --scope-ref <approved-oid> [--head <head>] [--json]
@@ -24,6 +26,18 @@ check:
                             manifest is read at that commit, never from the candidate.
                             The resolved --changed base must match the manifest base,
                             otherwise the check is incomplete (exit 2).
+  --protected-inputs      Judge the exact full base/head commit pair: bindings
+                            and the Ruff pin are read at the base, the checks run
+                            over the head snapshot, and each changed protected
+                            input is a CFG-001 finding. Requires --head, and both
+                            --changed and --head must be full commit OIDs (40 or
+                            64 hex digits); refs and short forms are not accepted.
+                            Without this flag, check behaves exactly as before.
+  --protected-review-stdin Read one JSON review record from stdin. Requires
+                            --protected-inputs; given alone it is a usage error.
+                            An approved protected change stays visible as an
+                            advisory CFG-001 finding and never waives other
+                            findings; unreadable review bytes exit 2.
   --json                    Print the report as JSON (including per-rule counters).
 
 scope init:
@@ -71,9 +85,10 @@ doctor:
 Exit codes:
   check / scope check:  0 pass, 1 a required run completed with blocking
                         findings, 2 incomplete (missing/bad/stale/invalid
-                        scope, uncompleted required run, or usage error).
-                        An incomplete scope outranks blockers (exit 2) but
-                        suppression findings and runs are still reported.
+                        scope, uncompleted required run, unreadable protected
+                        review record, or usage error). An incomplete scope
+                        outranks blockers (exit 2) but suppression findings
+                        and runs are still reported.
   scope init:           0 created, 2 not created (usage error, extraction or
                         validation failure, or the manifest already exists).
   doctor:               0 only notes/warnings, 1 lint, fixture, transition,
@@ -99,6 +114,8 @@ struct CheckArgs {
     json: bool,
     scope_task: Option<String>,
     scope_ref: Option<String>,
+    protected_inputs: bool,
+    protected_review_stdin: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -147,12 +164,18 @@ fn parse(args: &[OsString]) -> Result<Command, String> {
     }
 }
 
+fn is_full_oid(text: &str) -> bool {
+    (text.len() == 40 || text.len() == 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn parse_check(args: &[OsString]) -> Result<Command, String> {
     let mut base: Option<String> = None;
     let mut head: Option<String> = None;
     let mut scope_task: Option<String> = None;
     let mut scope_ref: Option<String> = None;
     let mut json = false;
+    let mut protected_inputs = false;
+    let mut protected_review_stdin = false;
 
     let mut index = 0;
     while index < args.len() {
@@ -183,6 +206,20 @@ fn parse_check(args: &[OsString]) -> Result<Command, String> {
                 scope_ref = Some(value_at(args, index + 1, "--scope-ref")?);
                 index += 1;
             }
+            "--protected-inputs" => {
+                if protected_inputs {
+                    return Err("repeated `--protected-inputs`; pass it at most once".to_string());
+                }
+                protected_inputs = true;
+            }
+            "--protected-review-stdin" => {
+                if protected_review_stdin {
+                    return Err(
+                        "repeated `--protected-review-stdin`; pass it at most once".to_string()
+                    );
+                }
+                protected_review_stdin = true;
+            }
             "--json" => {
                 if json {
                     return Err("repeated `--json`; pass it at most once".to_string());
@@ -205,12 +242,30 @@ fn parse_check(args: &[OsString]) -> Result<Command, String> {
     if scope_task.is_some() != scope_ref.is_some() {
         return Err("`--scope-task` and `--scope-ref` must be given together".to_string());
     }
+    if protected_review_stdin && !protected_inputs {
+        return Err("`--protected-review-stdin` requires `--protected-inputs`".to_string());
+    }
+    if protected_inputs {
+        let Some(head_value) = &head else {
+            return Err("`--protected-inputs` requires `--head <head-oid>`".to_string());
+        };
+        for (flag, value) in [("--changed", &base), ("--head", head_value)] {
+            if !is_full_oid(value) {
+                return Err(format!(
+                    "`{flag}` must be a full commit OID (40 or 64 hex digits) \
+                     in protected-inputs mode"
+                ));
+            }
+        }
+    }
     Ok(Command::Check(CheckArgs {
         base,
         head,
         json,
         scope_task,
         scope_ref,
+        protected_inputs,
+        protected_review_stdin,
     }))
 }
 
@@ -491,8 +546,28 @@ fn main() -> ExitCode {
                 }
                 _ => None,
             };
-            let outcome =
-                swe_app::check_current_with_scope(&args.base, args.head.as_deref(), scope_request);
+            let outcome = if args.protected_inputs {
+                use swe_app::protected_inputs::ReviewInput;
+                let mut review_bytes: Vec<u8> = Vec::new();
+                let review = if args.protected_review_stdin {
+                    match std::io::stdin().lock().read_to_end(&mut review_bytes) {
+                        Ok(_) => ReviewInput::Bytes(&review_bytes),
+                        Err(err) => ReviewInput::ChannelError(format!(
+                            "failed to read review record from stdin: {err}"
+                        )),
+                    }
+                } else {
+                    ReviewInput::Absent
+                };
+                swe_app::protected_inputs::check_protected_current(
+                    &args.base,
+                    args.head.as_deref().unwrap_or_default(),
+                    scope_request,
+                    review,
+                )
+            } else {
+                swe_app::check_current_with_scope(&args.base, args.head.as_deref(), scope_request)
+            };
             print_outcome(&outcome, args.json)
         }
         Command::ScopeCheck(args) => {
@@ -675,6 +750,118 @@ mod tests {
         assert!(parsed.json);
         assert_eq!(parsed.scope_task, None);
         assert_eq!(parsed.scope_ref, None);
+    }
+
+    #[test]
+    fn protected_inputs_parses_with_full_oid_pair_and_review_flag() {
+        let base = "1111111111111111111111111111111111111111";
+        let head = "2222222222222222222222222222222222222222";
+        let parsed = check_args(&[
+            "check",
+            "--changed",
+            base,
+            "--head",
+            head,
+            "--protected-inputs",
+            "--protected-review-stdin",
+            "--json",
+        ]);
+        assert_eq!(parsed.base, base);
+        assert_eq!(parsed.head.as_deref(), Some(head));
+        assert!(parsed.protected_inputs);
+        assert!(parsed.protected_review_stdin);
+        assert!(parsed.json);
+
+        // A 64-hex pair parses too, and the review flag stays optional.
+        let base64 = "a".repeat(64);
+        let head64 = "b".repeat(64);
+        let parsed = check_args(&[
+            "check",
+            "--changed",
+            &base64,
+            "--head",
+            &head64,
+            "--protected-inputs",
+        ]);
+        assert!(parsed.protected_inputs);
+        assert!(!parsed.protected_review_stdin);
+    }
+
+    #[test]
+    fn protected_inputs_rejects_missing_head_and_non_full_oids() {
+        let base = "1111111111111111111111111111111111111111";
+        let head = "2222222222222222222222222222222222222222";
+        for invocation in [
+            args(&["check", "--changed", base, "--protected-inputs"]),
+            args(&["check", "--head", head, "--protected-inputs"]),
+            args(&[
+                "check",
+                "--changed",
+                "main",
+                "--head",
+                head,
+                "--protected-inputs",
+            ]),
+            args(&[
+                "check",
+                "--changed",
+                base,
+                "--head",
+                "HEAD",
+                "--protected-inputs",
+            ]),
+            args(&[
+                "check",
+                "--changed",
+                "abc123",
+                "--head",
+                head,
+                "--protected-inputs",
+            ]),
+            args(&[
+                "check",
+                "--changed",
+                base,
+                "--head",
+                "abc123",
+                "--protected-inputs",
+            ]),
+            args(&[
+                "check",
+                "--changed",
+                base,
+                "--head",
+                head,
+                "--protected-inputs",
+                "--protected-inputs",
+            ]),
+        ] {
+            assert!(parse(&invocation).is_err(), "{invocation:?}");
+        }
+    }
+
+    #[test]
+    fn protected_review_stdin_alone_is_a_usage_error() {
+        let base = "1111111111111111111111111111111111111111";
+        let head = "2222222222222222222222222222222222222222";
+        for invocation in [
+            args(&[
+                "check",
+                "--changed",
+                base,
+                "--head",
+                head,
+                "--protected-review-stdin",
+            ]),
+            args(&["check", "--changed", base, "--protected-review-stdin"]),
+        ] {
+            let message = parse(&invocation).expect_err("lone review flag must be rejected");
+            assert!(message.contains("--protected-inputs"), "{message}");
+        }
+        // Without protected mode the plain path still accepts short refs.
+        let parsed = check_args(&["check", "--changed", "base", "--head", "head"]);
+        assert!(!parsed.protected_inputs);
+        assert!(!parsed.protected_review_stdin);
     }
 
     #[test]

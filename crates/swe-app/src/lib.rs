@@ -12,10 +12,9 @@
 //! that cannot be resolved yields a report carrying the reason and
 //! no runs at all, never a pass and never a fabricated run.
 
-// Loaders are consumed by the protected-inputs check wiring.
-#[allow(dead_code)]
 pub mod base_bindings;
 pub mod file_budget;
+pub mod protected_inputs;
 pub mod protected_review;
 pub mod registry;
 pub mod scope;

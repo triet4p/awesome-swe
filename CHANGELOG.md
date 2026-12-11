@@ -14,6 +14,20 @@
   `2` when it cannot complete (for example when the pinned Ruff is
   missing or a different version is on `PATH`) or is invoked
   incorrectly.
+- Added the opt-in `aw-swe check --changed <base-oid> --head
+  <head-oid> --protected-inputs [--protected-review-stdin] [--json]`
+  mode. Both OIDs must be full commit OIDs supplied by the caller;
+  the rule bindings and Ruff pin are read at the base and the
+  ordinary checks run over the head snapshot with those values,
+  while each changed protected input (workflows, pins, rule
+  catalogs, policy/scope/exception state, plugin trees) is reported
+  as a `CFG-001 policy-changed` finding under a required
+  `cfg-001:protected-inputs` run. A matched independent review
+  record read from stdin leaves the finding as advisory; an
+  unapproved change blocks, unreadable review bytes are incomplete
+  (exit `2`), and with no changed Python files no Ruff run is
+  reported. Approval never waives findings under the base bindings,
+  and the shipped hosted gate job is unchanged.
 - Added `cargo xtask release-check pilot`, which builds `aw-swe` from
   the checkout and verifies the tracked `SUP-001` pilot cases from
   real commits against direct native Ruff runs. It exits with code

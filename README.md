@@ -141,6 +141,88 @@ changing the verdict. As before, a change with no changed Python
 files stays incomplete (`2`) rather than passing on budget
 evidence alone.
 
+### Protected inputs: `check --protected-inputs`
+
+For a change whose gate inputs must not be changed by the change
+itself, add `--protected-inputs`:
+
+```powershell
+aw-swe check --changed <base-oid> --head <head-oid> --protected-inputs [--protected-review-stdin] [--json]
+```
+
+It requires `--head`, and both OIDs must be full commit OIDs (40 hex
+digits in a SHA-1 repository, 64 in a SHA-256 one) supplied by a
+trusted caller. Refs, short OIDs, a defaulted `HEAD`, a merge-base,
+and worktree contents are never substituted; an unresolvable OID
+exits `2`. Without the flag, `check` behaves exactly as before.
+
+In this mode the effective rule bindings (`SUP-001`, `CFG-002`,
+`DEP-004`, `SCP-001`) and the pinned Ruff version are read from the
+base commit tree, and the ordinary checks run over the head snapshot
+with those base values: a rule or pin changed in the head has no
+effect on its own check. A binding or pin that is missing or invalid
+at the base exits `2`; the head, the worktree, and the copies
+embedded in the binary are never fallbacks. When
+`--scope-task`/`--scope-ref` are also given, the scope evaluation
+keeps its existing contract and uses the scope binding from the base.
+
+The delta between the two commit trees is classified against the
+protected inputs: workflows and local actions
+(`.github/workflows/`, `.github/actions/`), Cargo bootstrap and
+resolution inputs (`.cargo/config[.toml]`, `Cargo.toml`,
+`xtask/Cargo.toml`, `crates/*/Cargo.toml`, `Cargo.lock`,
+`rust-toolchain[.toml]`), the Ruff pins (`tools/ruff.lock`,
+`tools/ruff-fixture.lock`), the rule catalogs (`rules/`,
+`.swe/rules/`), policy and scope state (`.swe/policy.toml`,
+`.swe/baseline.json`, `.swe/scope/`), exceptions
+(`.swe/exceptions.toml`), and plugin trees (`.swe/plugins/`,
+`plugins/`). Each changed protected path produces one `CFG-001`
+finding at `1:1` whose message starts with `policy-changed`, and one
+required `cfg-001:protected-inputs` run records the targets:
+unapproved, the finding is an `error` and blocks; approved (below),
+it remains visible as an `advisory` finding and does not itself
+block.
+
+Pass `--protected-review-stdin` to have the check read one JSON
+review record from standard input. The flag without
+`--protected-inputs` is a usage error (`2`); without the flag,
+nothing is read from stdin and no approval is searched for in the
+repository. The trusted caller — which has already verified that
+the reviewer may approve for this repository and that `review_id`
+names a real review — supplies:
+
+```json
+{
+  "schema_version": 1,
+  "base": "<full base OID>",
+  "head": "<full head OID>",
+  "paths": ["<changed protected path>", "..."],
+  "review_id": "...",
+  "reviewer": "...",
+  "disposition": "approved"
+}
+```
+
+The record approves only when every field is present,
+`disposition` is exactly `approved`, `review_id` and `reviewer` are
+non-empty, and the base, head, and path set match this check's pair
+and changed protected paths exactly. A missing, stale, partial,
+duplicated, pending, or rejected record leaves the `error` finding;
+bytes that cannot be read or parsed as a JSON object instead make
+the check incomplete (exit `2`, with the channel reason recorded) —
+the two outcomes are never conflated. A review record committed in
+the head, PR text, and exception-grant approvals never count.
+Approval covers only the `CFG-001` findings: findings produced
+under the base bindings, such as `SUP-001` or a pinned-Ruff
+mismatch, still block or leave the check incomplete exactly as
+usual, so exit `2` outranks `1`, which outranks `0`.
+
+When the head changes no Python files, protected mode reports no
+Ruff run at all — only the `CFG-001` run (and scope, when requested)
+decides the verdict — instead of the plain check's “no changed
+Python files” incompleteness. Workflow and plugin bytes from the
+head are never executed.
+
 By default the report is plain text: the verdict, the resolved base
 and head commits, each finding (`path:line:column`, severity, rule,
 message), and each tool run (status, whether it is required, its
@@ -339,9 +421,12 @@ Enforcement: since R1.S5, `aw-swe-gate` is a required status check on
 `main` — a pull request cannot merge while the check is failing or
 pending. The requirement covers only this job's green/red verdict.
 The gate still runs the workflow, pins, policy, and rules exactly as
-they appear in the checked pull request head, so it does not protect
-those inputs from being changed by the change under review;
-protected-input enforcement is not provided yet (R2 work).
+they appear in the checked pull request head, so this job by itself
+does not protect those inputs from being changed by the change under
+review. The opt-in `check --protected-inputs` mode above is not
+wired into this job; hosted enforcement would additionally need a
+trusted caller supplying both commit OIDs and any review record from
+outside the candidate.
 
 ## Layout
 
