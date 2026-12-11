@@ -5,9 +5,10 @@
 //! binary over the grant-data, Ruff-pin, and file-budget cases.
 //! Every case asserts its exit code plus the JSON evidence
 //! (findings, runs, diagnostics, replays, counters), not just an
-//! exit status. The shipped catalog must hold exactly the eight active
-//! records (the five default-profile records plus the three Python floor
-//! records) and the generated rule docs must byte-match a fresh render.
+//! exit status. The shipped catalog must hold exactly the nine active
+//! records (the five default-profile records, the three Python floor
+//! records, and the edge-policy record) and the generated rule docs
+//! must byte-match a fresh render.
 //!
 //! Exit codes: 0 when every assertion matched, 1 when evidence
 //! mismatched (a wrong consumer exit or payload, a drifted
@@ -121,7 +122,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
         &format!("embedded catalog: {embedded_names:?}"),
     );
     suite.check(
-        "catalog-embedded-exact-eight",
+        "catalog-embedded-exact-nine",
         embedded_names == all_files,
         &format!("embedded catalog: {embedded_names:?}"),
     );
@@ -148,7 +149,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
         &format!("rules on disk: {on_disk:?}"),
     );
     suite.check(
-        "catalog-on-disk-exact-eight",
+        "catalog-on-disk-exact-nine",
         on_disk == all_files,
         &format!("rules on disk: {on_disk:?}"),
     );
@@ -158,6 +159,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
     // Columns: id|kind|verifier|gate|required|severity.
     const EXPECTED: &str = "CFG-002|hard|native:ruff:pin|CI|true|error\n\
         DEP-001|hard|check:python/import-cycles|CI|true|error\n\
+        DEP-002|hard|check:dependency/edge-policy|CI|true|error\n\
         DEP-004|advisory|check:file-budget/lines|fast|false|advisory\n\
         SCP-001|hard|check:scope/paths|pre-commit|true|error\n\
         SUP-001|hard|check:suppression/bare|pre-commit|true|error\n\
@@ -235,9 +237,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
     let text_ok = rendered_text.as_ref().is_ok_and(|text| {
         !text.contains('\r')
             && !text.starts_with('\u{feff}')
-            && ACTIVE_IDS
-                .iter()
-                .all(|id| text.contains(&format!("## {id}")))
+            && ALL_IDS.iter().all(|id| text.contains(&format!("## {id}")))
             && expected
                 .iter()
                 .all(|row| text.contains(row.2) && text.contains(row.3))

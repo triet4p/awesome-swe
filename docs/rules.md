@@ -74,6 +74,36 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - hiding the new edge behind a module outside the declared import root
 - re-stamping an unchanged cyclic edge as if it were new
 
+## DEP-002
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | Every direct edge present at head in a graph declared at the base must be allowed by the base-declared boundary topology: an explicitly denied or unlisted Python import or Cargo path dependency is a finding at its declaration, including an unchanged edge and an edge inside one boundary without an allow pair; graphs not declared at the base are not judged |
+| Trigger | python, cargo |
+| Applies (include) | \*\*/\*.py, \*\*/Cargo.toml |
+| Applies (exclude) | — |
+| Verifier | check:dependency/edge-policy |
+| Predicate | direct edges present at the head in each graph the base declares are judged against the base topology (\[edge_policy.python\] static import graph under its import_root, \[edge_policy.cargo\] path-dependency graph of the root workspace members): an explicit deny wins over an allow, an edge with no allow pair is denied including within one boundary, and each denied directed node pair fires once at its earliest declaration by path, line, and column naming the graph, both nodes, their boundaries, and the reason; a graph whose data cannot be read or classified is a failed required run, never a finding or a pass, and a graph the base does not declare is not judged |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/DEP-002/red |
+| Fixtures (green) | fixtures/DEP-002/green |
+| Counters | — |
+
+### Bypass
+
+- reaching a forbidden target only through a dynamic or runtime import the static Python graph does not claim to resolve
+- hiding an edge behind a module outside the declared import root or a manifest outside the declared workspace members
+- relaxing the topology in the head policy or rule record instead of the base, where the binding is read
+- relying on a transitive or registry dependency to imply a direct workspace edge the declaration graph does not claim
+
 ## DEP-004
 
 | Field | Value |

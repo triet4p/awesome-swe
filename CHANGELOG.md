@@ -38,6 +38,16 @@
   `SUP-003`. Unsupported collection scope and unloadable floor
   bindings exit `2` without hiding measured findings; checks whose
   base declares no floor behave exactly as before.
+- Added the active `DEP-002` declared-edge rule
+  (`check:dependency/edge-policy`, CI required/error) and this
+  repository's Cargo-only `[edge_policy.cargo]` dogfood topology in
+  `.swe/policy.toml`. In protected-inputs mode, a base
+  `[edge_policy]` declaration adds one required run per declared
+  graph and blocks explicitly denied or unlisted direct edges
+  (Python imports or Cargo path dependencies) at their declaration,
+  with the topology and catalog binding read at the base only. The
+  full doctor profile now routes nine active records; the default
+  profile is unchanged and still replays only its five records.
 - Added `aw-swe doctor --coverage --changed <base> [--head <head>]
   [--json]`, which runs the protected check over one pair and
   reports Python coverage per axis (`DEP-001`, `TST-006`,
@@ -48,9 +58,9 @@
   unchanged: it still replays only the five default-verifier
   records and never acquires Python floor tools.
 - Added the `DEP-001`, `TST-006`, and `SUP-003` records to the
-  shipped rule catalog (eight records in `docs/rules.md`),
-  binding the Python floor import-cycle, stage-mapping, and
-  stale-suppression checks the protected check already runs.
+  shipped rule catalog (nine records in `docs/rules.md` with
+  `DEP-002`), binding the Python floor import-cycle, stage-mapping,
+  and stale-suppression checks the protected check already runs.
 - Added `cargo xtask release-check protected-inputs`, a standalone
   suite that builds `aw-swe` and runs it in protected-inputs mode
   over real SHA-1 and SHA-256 fixture commits. Each head changes

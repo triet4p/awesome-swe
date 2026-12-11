@@ -1,0 +1,45 @@
+# Dogfood declared-edge topology for this workspace: Cargo only.
+# The base declaration opts the protected check into DEP-002 for the
+# Cargo graph; no Python import graph and no Python floor is declared
+# here. Every workspace member manifest is classified into exactly
+# one boundary, and only the architectural edges below are allowed.
+
+[edge_policy.cargo]
+allow = [
+  ["swe-cli", "swe-app"],
+  ["swe-cli", "swe-report"],
+  ["swe-app", "swe-adapter"],
+  ["swe-app", "swe-check"],
+  ["swe-app", "swe-context"],
+  ["swe-app", "swe-model"],
+  ["swe-app", "swe-policy"],
+  ["swe-app", "swe-registry"],
+  ["swe-report", "swe-model"],
+  ["xtask", "swe-adapter"],
+  ["xtask", "swe-registry"],
+  ["xtask", "swe-report"],
+  ["swe-adapter", "swe-model"],
+  ["swe-check", "swe-model"],
+  ["swe-context", "swe-model"],
+  ["swe-policy", "swe-model"],
+  ["swe-registry", "swe-model"],
+  ["swe-verifier", "swe-model"],
+]
+deny = [
+  ["swe-adapter", "swe-check"],
+  ["swe-check", "swe-adapter"],
+  ["swe-verifier", "swe-check"],
+]
+
+[edge_policy.cargo.boundaries]
+"swe-model" = ["crates/swe-model/Cargo.toml"]
+"swe-registry" = ["crates/swe-registry/Cargo.toml"]
+"swe-policy" = ["crates/swe-policy/Cargo.toml"]
+"swe-context" = ["crates/swe-context/Cargo.toml"]
+"swe-check" = ["crates/swe-check/Cargo.toml"]
+"swe-adapter" = ["crates/swe-adapter/Cargo.toml"]
+"swe-verifier" = ["crates/swe-verifier/Cargo.toml"]
+"swe-app" = ["crates/swe-app/Cargo.toml"]
+"swe-report" = ["crates/swe-report/Cargo.toml"]
+"swe-cli" = ["crates/swe-cli/Cargo.toml"]
+"xtask" = ["xtask/Cargo.toml"]

@@ -45,8 +45,8 @@ pub const VERIFIER_STAGE_MAPPING: &str = "check:python/stage-mapping";
 /// Built-in stale inline suppression routing key for the Python floor.
 pub const VERIFIER_STALE_NOQA: &str = "native:ruff/stale-noqa";
 /// Built-in declared-edge topology routing key. The full profile
-/// binds this key together with its catalog record; until that
-/// record ships, no profile routes it.
+/// binds this key together with its catalog record; the legacy
+/// profile neither routes nor replays it.
 pub const VERIFIER_EDGE_POLICY: &str = "check:dependency/edge-policy";
 /// Verifiers routed by the default doctor profile.
 pub const KNOWN_VERIFIERS: &[&str] = &[
@@ -56,13 +56,16 @@ pub const KNOWN_VERIFIERS: &[&str] = &[
     VERIFIER_PIN,
     VERIFIER_BUDGET,
 ];
-/// Verifiers routed only by the full (Python floor) doctor profile.
+/// Verifiers routed only by the full doctor profile beyond the
+/// legacy five: the Python floor axes. The edge-policy key is
+/// bound by the full profile through [`ALL_VERIFIERS`] instead.
 pub const PYTHON_VERIFIERS: &[&str] = &[
     VERIFIER_IMPORT_CYCLES,
     VERIFIER_STAGE_MAPPING,
     VERIFIER_STALE_NOQA,
 ];
-/// Every verifier the shipped binary can run, default and Python floor.
+/// Every verifier the shipped binary can run: the legacy five, the
+/// three Python floor axes, and the declared-edge topology check.
 pub const ALL_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
     VERIFIER_SCOPE,
@@ -72,18 +75,20 @@ pub const ALL_VERIFIERS: &[&str] = &[
     VERIFIER_IMPORT_CYCLES,
     VERIFIER_STAGE_MAPPING,
     VERIFIER_STALE_NOQA,
+    VERIFIER_EDGE_POLICY,
 ];
 
 /// Which catalog records a doctor invocation judges. The default
 /// profile judges only records bound to [`KNOWN_VERIFIERS`] and
-/// never acquires the Python floor tools; the full profile judges
-/// every record against [`ALL_VERIFIERS`].
+/// never acquires the Python floor tools or the edge-policy
+/// record; the full profile judges every record against
+/// [`ALL_VERIFIERS`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DoctorProfile {
     /// Records bound to the default-profile verifiers only.
     #[default]
     Legacy,
-    /// Every record, default and Python floor alike.
+    /// Every record: legacy, Python floor, and edge policy alike.
     Full,
 }
 
@@ -457,7 +462,7 @@ mod profile_tests {
     }
 
     #[test]
-    fn legacy_profile_excludes_python_floor_records() {
+    fn legacy_profile_excludes_python_floor_and_edge_records() {
         let record = parse_record(
             "DEP-001.toml",
             &record_text("DEP-001", VERIFIER_IMPORT_CYCLES),
@@ -466,8 +471,32 @@ mod profile_tests {
         .expect("record parses");
         assert!(!DoctorProfile::Legacy.includes(&record));
         assert!(DoctorProfile::Full.includes(&record));
+        let edge = parse_record(
+            "DEP-002.toml",
+            &record_text("DEP-002", VERIFIER_EDGE_POLICY),
+        )
+        .record
+        .expect("edge record parses");
+        assert!(
+            !DoctorProfile::Legacy.includes(&edge),
+            "legacy profile must not receive the edge-policy record"
+        );
+        assert!(
+            DoctorProfile::Full.includes(&edge),
+            "full profile must route the edge-policy record"
+        );
+        assert!(
+            DoctorProfile::Full
+                .known_verifiers()
+                .contains(&VERIFIER_EDGE_POLICY)
+        );
+        assert!(
+            !DoctorProfile::Legacy
+                .known_verifiers()
+                .contains(&VERIFIER_EDGE_POLICY)
+        );
         assert_eq!(KNOWN_VERIFIERS.len(), 5);
-        assert_eq!(ALL_VERIFIERS.len(), 8);
+        assert_eq!(ALL_VERIFIERS.len(), 9);
         assert_eq!(PYTHON_VERIFIERS.len(), 3);
     }
 
@@ -482,16 +511,18 @@ mod profile_tests {
             source("DEP-001", VERIFIER_IMPORT_CYCLES),
             source("TST-006", VERIFIER_STAGE_MAPPING),
             source("SUP-003", VERIFIER_STALE_NOQA),
+            source("DEP-002", VERIFIER_EDGE_POLICY),
         ];
         let options = DoctorProfile::Full.doctor_options();
         let report = lint_catalog_sources(&sources, &options);
         assert!(
             !report.has_errors(),
-            "full profile lint of eight bound records: {:?}",
+            "full profile lint of nine bound records: {:?}",
             report.diagnostics
         );
-        // The same eight under the legacy profile are not judged as
-        // python-floor records: only the five legacy bindings lint.
+        // The same nine under the legacy profile are not judged as
+        // python-floor or edge-policy records: only the five legacy
+        // bindings lint, so the legacy replay never receives DEP-002.
         sources.retain(|s| {
             parse_record(s.name.clone(), &s.text)
                 .record
@@ -509,6 +540,9 @@ mod profile_tests {
         assert!(report.has_code("orphan-check"));
         assert!(report.diagnostics.iter().any(|d| {
             d.code == "orphan-check" && d.path.as_deref() == Some(VERIFIER_IMPORT_CYCLES)
+        }));
+        assert!(report.diagnostics.iter().any(|d| {
+            d.code == "orphan-check" && d.path.as_deref() == Some(VERIFIER_EDGE_POLICY)
         }));
     }
 }

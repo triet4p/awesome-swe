@@ -250,6 +250,25 @@ covered (`targets`), with gaps under `unsupported`. A declared but
 malformed or unloadable floor binding (policy shape, pin lock, or
 workflow read) is incomplete (`2`) with the reason recorded.
 
+A `[edge_policy]` subsection in the base `.swe/policy.toml` opts the
+same protected check into declared-edge topology (`DEP-002`,
+`rules/DEP-002.toml`): `[edge_policy.python]` (with an `import_root`)
+and/or `[edge_policy.cargo]` each declare boundaries and directed
+allow/deny pairs, and each declared graph adds one required
+`edge-policy/python` or `edge-policy/cargo` run. Every direct edge
+present at head in a declared graph is judged against the base
+topology — an explicit deny wins, an edge with no allow pair is
+denied (including inside one boundary), and a denied node pair fires
+once at its earliest declaration — while graphs the base does not
+declare are not judged and a graph that cannot be read or classified
+stays incomplete (`2`). The topology and the active hard, CI-required
+`DEP-002` binding are read at the base only, and approved
+protected-input review never waives a `DEP-002` finding. This
+repository dogfoods the rule with a Cargo-only declaration in its own
+`.swe/policy.toml`: every workspace member manifest is classified,
+and only the architectural edges between members are allowed; no
+Python edge graph or Python floor is opted in here.
+
 By default the report is plain text: the verdict, the resolved base
 and head commits, each finding (`path:line:column`, severity, rule,
 message), and each tool run (status, whether it is required, its
@@ -266,7 +285,7 @@ Exit statuses:
 
 ## Command-line binary (`aw-swe doctor`)
 
-Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per Python floor axis (`DEP-001`, `TST-006`, `SUP-003`): bindings are read at the base, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
+Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records and the edge-policy record `DEP-002` (nine active records in all), without changing the default profile or its replay set. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per Python floor axis (`DEP-001`, `TST-006`, `SUP-003`): bindings are read at the base, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
 
 The pin rule's red fixture replay needs one more prerequisite: a
 real wrong-version Ruff supplied through the

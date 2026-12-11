@@ -29,8 +29,9 @@ use crate::release_support::{
 };
 
 pub(crate) const ACTIVE_IDS: [&str; 5] = ["CFG-002", "DEP-004", "SCP-001", "SUP-001", "SUP-002"];
-pub(crate) const ALL_IDS: [&str; 8] = [
-    "CFG-002", "DEP-001", "DEP-004", "SCP-001", "SUP-001", "SUP-002", "SUP-003", "TST-006",
+pub(crate) const ALL_IDS: [&str; 9] = [
+    "CFG-002", "DEP-001", "DEP-002", "DEP-004", "SCP-001", "SUP-001", "SUP-002", "SUP-003",
+    "TST-006",
 ];
 pub(crate) const SAMPLE: &str = "sample.py";
 
