@@ -22,10 +22,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ github.ref }}
-          persist-credentials: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git -c protocol.version=2 -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(echo -n "x-access-token:$GITHUB_TOKEN" | base64)" fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "$GITHUB_REF"
+          git checkout --force --quiet FETCH_HEAD
 
       - name: Set up Python 3.12
         id: python
