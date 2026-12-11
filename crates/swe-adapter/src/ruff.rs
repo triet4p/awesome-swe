@@ -56,7 +56,7 @@ pub fn version_from_lock(text: &str) -> Option<String> {
 pub const RUFF_RULES: [&str; 2] = ["F401", "RUF100"];
 
 const SELECT_ARG: &str = "F401,RUF100";
-const TARGET_VERSION_ARG: &str = "py310";
+pub(crate) const TARGET_VERSION_ARG: &str = "py310";
 
 /// Outcome of one required Ruff run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -236,12 +236,12 @@ fn failed(
     make_run(status, version, None, targets, Vec::new(), Some(reason))
 }
 
-fn executable_name() -> &'static str {
+pub(crate) fn executable_name() -> &'static str {
     if cfg!(windows) { "ruff.exe" } else { "ruff" }
 }
 
 /// First `<entry>/<executable>` that is a regular file, absolutized.
-fn resolve_in(entries: &[PathBuf]) -> Option<PathBuf> {
+pub(crate) fn resolve_in(entries: &[PathBuf]) -> Option<PathBuf> {
     for entry in entries {
         let candidate = entry.join(executable_name());
         if !candidate.is_file() {
@@ -262,13 +262,16 @@ fn resolve_in(entries: &[PathBuf]) -> Option<PathBuf> {
 }
 
 #[derive(Debug)]
-struct ProbeFailure {
-    status: RuffRunStatus,
-    observed_version: Option<String>,
-    reason: String,
+pub(crate) struct ProbeFailure {
+    pub(crate) status: RuffRunStatus,
+    pub(crate) observed_version: Option<String>,
+    pub(crate) reason: String,
 }
 
-fn probe_executable(executable: &Path, expected_version: &str) -> Result<String, ProbeFailure> {
+pub(crate) fn probe_executable(
+    executable: &Path,
+    expected_version: &str,
+) -> Result<String, ProbeFailure> {
     let fail = |status, reason| ProbeFailure {
         status,
         observed_version: None,
@@ -306,6 +309,7 @@ fn probe_executable(executable: &Path, expected_version: &str) -> Result<String,
         &output.stderr,
     )
 }
+
 /// Success requires exit 0 and an exact version token.
 fn classify_probe_output(
     expected_version: &str,
@@ -351,7 +355,7 @@ fn parse_version_output(text: &str) -> Option<String> {
     tokens.next().map(ToString::to_string)
 }
 
-fn execute_check(
+pub(crate) fn execute_check(
     executable: &Path,
     version: String,
     snapshot_root: &Path,
@@ -450,7 +454,7 @@ fn evaluate_check_output(
 }
 
 /// Targets must be normalized paths relative to the snapshot root.
-fn validate_targets(targets: &[PathBuf]) -> Result<Vec<String>, String> {
+pub(crate) fn validate_targets(targets: &[PathBuf]) -> Result<Vec<String>, String> {
     if targets.is_empty() {
         return Err("no snapshot targets supplied for the Ruff run".to_string());
     }
@@ -467,7 +471,7 @@ fn validate_targets(targets: &[PathBuf]) -> Result<Vec<String>, String> {
         .collect()
 }
 
-fn path_to_repo_string(path: &Path) -> Option<String> {
+pub(crate) fn path_to_repo_string(path: &Path) -> Option<String> {
     let mut parts = Vec::new();
     for component in path.components() {
         match component {
@@ -482,7 +486,7 @@ fn path_to_repo_string(path: &Path) -> Option<String> {
     }
 }
 
-fn absolutize(path: &Path) -> PathBuf {
+pub(crate) fn absolutize(path: &Path) -> PathBuf {
     if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -492,7 +496,7 @@ fn absolutize(path: &Path) -> PathBuf {
     }
 }
 
-fn snippet(text: &str) -> String {
+pub(crate) fn snippet(text: &str) -> String {
     const LIMIT: usize = 300;
     let trimmed = text.trim();
     if trimmed.chars().count() <= LIMIT {
@@ -504,7 +508,7 @@ fn snippet(text: &str) -> String {
 
 /// Express a Ruff-reported filename relative to the snapshot root.
 /// Absolute paths outside the root are rejected, never guessed.
-fn normalize_snapshot_path(filename: &str, snapshot_root: &Path) -> Option<String> {
+pub(crate) fn normalize_snapshot_path(filename: &str, snapshot_root: &Path) -> Option<String> {
     let root = absolutize(snapshot_root);
     let normalized = filename.replace('\\', "/");
     let root_text = root.to_string_lossy().replace('\\', "/");
