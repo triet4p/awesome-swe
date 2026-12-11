@@ -231,6 +231,29 @@ pub fn resolve_commit(dir: &Path, rev: &str) -> Result<String> {
     Ok(oid)
 }
 
+fn is_full_oid(text: &str) -> bool {
+    (text.len() == 40 || text.len() == 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Validate a caller-supplied full commit OID against the repository:
+/// refs and short forms are rejected, never resolved as a fallback.
+fn validate_commit_oid(root: &Path, oid: &str) -> Result<String> {
+    if !is_full_oid(oid) {
+        return Err(GitError::InvalidRef {
+            rev: oid.to_string(),
+            stderr: "expected a full commit OID (40 or 64 hex digits)".to_string(),
+        });
+    }
+    let resolved = resolve_commit(root, oid)?;
+    if !resolved.eq_ignore_ascii_case(oid) {
+        return Err(GitError::InvalidRef {
+            rev: oid.to_string(),
+            stderr: "full OID does not name that commit".to_string(),
+        });
+    }
+    Ok(resolved)
+}
+
 pub fn repo_root(dir: &Path) -> Result<PathBuf> {
     let out = run_git(
         dir,
@@ -254,9 +277,23 @@ pub fn collect(cwd: &Path, base: &str, head: Option<&str>) -> Result<Changeset> 
     let root = repo_root(cwd)?;
     let base_oid = resolve_commit(&root, base)?;
     let head_oid = resolve_commit(&root, head.unwrap_or("HEAD"))?;
+    collect_from_oids(&root, base_oid, head_oid)
+}
 
+/// Collect the changeset between two explicit resolved commit OIDs.
+/// Both ends must be full OIDs naming commits in this repository;
+/// `HEAD`, branch names, and short forms are rejected rather than
+/// resolved, and the worktree never contributes.
+pub fn collect_resolved(cwd: &Path, base_oid: &str, head_oid: &str) -> Result<Changeset> {
+    let root = repo_root(cwd)?;
+    let base_oid = validate_commit_oid(&root, base_oid)?;
+    let head_oid = validate_commit_oid(&root, head_oid)?;
+    collect_from_oids(&root, base_oid, head_oid)
+}
+
+fn collect_from_oids(root: &Path, base_oid: String, head_oid: String) -> Result<Changeset> {
     let diff = run_git(
-        &root,
+        root,
         "diff --name-only",
         &[
             "diff",
@@ -294,7 +331,7 @@ pub fn collect(cwd: &Path, base: &str, head: Option<&str>) -> Result<Changeset> 
         });
     }
 
-    let head_entries = head_tree_entries(&root, &head_oid)?;
+    let head_entries = head_tree_entries(root, &head_oid)?;
 
     let mut files = Vec::with_capacity(python_paths.len());
     for path in &python_paths {
@@ -307,10 +344,10 @@ pub fn collect(cwd: &Path, base: &str, head: Option<&str>) -> Result<Changeset> 
                 mode: mode.clone(),
             });
         }
-        let content_bytes = run_git(&root, "cat-file blob", &["cat-file", "blob", blob_oid])?;
+        let content_bytes = run_git(root, "cat-file blob", &["cat-file", "blob", blob_oid])?;
         let content = String::from_utf8(content_bytes.clone())
             .map_err(|_| GitError::BlobNotUtf8 { path: path.clone() })?;
-        let head_ranges = head_line_ranges(&root, &base_oid, &head_oid, path)?;
+        let head_ranges = head_line_ranges(root, &base_oid, &head_oid, path)?;
 
         let dest = snapshot.path_for(path);
         if let Some(parent) = dest.parent() {
@@ -424,11 +461,29 @@ pub fn snapshot_blob_kind(dir: &Path, rev: &str, path: &str) -> Result<Option<Sn
 pub fn read_snapshot_blob(dir: &Path, rev: &str, path: &str) -> Result<Option<SnapshotBlob>> {
     let root = repo_root(dir)?;
     let oid = resolve_commit(&root, rev)?;
-    let Some((kind, blob_oid)) = snapshot_entry(&root, &oid, path)? else {
+    read_blob_at(&root, &oid, path)
+}
+
+/// The committed blob at `path` under an explicit resolved commit
+/// OID: kind plus exact bytes for a regular blob. The OID must be a
+/// full commit OID in this repository; refs are never resolved.
+/// `Ok(None)` when absent.
+pub fn read_snapshot_blob_at_oid(
+    dir: &Path,
+    commit_oid: &str,
+    path: &str,
+) -> Result<Option<SnapshotBlob>> {
+    let root = repo_root(dir)?;
+    let oid = validate_commit_oid(&root, commit_oid)?;
+    read_blob_at(&root, &oid, path)
+}
+
+fn read_blob_at(root: &Path, oid: &str, path: &str) -> Result<Option<SnapshotBlob>> {
+    let Some((kind, blob_oid)) = snapshot_entry(root, oid, path)? else {
         return Ok(None);
     };
     let content = if kind == SnapshotBlobKind::Regular {
-        run_git(&root, "cat-file blob", &["cat-file", "blob", &blob_oid])?
+        run_git(root, "cat-file blob", &["cat-file", "blob", &blob_oid])?
     } else {
         Vec::new()
     };

@@ -38,6 +38,20 @@ const fn lock_version(text: &str) -> &str {
 /// The single pinned Ruff version, read from `tools/ruff.lock`.
 /// Probe output must match it exactly.
 pub const RUFF_VERSION: &str = lock_version(RUFF_LOCK);
+
+/// The version token quoted in a Ruff pin lock text, or `None` when
+/// no non-empty, whitespace-free token is quoted. This is the runtime
+/// counterpart of [`lock_version`] for lock text read from a tree
+/// rather than embedded at build time; it never panics on bad input.
+pub fn version_from_lock(text: &str) -> Option<String> {
+    let start = text.find('"')?;
+    let rest = &text[start + 1..];
+    let token = &rest[..rest.find('"')?];
+    if token.is_empty() || token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    Some(token.to_string())
+}
 /// Rules selected on every native run.
 pub const RUFF_RULES: [&str; 2] = ["F401", "RUF100"];
 
@@ -126,10 +140,11 @@ fn make_run(
         reason,
     }
 }
-/// Run pinned Ruff over `targets` (relative to `snapshot_root`).
-/// The first `PATH` candidate is probed once and that same absolute
-/// path runs the check; a wrong version is never skipped for another
-/// candidate. Argv goes directly to the executable, never a shell.
+/// Run Ruff over `targets` (relative to `snapshot_root`) against the
+/// embedded pinned version. The first `PATH` candidate is probed
+/// once and that same absolute path runs the check; a wrong version
+/// is never skipped for another candidate. Argv goes directly to
+/// the executable, never a shell.
 pub fn run(snapshot_root: &Path, targets: &[PathBuf]) -> RuffRun {
     let entries: Vec<PathBuf> = env::var_os("PATH")
         .map(|value| env::split_paths(&value).collect())
@@ -138,12 +153,46 @@ pub fn run(snapshot_root: &Path, targets: &[PathBuf]) -> RuffRun {
 }
 
 /// [`run`] over an explicit list of `PATH` entries instead of the
-/// process `PATH`. Resolution, probing, and execution are identical;
-/// the caller's process environment is never mutated. Replay uses
-/// this entry point so a red side can place a wrong-version Ruff
-/// first while the pinned Ruff remains later in the same list.
+/// process `PATH`, against the embedded pinned version. Resolution,
+/// probing, and execution are identical; the caller's process
+/// environment is never mutated. Replay uses this entry point so a
+/// red side can place a wrong-version Ruff first while the pinned
+/// Ruff remains later in the same list.
 pub fn run_with_path_entries(
     entries: &[PathBuf],
+    snapshot_root: &Path,
+    targets: &[PathBuf],
+) -> RuffRun {
+    run_core(entries, RUFF_VERSION, snapshot_root, targets)
+}
+
+/// [`run`] against a caller-supplied expected version instead of
+/// the embedded pin, resolved from the process `PATH`.
+pub fn run_with_expected_version(
+    expected_version: &str,
+    snapshot_root: &Path,
+    targets: &[PathBuf],
+) -> RuffRun {
+    let entries: Vec<PathBuf> = env::var_os("PATH")
+        .map(|value| env::split_paths(&value).collect())
+        .unwrap_or_default();
+    run_core(&entries, expected_version, snapshot_root, targets)
+}
+
+/// [`run_with_path_entries`] against a caller-supplied expected
+/// version instead of the embedded pin.
+pub fn run_with_path_entries_and_expected_version(
+    entries: &[PathBuf],
+    expected_version: &str,
+    snapshot_root: &Path,
+    targets: &[PathBuf],
+) -> RuffRun {
+    run_core(entries, expected_version, snapshot_root, targets)
+}
+
+fn run_core(
+    entries: &[PathBuf],
+    expected_version: &str,
     snapshot_root: &Path,
     targets: &[PathBuf],
 ) -> RuffRun {
@@ -151,18 +200,28 @@ pub fn run_with_path_entries(
         Ok(strings) => strings,
         Err(reason) => return failed(RuffRunStatus::Failed, None, Vec::new(), reason),
     };
+    if expected_version.trim().is_empty() {
+        return failed(
+            RuffRunStatus::Failed,
+            None,
+            target_strings,
+            "expected Ruff version is empty; a Ruff run needs a pinned \
+             version to probe against"
+                .to_string(),
+        );
+    }
     let Some(executable) = resolve_in(entries) else {
         return failed(
             RuffRunStatus::MissingTool,
             None,
             target_strings,
             format!(
-                "pinned Ruff {RUFF_VERSION} not found on PATH ({}); install it",
+                "pinned Ruff {expected_version} not found on PATH ({}); install it",
                 executable_name()
             ),
         );
     };
-    match probe_executable(&executable) {
+    match probe_executable(&executable, expected_version) {
         Err(f) => failed(f.status, f.observed_version, target_strings, f.reason),
         Ok(version) => execute_check(&executable, version, snapshot_root, targets, target_strings),
     }
@@ -209,7 +268,7 @@ struct ProbeFailure {
     reason: String,
 }
 
-fn probe_executable(executable: &Path) -> Result<String, ProbeFailure> {
+fn probe_executable(executable: &Path, expected_version: &str) -> Result<String, ProbeFailure> {
     let fail = |status, reason| ProbeFailure {
         status,
         observed_version: None,
@@ -225,7 +284,7 @@ fn probe_executable(executable: &Path) -> Result<String, ProbeFailure> {
             return Err(fail(
                 RuffRunStatus::MissingTool,
                 format!(
-                    "Ruff {} could not be started: {err}; install Ruff {RUFF_VERSION}",
+                    "Ruff {} could not be started: {err}; install Ruff {expected_version}",
                     executable.display()
                 ),
             ));
@@ -240,10 +299,16 @@ fn probe_executable(executable: &Path) -> Result<String, ProbeFailure> {
             ));
         }
     };
-    classify_probe_output(output.status.code(), &output.stdout, &output.stderr)
+    classify_probe_output(
+        expected_version,
+        output.status.code(),
+        &output.stdout,
+        &output.stderr,
+    )
 }
 /// Success requires exit 0 and an exact version token.
 fn classify_probe_output(
+    expected_version: &str,
     exit_code: Option<i32>,
     stdout: &[u8],
     stderr: &[u8],
@@ -258,20 +323,20 @@ fn classify_probe_output(
     if exit_code != Some(0) {
         return Err(fail(format!(
             "Ruff --version did not succeed (exit {exit_code:?}); expected pinned \
-             version {RUFF_VERSION}; stdout: {}; stderr: {}",
+             version {expected_version}; stdout: {}; stderr: {}",
             snippet(&text),
             snippet(&String::from_utf8_lossy(stderr))
         )));
     }
     match observed.as_deref() {
-        Some(RUFF_VERSION) => Ok(RUFF_VERSION.to_string()),
+        Some(version) if version == expected_version => Ok(expected_version.to_string()),
         Some(version) => Err(fail(format!(
             "Ruff version {version} on PATH does not match pinned version \
-             {RUFF_VERSION}; install Ruff {RUFF_VERSION}"
+             {expected_version}; install Ruff {expected_version}"
         ))),
         None => Err(fail(format!(
             "could not read a Ruff version from --version output; expected \
-             pinned version {RUFF_VERSION}; stdout: {}; stderr: {}",
+             pinned version {expected_version}; stdout: {}; stderr: {}",
             snippet(&text),
             snippet(&String::from_utf8_lossy(stderr))
         ))),
@@ -856,22 +921,147 @@ mod tests {
         );
         assert_eq!(parse_version_output("ruff\n"), None);
         assert_eq!(parse_version_output("other 0.11.13\n"), None);
-        let pinned = classify_probe_output(Some(0), b"ruff 0.11.13\n", b"").unwrap();
+        let pinned = classify_probe_output(RUFF_VERSION, Some(0), b"ruff 0.11.13\n", b"").unwrap();
         assert_eq!(pinned, RUFF_VERSION);
         for stdout in [
             b"ruff 0.11.12\n".as_slice(),
             b"ruff 0.11.130\n".as_slice(),
             b"hello\n".as_slice(),
         ] {
-            let failure = classify_probe_output(Some(0), stdout, b"").unwrap_err();
+            let failure = classify_probe_output(RUFF_VERSION, Some(0), stdout, b"").unwrap_err();
             assert_eq!(failure.status, RuffRunStatus::VersionMismatch);
         }
-        let wrong = classify_probe_output(Some(0), b"ruff 0.11.12\n", b"").unwrap_err();
+        let wrong =
+            classify_probe_output(RUFF_VERSION, Some(0), b"ruff 0.11.12\n", b"").unwrap_err();
         assert_eq!(wrong.observed_version.as_deref(), Some("0.11.12"));
         assert!(wrong.reason.contains(RUFF_VERSION));
-        let crashed = classify_probe_output(Some(2), b"ruff 0.11.13\n", b"boom").unwrap_err();
+        let crashed =
+            classify_probe_output(RUFF_VERSION, Some(2), b"ruff 0.11.13\n", b"boom").unwrap_err();
         assert_eq!(crashed.status, RuffRunStatus::VersionMismatch);
         assert!(crashed.reason.contains("boom"));
+    }
+
+    #[test]
+    fn passed_in_expected_version_drives_probe_classification() {
+        // The embedded pin is just one expected value: a different
+        // expected version accepts its own probe output and rejects
+        // the embedded pin's output as a mismatch naming the expected.
+        let accepted = classify_probe_output("9.9.9", Some(0), b"ruff 9.9.9\n", b"").unwrap();
+        assert_eq!(accepted, "9.9.9");
+        let rejected = classify_probe_output("9.9.9", Some(0), b"ruff 0.11.13\n", b"").unwrap_err();
+        assert_eq!(rejected.status, RuffRunStatus::VersionMismatch);
+        assert_eq!(rejected.observed_version.as_deref(), Some(RUFF_VERSION));
+        assert!(rejected.reason.contains("9.9.9"), "{}", rejected.reason);
+        let crashed = classify_probe_output("9.9.9", Some(2), b"", b"boom").unwrap_err();
+        assert!(crashed.reason.contains("9.9.9"), "{}", crashed.reason);
+        assert!(crashed.reason.contains("boom"));
+    }
+
+    #[test]
+    fn lock_version_parsing_rejects_empty_and_unquoted_tokens() {
+        assert_eq!(version_from_lock(RUFF_LOCK).as_deref(), Some(RUFF_VERSION));
+        assert_eq!(
+            version_from_lock("# comment\nruff = \"9.9.9\"\n").as_deref(),
+            Some("9.9.9")
+        );
+        assert_eq!(version_from_lock("ruff = \"\"\n"), None);
+        assert_eq!(version_from_lock("ruff = \" 9.9.9\"\n"), None);
+        assert_eq!(version_from_lock("ruff = 9.9.9\n"), None);
+        assert_eq!(version_from_lock(""), None);
+    }
+
+    #[test]
+    fn expected_version_threads_through_missing_and_empty_runs() {
+        let snapshot = unique_temp_dir("expected-missing");
+        let missing = run_with_path_entries_and_expected_version(
+            &[],
+            "9.9.9",
+            &snapshot,
+            &[PathBuf::from("sample.py")],
+        );
+        assert_eq!(missing.status, RuffRunStatus::MissingTool);
+        assert!(
+            missing
+                .reason
+                .as_deref()
+                .unwrap_or_default()
+                .contains("9.9.9"),
+            "{missing:?}"
+        );
+        let empty = run_with_path_entries_and_expected_version(
+            &[],
+            "  ",
+            &snapshot,
+            &[PathBuf::from("sample.py")],
+        );
+        assert_eq!(empty.status, RuffRunStatus::Failed);
+        assert!(!empty.is_completed());
+        assert!(
+            empty
+                .reason
+                .as_deref()
+                .unwrap_or_default()
+                .contains("empty")
+        );
+        let _ = fs::remove_dir_all(&snapshot);
+    }
+
+    #[test]
+    fn expected_version_mismatch_against_real_executable_is_reported() {
+        let on_path = env::var_os("PATH")
+            .map(|value| env::split_paths(&value).collect::<Vec<_>>())
+            .unwrap_or_default();
+        if resolve_in(&on_path).is_none() {
+            eprintln!("skipping real expected-version check: no Ruff on PATH");
+            return;
+        }
+        let snapshot = unique_temp_dir("expected-real");
+        fs::write(snapshot.join("sample.py"), "VALUE = 2\n").unwrap();
+        let run =
+            run_with_expected_version("0.0.0-unused", &snapshot, &[PathBuf::from("sample.py")]);
+        assert_eq!(run.status, RuffRunStatus::VersionMismatch, "{run:?}");
+        assert_eq!(run.version.as_deref(), Some(RUFF_VERSION));
+        assert!(
+            run.reason
+                .as_deref()
+                .unwrap_or_default()
+                .contains("0.0.0-unused"),
+            "{run:?}"
+        );
+        assert_eq!(run.native_exit, None);
+        assert!(run.diagnostics.is_empty());
+        let _ = fs::remove_dir_all(&snapshot);
+    }
+
+    #[test]
+    fn expected_version_matching_wrong_executable_completes() {
+        let Some(supplied) = env::var_os("AW_SWE_TEST_WRONG_RUFF") else {
+            return;
+        };
+        let wrong_exe = PathBuf::from(supplied);
+        assert!(wrong_exe.is_file(), "wrong Ruff must be a real file");
+        let probe = Command::new(&wrong_exe)
+            .arg("--version")
+            .output()
+            .expect("wrong Ruff probe must spawn");
+        let observed = parse_version_output(&String::from_utf8_lossy(&probe.stdout))
+            .expect("wrong Ruff probe must report a version");
+        assert_ne!(observed, RUFF_VERSION);
+        let wrong_dir = wrong_exe
+            .parent()
+            .expect("wrong Ruff must live in a directory")
+            .to_path_buf();
+        let snapshot = unique_temp_dir("expected-wrong-completes");
+        fs::write(snapshot.join("sample.py"), "VALUE = 2\n").unwrap();
+        let run = run_with_path_entries_and_expected_version(
+            &[wrong_dir],
+            &observed,
+            &snapshot,
+            &[PathBuf::from("sample.py")],
+        );
+        assert_eq!(run.status, RuffRunStatus::Completed, "{run:?}");
+        assert_eq!(run.version.as_deref(), Some(observed.as_str()));
+        let _ = fs::remove_dir_all(&snapshot);
     }
 
     #[test]

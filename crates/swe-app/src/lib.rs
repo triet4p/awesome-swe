@@ -12,6 +12,9 @@
 //! that cannot be resolved yields a report carrying the reason and
 //! no runs at all, never a pass and never a fabricated run.
 
+// Loaders are consumed by the protected-inputs check wiring.
+#[allow(dead_code)]
+pub mod base_bindings;
 pub mod file_budget;
 pub mod registry;
 pub mod scope;
@@ -332,6 +335,34 @@ fn run_check<F>(
 where
     F: FnOnce(&Path, &[PathBuf]) -> RuffRun,
 {
+    run_check_with_expected_version(
+        cwd,
+        base,
+        head,
+        scope_request,
+        sup_binding,
+        pin_binding,
+        budget_binding,
+        ruff::RUFF_VERSION,
+        run_ruff,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_check_with_expected_version<F>(
+    cwd: &Path,
+    base: &str,
+    head: Option<&str>,
+    scope_request: Option<scope::ScopeRequest<'_>>,
+    sup_binding: Option<BindingInfo>,
+    pin_binding: Option<BindingInfo>,
+    budget_binding: Option<BindingInfo>,
+    expected_ruff_version: &str,
+    run_ruff: F,
+) -> CheckOutcome
+where
+    F: FnOnce(&Path, &[PathBuf]) -> RuffRun,
+{
     let scope_eval = scope_request
         .map(|request| scope::evaluate_scope(cwd, &request, head.unwrap_or("HEAD"), Some(base)));
     let parts = scope_eval
@@ -380,6 +411,7 @@ where
                 &pin_binding,
                 parts,
                 budget_parts,
+                expected_ruff_version,
                 run_ruff,
             )
         }
@@ -401,6 +433,7 @@ fn orchestrate_full<F>(
     pin_binding: &Option<BindingInfo>,
     scope_parts: Option<ScopeParts>,
     budget_parts: Option<file_budget::BudgetParts>,
+    expected_ruff_version: &str,
     run_ruff: F,
 ) -> CheckOutcome
 where
@@ -478,7 +511,7 @@ where
 
     let targets: Vec<PathBuf> = files.iter().map(|file| PathBuf::from(&file.path)).collect();
     let ruff_run = run_ruff(snapshot_root, &targets);
-    let (run, native_findings) = map_ruff_run(&ruff_run, pin_binding);
+    let (run, native_findings) = map_ruff_run(&ruff_run, pin_binding, expected_ruff_version);
     findings.extend(native_findings);
 
     let mut runs = vec![run];
@@ -506,7 +539,7 @@ where
         ));
     }
     if let Some(info) = pin_binding {
-        let (executed, fired) = pin_evaluation(&ruff_run);
+        let (executed, fired) = pin_evaluation(&ruff_run, expected_ruff_version);
         counters.push(counter_row(info, 1, executed, fired));
     }
     if let Some(parts) = &scope_parts {
@@ -534,7 +567,11 @@ where
     }
 }
 
-fn map_ruff_run(run: &RuffRun, pin_binding: &Option<BindingInfo>) -> (Run, Vec<Finding>) {
+fn map_ruff_run(
+    run: &RuffRun,
+    pin_binding: &Option<BindingInfo>,
+    expected_ruff_version: &str,
+) -> (Run, Vec<Finding>) {
     let status = match run.status {
         RuffRunStatus::Completed => RunStatus::Completed,
         RuffRunStatus::MissingTool => RunStatus::MissingTool,
@@ -563,7 +600,7 @@ fn map_ruff_run(run: &RuffRun, pin_binding: &Option<BindingInfo>) -> (Run, Vec<F
     if let Some(info) = pin_binding
         && run.status == RuffRunStatus::VersionMismatch
         && let Some(observed) = &run.version
-        && observed != ruff::RUFF_VERSION
+        && observed != expected_ruff_version
     {
         findings.push(Finding {
             rule_id: info.rule_id.clone(),
@@ -574,9 +611,7 @@ fn map_ruff_run(run: &RuffRun, pin_binding: &Option<BindingInfo>) -> (Run, Vec<F
             message: format!(
                 "Ruff version mismatch: expected pinned version {}, observed {}; \
                  install Ruff {} and put it first on PATH",
-                ruff::RUFF_VERSION,
-                observed,
-                ruff::RUFF_VERSION
+                expected_ruff_version, observed, expected_ruff_version
             ),
         });
     }
@@ -598,14 +633,14 @@ fn map_ruff_run(run: &RuffRun, pin_binding: &Option<BindingInfo>) -> (Run, Vec<F
 
 /// Pin predicate evaluation for counters: completed clean, an
 /// observed mismatch, or not executed (missing/unobserved/failed).
-fn pin_evaluation(run: &RuffRun) -> (u64, u64) {
+fn pin_evaluation(run: &RuffRun, expected_ruff_version: &str) -> (u64, u64) {
     match run.status {
         RuffRunStatus::Completed => (1, 0),
         RuffRunStatus::VersionMismatch
             if run
                 .version
                 .as_deref()
-                .is_some_and(|version| version != ruff::RUFF_VERSION) =>
+                .is_some_and(|version| version != expected_ruff_version) =>
         {
             (1, 1)
         }
@@ -635,6 +670,7 @@ where
         &embedded_binding(VERIFIER_PIN),
         None,
         None,
+        ruff::RUFF_VERSION,
         run_ruff,
     )
     .report
@@ -1023,6 +1059,7 @@ mod tests {
             &embedded_binding(VERIFIER_PIN),
             Some(parts),
             None,
+            RUFF_VERSION,
             capture.runner(completed_run(0, Vec::new())),
         );
         let report = &outcome.report;
@@ -1095,6 +1132,7 @@ mod tests {
             &embedded_binding(VERIFIER_PIN),
             Some(parts),
             None,
+            RUFF_VERSION,
             capture.runner(completed_run(0, Vec::new())),
         );
         assert_eq!(capture.call_count(), 0);

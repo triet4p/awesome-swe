@@ -1,0 +1,612 @@
+//! Bindings read from a resolved base commit.
+//!
+//! The effective rule bindings and the expected Ruff version come
+//! from the base commit tree named by a full OID: the tracked
+//! `rules/{SUP-001,CFG-002,DEP-004,SCP-001}.toml` records and
+//! `tools/ruff.lock`. Neither the worktree, nor `HEAD`, nor the
+//! embedded catalog or pin is consulted as a fallback: a binding
+//! that is missing, non-regular, inactive, mismatched, or malformed
+//! at the base is an error the caller records as incomplete.
+
+use std::fmt;
+use std::path::Path;
+
+use swe_context::git::{self, SnapshotBlobKind};
+use swe_registry::{
+    Status, VERIFIER_BUDGET, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION, parse_record,
+};
+
+use crate::BindingInfo;
+
+/// Path of the Ruff pin lock in a commit tree.
+pub const RUFF_LOCK_PATH: &str = "tools/ruff.lock";
+
+/// One expected catalog record: its tree path, rule id, and verifier.
+struct ExpectedBinding {
+    path: &'static str,
+    id: &'static str,
+    verifier: &'static str,
+}
+
+const SUPPRESSION: ExpectedBinding = ExpectedBinding {
+    path: "rules/SUP-001.toml",
+    id: "SUP-001",
+    verifier: VERIFIER_SUPPRESSION,
+};
+const PIN: ExpectedBinding = ExpectedBinding {
+    path: "rules/CFG-002.toml",
+    id: "CFG-002",
+    verifier: VERIFIER_PIN,
+};
+const BUDGET: ExpectedBinding = ExpectedBinding {
+    path: "rules/DEP-004.toml",
+    id: "DEP-004",
+    verifier: VERIFIER_BUDGET,
+};
+const SCOPE: ExpectedBinding = ExpectedBinding {
+    path: "rules/SCP-001.toml",
+    id: "SCP-001",
+    verifier: VERIFIER_SCOPE,
+};
+
+/// The effective bindings loaded from one resolved base commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BaseBindings {
+    pub(crate) suppression: BindingInfo,
+    pub(crate) pin: BindingInfo,
+    pub(crate) budget: BindingInfo,
+    pub(crate) scope: BindingInfo,
+}
+
+/// Why the bindings at a base commit could not be loaded. The path
+/// names the tree entry that failed; no other source was consulted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BaseBindingsError {
+    pub(crate) path: String,
+    pub(crate) message: String,
+}
+
+impl fmt::Display for BaseBindingsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.path, self.message)
+    }
+}
+
+impl std::error::Error for BaseBindingsError {}
+
+fn failure(path: &str, message: String) -> BaseBindingsError {
+    BaseBindingsError {
+        path: path.to_string(),
+        message,
+    }
+}
+
+/// Read `path` as UTF-8 text from the tree of the resolved base
+/// commit `base_oid` in the repository containing `dir`. Only a
+/// regular blob qualifies; absence and other entry kinds fail.
+fn read_regular_text(dir: &Path, base_oid: &str, path: &str) -> Result<String, BaseBindingsError> {
+    let blob = git::read_snapshot_blob_at_oid(dir, base_oid, path)
+        .map_err(|err| failure(path, format!("cannot read at base {base_oid}: {err}")))?
+        .ok_or_else(|| failure(path, format!("missing at base {base_oid}")))?;
+    if blob.kind != SnapshotBlobKind::Regular {
+        return Err(failure(
+            path,
+            format!(
+                "not a regular file at base {base_oid} ({:?} entry)",
+                blob.kind
+            ),
+        ));
+    }
+    String::from_utf8(blob.content)
+        .map_err(|_| failure(path, format!("not valid UTF-8 at base {base_oid}")))
+}
+
+/// Load and validate one applied catalog record at the base commit.
+fn load_one(
+    dir: &Path,
+    base_oid: &str,
+    expected: &ExpectedBinding,
+) -> Result<BindingInfo, BaseBindingsError> {
+    let text = read_regular_text(dir, base_oid, expected.path)?;
+    let parsed = parse_record(expected.path, &text);
+    if let Some(diag) = parsed.diagnostics.iter().find(|d| d.is_error()) {
+        return Err(failure(
+            expected.path,
+            format!(
+                "invalid catalog record at base: {}: {}",
+                diag.code, diag.message
+            ),
+        ));
+    }
+    let Some(record) = parsed.record else {
+        return Err(failure(
+            expected.path,
+            "invalid catalog record at base: no record parsed".to_string(),
+        ));
+    };
+    if record.id != expected.id {
+        return Err(failure(
+            expected.path,
+            format!(
+                "catalog record at base has id {:?}, expected {:?}",
+                record.id, expected.id
+            ),
+        ));
+    }
+    if record.verifier != expected.verifier {
+        return Err(failure(
+            expected.path,
+            format!(
+                "catalog record at base has verifier {:?}, expected {:?}",
+                record.verifier, expected.verifier
+            ),
+        ));
+    }
+    if record.status != Status::Active {
+        return Err(failure(
+            expected.path,
+            format!(
+                "catalog record at base is not active (status {:?})",
+                record.status.as_str()
+            ),
+        ));
+    }
+    if !record.binding.resolves() {
+        return Err(failure(
+            expected.path,
+            "catalog binding at base has no gate".to_string(),
+        ));
+    }
+    Ok(BindingInfo {
+        rule_id: record.id,
+        severity: record.binding.severity,
+        version: record.version.to_string(),
+    })
+}
+
+/// Load the applied suppression, pin, budget, and scope bindings
+/// from the resolved base commit `base_oid`. Any missing or invalid
+/// record fails the whole load; nothing is taken from the head tree,
+/// the worktree, or the embedded catalog.
+pub(crate) fn load_bindings(dir: &Path, base_oid: &str) -> Result<BaseBindings, BaseBindingsError> {
+    Ok(BaseBindings {
+        suppression: load_one(dir, base_oid, &SUPPRESSION)?,
+        pin: load_one(dir, base_oid, &PIN)?,
+        budget: load_one(dir, base_oid, &BUDGET)?,
+        scope: load_one(dir, base_oid, &SCOPE)?,
+    })
+}
+
+/// Load the expected Ruff version from `tools/ruff.lock` at the
+/// resolved base commit `base_oid`. Callers that run no Ruff check
+/// need not load it. A missing, non-regular, or empty pin fails.
+pub(crate) fn load_expected_ruff_version(
+    dir: &Path,
+    base_oid: &str,
+) -> Result<String, BaseBindingsError> {
+    let text = read_regular_text(dir, base_oid, RUFF_LOCK_PATH)?;
+    swe_adapter::ruff::version_from_lock(&text).ok_or_else(|| {
+        failure(
+            RUFF_LOCK_PATH,
+            format!("no quoted Ruff version pinned at base {base_oid}"),
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::io::Write as IoWrite;
+    use std::path::PathBuf;
+    use std::process::{Command, Stdio};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use swe_adapter::ruff::{RUFF_VERSION, RuffRun, RuffRunStatus};
+    use swe_registry::VERIFIER_SUPPRESSION;
+
+    static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    struct TestRepo {
+        root: PathBuf,
+    }
+
+    impl TestRepo {
+        fn new() -> Self {
+            let counter = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|dur| dur.as_nanos())
+                .unwrap_or(0);
+            let root = std::env::temp_dir().join(format!(
+                "aw-swe-base-bindings-test-{}-{counter}-{nanos}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&root).expect("create test repo dir");
+            let repo = TestRepo { root };
+            repo.git(&["init", "-q", "--initial-branch=main", "."]);
+            repo.git(&["config", "user.email", "test@example.com"]);
+            repo.git(&["config", "user.name", "Test"]);
+            repo.git(&["config", "commit.gpgsign", "false"]);
+            repo.git(&["config", "core.autocrlf", "false"]);
+            repo
+        }
+
+        fn git(&self, args: &[&str]) -> Vec<u8> {
+            self.git_with_stdin(args, None)
+        }
+
+        fn git_with_stdin(&self, args: &[&str], stdin: Option<&[u8]>) -> Vec<u8> {
+            let mut cmd = Command::new("git");
+            cmd.arg("-C").arg(&self.root);
+            for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
+                cmd.env_remove(name);
+            }
+            cmd.env("GIT_TERMINAL_PROMPT", "0");
+            cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+            cmd.args(args);
+            if stdin.is_some() {
+                cmd.stdin(Stdio::piped());
+            }
+            let mut child = cmd.spawn().expect("spawn git");
+            if let Some(input) = stdin {
+                child
+                    .stdin
+                    .as_mut()
+                    .expect("git stdin")
+                    .write_all(input)
+                    .expect("write git stdin");
+            }
+            let output = child.wait_with_output().expect("run git");
+            assert!(
+                output.status.success(),
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            output.stdout
+        }
+
+        fn write(&self, relative: &str, content: &str) {
+            self.write_bytes(relative, content.as_bytes());
+        }
+
+        fn write_bytes(&self, relative: &str, content: &[u8]) {
+            let dest = self.root.join(relative);
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent).expect("create parent dir");
+            }
+            fs::write(dest, content).expect("write test file");
+        }
+
+        fn commit(&self, message: &str) -> String {
+            self.git(&["add", "-A"]);
+            self.git(&["commit", "-q", "-m", message]);
+            let out = self.git(&["rev-parse", "HEAD"]);
+            String::from_utf8_lossy(&out).trim().to_string()
+        }
+    }
+
+    impl Drop for TestRepo {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn rule_text(id: &str, version: u64, verifier: &str, severity: &str, status: &str) -> String {
+        let (kind, required, precedence) = if id == "DEP-004" {
+            ("advisory", false, "default")
+        } else {
+            ("hard", true, "floor")
+        };
+        format!(
+            "id = \"{id}\"\n\
+             version = {version}\n\
+             kind = \"{kind}\"\n\
+             claim = \"{id} claim\"\n\
+             trigger = [\"git\"]\n\
+             applies = {{ include = [\"**\"], exclude = [] }}\n\
+             verifier = \"{verifier}\"\n\
+             predicate = \"{id} predicate\"\n\
+             binding = {{ gate = \"gate\", required = {required}, severity = \"{severity}\" }}\n\
+             precedence = \"{precedence}\"\n\
+             verdict = \"code\"\n\
+             bypass = []\n\
+             fixtures = {{ red = \"fixtures/{id}/red\", green = \"fixtures/{id}/green\" }}\n\
+             evidence = []\n\
+             status = \"{status}\"\n\
+             owner = \"aw-swe\"\n"
+        )
+    }
+
+    fn sup_text(version: u64, severity: &str) -> String {
+        rule_text("SUP-001", version, VERIFIER_SUPPRESSION, severity, "active")
+    }
+
+    fn full_files(severity: &str, version: u64, pin: &str) -> Vec<(&'static str, String)> {
+        vec![
+            ("sample.py", "VALUE = 1\n".to_string()),
+            (
+                "rules/SUP-001.toml",
+                rule_text("SUP-001", version, VERIFIER_SUPPRESSION, severity, "active"),
+            ),
+            (
+                "rules/CFG-002.toml",
+                rule_text(
+                    "CFG-002",
+                    version,
+                    swe_registry::VERIFIER_PIN,
+                    severity,
+                    "active",
+                ),
+            ),
+            (
+                "rules/DEP-004.toml",
+                rule_text(
+                    "DEP-004",
+                    version,
+                    swe_registry::VERIFIER_BUDGET,
+                    "advisory",
+                    "active",
+                ),
+            ),
+            (
+                "rules/SCP-001.toml",
+                rule_text(
+                    "SCP-001",
+                    version,
+                    swe_registry::VERIFIER_SCOPE,
+                    severity,
+                    "active",
+                ),
+            ),
+            ("tools/ruff.lock", format!("ruff = \"{pin}\"\n")),
+        ]
+    }
+
+    /// Two-commit repo: `base_files` at the base, `head_files` at the head.
+    fn repo_with(
+        base_files: &[(&str, &str)],
+        head_files: &[(&str, &str)],
+    ) -> (TestRepo, String, String) {
+        let repo = TestRepo::new();
+        for (path, content) in base_files {
+            repo.write(path, content);
+        }
+        let base = repo.commit("base");
+        for (path, content) in head_files {
+            repo.write(path, content);
+        }
+        let head = repo.commit("head");
+        (repo, base, head)
+    }
+
+    fn owned<'a>(files: &'a [(&'static str, String)]) -> Vec<(&'a str, &'a str)> {
+        files.iter().map(|(p, c)| (*p, c.as_str())).collect()
+    }
+
+    #[test]
+    fn base_bindings_and_pin_win_over_head_worktree_and_embedded() {
+        let base_files = full_files("warning", 7, "9.9.9");
+        let head_files = full_files("error", 1, "8.8.8");
+        let (repo, base, _head) = repo_with(&owned(&base_files), &owned(&head_files));
+        // Dirty worktree agrees with head, not with the base: ignored.
+        repo.write("rules/SUP-001.toml", &sup_text(1, "error"));
+        repo.write("tools/ruff.lock", "ruff = \"7.7.7\"\n");
+
+        let loaded = load_bindings(&repo.root, &base).expect("base bindings load");
+        assert_eq!(loaded.suppression.rule_id, "SUP-001");
+        assert_eq!(loaded.suppression.severity, "warning");
+        assert_eq!(loaded.suppression.version, "7");
+        assert_eq!(loaded.pin.rule_id, "CFG-002");
+        assert_eq!(loaded.pin.severity, "warning");
+        assert_eq!(loaded.pin.version, "7");
+        assert_eq!(loaded.budget.rule_id, "DEP-004");
+        assert_eq!(loaded.budget.version, "7");
+        assert_eq!(loaded.scope.rule_id, "SCP-001");
+        assert_eq!(loaded.scope.version, "7");
+        let embedded = crate::embedded_binding(VERIFIER_SUPPRESSION).expect("embedded SUP");
+        assert_ne!(loaded.suppression, embedded);
+        assert_eq!(
+            load_expected_ruff_version(&repo.root, &base).expect("base pin loads"),
+            "9.9.9"
+        );
+    }
+
+    #[test]
+    fn missing_at_base_never_falls_back_to_head() {
+        let head_files = full_files("error", 1, "8.8.8");
+        let mut base_files: Vec<(&str, &str)> = head_files
+            .iter()
+            .filter(|(path, _)| *path != "rules/SUP-001.toml" && *path != "tools/ruff.lock")
+            .map(|(p, c)| (*p, c.as_str()))
+            .collect();
+        base_files.push(("sample.py", "VALUE = 0\n"));
+        let (repo, base, _head) = repo_with(&base_files, &owned(&head_files));
+
+        let err = load_bindings(&repo.root, &base).expect_err("missing SUP at base must fail");
+        assert_eq!(err.path, "rules/SUP-001.toml");
+        assert!(err.message.contains("missing"), "{err}");
+        let err = load_expected_ruff_version(&repo.root, &base)
+            .expect_err("missing pin at base must fail");
+        assert_eq!(err.path, RUFF_LOCK_PATH);
+        assert!(err.message.contains("missing"), "{err}");
+    }
+
+    #[test]
+    fn non_regular_rule_at_base_never_falls_back_to_head() {
+        let head_files = full_files("error", 1, "8.8.8");
+        let repo = TestRepo::new();
+        for (path, content) in owned(&head_files) {
+            if path != "rules/SUP-001.toml" {
+                repo.write(path, content);
+            }
+        }
+        let blob = repo.git_with_stdin(&["hash-object", "-w", "--stdin"], Some(b"elsewhere\n"));
+        let blob_oid = String::from_utf8_lossy(&blob).trim().to_string();
+        repo.git(&["add", "-A"]);
+        repo.git(&[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("120000,{blob_oid},rules/SUP-001.toml"),
+        ]);
+        repo.git(&["commit", "-q", "-m", "base with symlink rule"]);
+        let base = String::from_utf8_lossy(&repo.git(&["rev-parse", "HEAD"]))
+            .trim()
+            .to_string();
+        repo.write("rules/SUP-001.toml", &sup_text(1, "error"));
+        let _head = repo.commit("head with regular rule");
+
+        let err = load_bindings(&repo.root, &base).expect_err("symlink rule at base must fail");
+        assert_eq!(err.path, "rules/SUP-001.toml");
+        assert!(err.message.contains("not a regular file"), "{err}");
+    }
+
+    #[test]
+    fn inactive_mismatched_or_broken_record_at_base_is_incomplete() {
+        let good_head_sup = sup_text(1, "error");
+        let cases: Vec<(String, &str)> = vec![
+            (
+                rule_text("SUP-001", 1, VERIFIER_SUPPRESSION, "error", "draft"),
+                "not active",
+            ),
+            (
+                rule_text("SUP-999", 1, VERIFIER_SUPPRESSION, "error", "active"),
+                "SUP-999",
+            ),
+            (
+                rule_text("SUP-001", 1, swe_registry::VERIFIER_PIN, "error", "active"),
+                "verifier",
+            ),
+            (sup_text(1, "blocker"), "blocker"),
+            (
+                sup_text(1, "error").replace("gate = \"gate\"", "gate = \"\""),
+                "no gate",
+            ),
+        ];
+        for (sup, needle) in cases {
+            let (repo, base, _head) = repo_with(
+                &[
+                    ("sample.py", "VALUE = 1\n"),
+                    ("rules/SUP-001.toml", sup.as_str()),
+                ],
+                &[
+                    ("sample.py", "VALUE = 1\n"),
+                    ("rules/SUP-001.toml", good_head_sup.as_str()),
+                ],
+            );
+            let err = load_bindings(&repo.root, &base)
+                .expect_err("broken suppression record at base must fail");
+            assert_eq!(err.path, "rules/SUP-001.toml");
+            assert!(err.to_string().contains(needle), "{err} lacks {needle:?}");
+        }
+    }
+
+    #[test]
+    fn empty_pin_at_base_is_incomplete() {
+        let (repo, base, _head) = repo_with(
+            &[
+                ("sample.py", "VALUE = 1\n"),
+                ("tools/ruff.lock", "ruff = \"\"\n"),
+            ],
+            &[
+                ("sample.py", "VALUE = 1\n"),
+                ("tools/ruff.lock", "ruff = \"8.8.8\"\n"),
+            ],
+        );
+        let err =
+            load_expected_ruff_version(&repo.root, &base).expect_err("empty pin at base must fail");
+        assert_eq!(err.path, RUFF_LOCK_PATH);
+        assert!(err.message.contains("no quoted"), "{err}");
+    }
+
+    #[test]
+    fn ref_instead_of_full_oid_never_reads_head_tree() {
+        let base_files = full_files("warning", 7, "9.9.9");
+        let head_files = full_files("error", 1, "8.8.8");
+        let (repo, base, _head) = repo_with(&owned(&base_files), &owned(&head_files));
+        for not_oid in ["HEAD", &base[..7]] {
+            let err =
+                load_bindings(&repo.root, not_oid).expect_err("non-OID base must not resolve HEAD");
+            assert!(err.to_string().contains("full commit OID"), "{err}");
+            let err = load_expected_ruff_version(&repo.root, not_oid)
+                .expect_err("non-OID base must not resolve HEAD");
+            assert!(err.to_string().contains("full commit OID"), "{err}");
+        }
+        let unknown = "0".repeat(40);
+        let err = load_bindings(&repo.root, &unknown).expect_err("unknown OID must fail");
+        assert!(err.to_string().contains("cannot resolve"), "{err}");
+    }
+
+    #[test]
+    fn pin_mapping_follows_the_base_expected_version() {
+        let pin_binding = Some(BindingInfo {
+            rule_id: "CFG-002".to_string(),
+            severity: "warning".to_string(),
+            version: "3".to_string(),
+        });
+        let mismatch = |observed: &str| RuffRun {
+            status: RuffRunStatus::VersionMismatch,
+            version: Some(observed.to_string()),
+            native_exit: None,
+            targets: vec!["sample.py".to_string()],
+            diagnostics: Vec::new(),
+            reason: Some("probe failed".to_string()),
+        };
+        // Observed is the embedded pin but the base expects another
+        // version: the finding and counter follow the base pin.
+        let (run, findings) = crate::map_ruff_run(&mismatch(RUFF_VERSION), &pin_binding, "9.9.9");
+        assert_eq!(run.status, swe_model::RunStatus::VersionMismatch);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].rule_id, "CFG-002");
+        assert_eq!(findings[0].severity, "warning");
+        assert!(
+            findings[0].message.contains("9.9.9"),
+            "{}",
+            findings[0].message
+        );
+        assert!(findings[0].message.contains(RUFF_VERSION));
+        assert_eq!(
+            crate::pin_evaluation(&mismatch(RUFF_VERSION), "9.9.9"),
+            (1, 1)
+        );
+        // Against the embedded expectation, the same observed run is
+        // not a mismatch at all.
+        let (_run, findings) =
+            crate::map_ruff_run(&mismatch(RUFF_VERSION), &pin_binding, RUFF_VERSION);
+        assert!(findings.is_empty());
+        assert_eq!(
+            crate::pin_evaluation(&mismatch(RUFF_VERSION), RUFF_VERSION),
+            (0, 0)
+        );
+        // Observed equal to the base expectation never fires either.
+        let (_run, findings) = crate::map_ruff_run(&mismatch("9.9.9"), &pin_binding, "9.9.9");
+        assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn collect_resolved_uses_explicit_oids_not_head_or_worktree() {
+        let repo = TestRepo::new();
+        repo.write("sample.py", "VALUE = 1\n");
+        let base = repo.commit("base");
+        repo.write("sample.py", "VALUE = 2\n");
+        let explicit_head = repo.commit("explicit head");
+        repo.write("sample.py", "VALUE = 3\n");
+        let _later_head = repo.commit("later head");
+        repo.write("sample.py", "VALUE = 4\n");
+
+        let changeset = git::collect_resolved(&repo.root, &base, &explicit_head)
+            .expect("collect from resolved OIDs");
+        assert_eq!(changeset.base_oid, base);
+        assert_eq!(changeset.head_oid, explicit_head);
+        assert_eq!(changeset.files[0].content, "VALUE = 2\n");
+
+        let blob = git::read_snapshot_blob_at_oid(&repo.root, &base, "sample.py")
+            .expect("read blob at OID")
+            .expect("blob present");
+        assert_eq!(blob.content, b"VALUE = 1\n");
+        assert!(git::collect_resolved(&repo.root, "HEAD", &explicit_head).is_err());
+        assert!(git::read_snapshot_blob_at_oid(&repo.root, "HEAD", "sample.py").is_err());
+    }
+}
