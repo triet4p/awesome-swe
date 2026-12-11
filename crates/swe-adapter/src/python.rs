@@ -1,4 +1,4 @@
-//! Python checks coordinated over one probed Ruff executable.
+//! Python checks coordinated over probed native executables.
 //!
 //! The Ruff executable is resolved once per call and probed against
 //! the expected pin; the same executable and observed version then
@@ -9,6 +9,18 @@
 //! outcome. The format sub-run claims no lint rules. This module
 //! only dispatches and pairs the native results; it never decides
 //! the caller's process exit.
+//!
+//! The typed check is coordinated separately, over a declared
+//! type root rather than the Ruff targets: [`run_typed`] and its
+//! variants resolve and probe the pinned Pyright executable once
+//! and run it with a host-built config over that type root (see
+//! [`pyright`]). The Ruff entry points above are unchanged and do
+//! not claim a type result.
+
+#[path = "pyright.rs"]
+pub mod pyright;
+
+pub use pyright::{PYRIGHT_VERSION, PyrightDiagnostic, PyrightRun};
 
 use std::env;
 use std::path::{Path, PathBuf};
@@ -91,6 +103,72 @@ pub fn run_with_path_entries_and_expected_version(
     targets: &[PathBuf],
 ) -> PythonRun {
     run_core(entries, expected_version, snapshot_root, targets)
+}
+
+/// Run the Pyright type check over `type_root` (relative to
+/// `snapshot_root`), writing the host-built config into
+/// `config_root`, against the embedded pinned version, resolved
+/// from `PATH`.
+pub fn run_typed(snapshot_root: &Path, type_root: &Path, config_root: &Path) -> PyrightRun {
+    pyright::run_typed_core(
+        &path_entries(),
+        pyright::PYRIGHT_VERSION,
+        snapshot_root,
+        type_root,
+        config_root,
+    )
+}
+
+/// [`run_typed`] over an explicit list of `PATH` entries instead
+/// of the process `PATH`, against the embedded pinned version.
+pub fn run_typed_with_path_entries(
+    entries: &[PathBuf],
+    snapshot_root: &Path,
+    type_root: &Path,
+    config_root: &Path,
+) -> PyrightRun {
+    pyright::run_typed_core(
+        entries,
+        pyright::PYRIGHT_VERSION,
+        snapshot_root,
+        type_root,
+        config_root,
+    )
+}
+
+/// [`run_typed`] against a caller-supplied expected version
+/// instead of the embedded pin, resolved from the process `PATH`.
+pub fn run_typed_with_expected_version(
+    expected_version: &str,
+    snapshot_root: &Path,
+    type_root: &Path,
+    config_root: &Path,
+) -> PyrightRun {
+    pyright::run_typed_core(
+        &path_entries(),
+        expected_version,
+        snapshot_root,
+        type_root,
+        config_root,
+    )
+}
+
+/// [`run_typed_with_path_entries`] against a caller-supplied
+/// expected version instead of the embedded pin.
+pub fn run_typed_with_path_entries_and_expected_version(
+    entries: &[PathBuf],
+    expected_version: &str,
+    snapshot_root: &Path,
+    type_root: &Path,
+    config_root: &Path,
+) -> PyrightRun {
+    pyright::run_typed_core(
+        entries,
+        expected_version,
+        snapshot_root,
+        type_root,
+        config_root,
+    )
 }
 /// Ruff resolved and probed once; lint and format share both the
 /// executable and the observed version, and nothing else runs.
