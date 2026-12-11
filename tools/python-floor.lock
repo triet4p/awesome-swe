@@ -1,0 +1,9 @@
+# Pinned Python floor tool versions for the native aw-swe runs.
+# This file is the single source of the pins; the adapters embed
+# the same values and expose them as PYRIGHT_VERSION and
+# PYTEST_VERSION, so checks and gates share one pin per tool.
+# Settled provision: pyright 1.1.411 and pytest 8.4.1 are the
+# versions provisioned and verified for offline use; do not
+# downgrade or re-pin without re-provisioning the artifacts.
+pyright = "1.1.411"
+pytest = "8.4.1"
