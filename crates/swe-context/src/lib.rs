@@ -2,4 +2,5 @@
 
 pub mod budget;
 pub mod git;
+pub mod python;
 pub mod scope_diff;

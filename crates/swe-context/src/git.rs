@@ -544,6 +544,30 @@ fn head_tree_entries(root: &Path, head_oid: &str) -> Result<BTreeMap<String, (St
     Ok(entries)
 }
 
+/// Tree entries at an explicit resolved commit OID in the repository
+/// containing `dir`, keyed by repository-relative path with
+/// `(mode, blob_oid)` values. The OID must be a full commit OID in
+/// this repository; refs are never resolved.
+pub(crate) fn tree_entries_at_oid(
+    root: &Path,
+    commit_oid: &str,
+) -> Result<BTreeMap<String, (String, String)>> {
+    let oid = validate_commit_oid(root, commit_oid)?;
+    head_tree_entries(root, &oid)
+}
+
+/// Exact bytes of the blob `blob_oid` in the repository at `root`.
+/// The OID must be a full hex object name, never a ref or option.
+pub(crate) fn read_blob_oid(root: &Path, blob_oid: &str) -> Result<Vec<u8>> {
+    if !is_full_oid(blob_oid) {
+        return Err(GitError::Git {
+            operation: "cat-file blob".to_string(),
+            stderr: format!("unexpected blob OID '{blob_oid}'"),
+        });
+    }
+    run_git(root, "cat-file blob", &["cat-file", "blob", blob_oid])
+}
+
 fn head_line_ranges(
     root: &Path,
     base_oid: &str,
