@@ -291,6 +291,59 @@ Any other input — an unknown subcommand or suite (for example
 diagnostic naming the unsupported input plus usage to stderr, writes
 nothing to stdout, and exits with code 2. It does not report success.
 
+## CI gate (GitHub Actions)
+
+Every pull request targeting `main` runs the single `aw-swe-gate` job
+defined in `.github/workflows/aw-swe.yml` on `ubuntu-24.04`, and the
+same job also runs on pushes to `main`. There are no path filters,
+so a documentation-only change runs the gate too. After setup, the
+job runs these commands in order:
+
+```bash
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo xtask release-check r1
+```
+
+The job is green only when every step succeeds; no gate step is
+skipped or allowed to fail silently, so the aggregate step decides
+the job together with the formatting and Clippy baselines.
+
+Setup reads the Rust channel and components from
+`rust-toolchain.toml` and installs Python 3.12. It then reads both
+Ruff pins — the production pin in `tools/ruff.lock` and the
+test-only counter-proof pin in `tools/ruff-fixture.lock`
+(currently `0.11.12`) — downloads each wheel separately, installs
+each version into its own virtual environment under `.tmp/`, and
+probes both executables with `--version`. Only the production
+environment goes first on `PATH`; the counter-proof executable is
+passed to the gate by absolute path in `AW_SWE_TEST_WRONG_RUFF`, as
+the `release-check r1` prerequisites above require. The workflow
+needs no secrets and runs with `contents: read` permission only.
+
+To re-run the gate locally, install the pinned toolchain and the
+production Ruff as described under Prerequisites, install the
+counter-proof Ruff version named in `tools/ruff-fixture.lock` into
+a separate environment, put only the production environment first
+on `PATH`, set `AW_SWE_TEST_WRONG_RUFF` to the counter-proof `ruff`
+executable file, and run the three commands above from the
+repository root.
+
+Downloaded Cargo registry files and Ruff wheels may be cached,
+but cache restore and save run only on pushes to `main`; pull
+request runs neither restore nor save. A cache hit never replaces
+installation or probing: setup always installs and probes the
+pinned versions.
+
+Limits: this workflow only runs the gate. Whether `aw-swe-gate` is
+a required status check that blocks merging into `main` is a
+repository setting outside the workflow, and the workflow alone
+does not prove that setting. The gate also runs the workflow, pins,
+policy, and rules exactly as they appear in the checked pull
+request head, so it does not protect those inputs from being
+changed by the change under review; protected-input enforcement
+is not provided yet.
+
 ## Layout
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
@@ -298,6 +351,8 @@ nothing to stdout, and exits with code 2. It does not report success.
 - `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check r1`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), and `DEP-004` (the advisory file-budget ratchet).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
+- `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.
+- `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
 - `skills/` — empty placeholder directory.

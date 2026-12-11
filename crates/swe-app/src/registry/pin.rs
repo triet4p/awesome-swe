@@ -262,7 +262,7 @@ pub(super) fn replay_pin(root: &Path, record: &RuleRecord) -> ReplayOutcome {
         // incomplete receipt so doctor reports the fixture itself.
         let mut pin = None;
         if !red_complete {
-            pin = match ruff_run(&red_report) {
+            pin = match ruff_run(red_report) {
                 Some(run) => match run.status {
                     RunStatus::MissingTool => Some(PinFailure::MissingTool),
                     RunStatus::VersionMismatch
@@ -291,7 +291,7 @@ pub(super) fn replay_pin(root: &Path, record: &RuleRecord) -> ReplayOutcome {
             };
         }
         if pin.is_none() && !green_complete {
-            pin = match ruff_run(&green_report) {
+            pin = match ruff_run(green_report) {
                 Some(run) => match run.status {
                     RunStatus::MissingTool => Some(PinFailure::MissingTool),
                     RunStatus::VersionMismatch => Some(PinFailure::VersionMismatch),

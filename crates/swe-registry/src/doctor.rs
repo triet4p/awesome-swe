@@ -276,10 +276,10 @@ fn toml_names(dir: &Path) -> std::io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(dir)?.flatten() {
         let p = entry.path();
-        if p.extension().is_some_and(|x| x == "toml") {
-            if let Some(n) = p.file_name() {
-                names.push(n.to_string_lossy().into_owned());
-            }
+        if p.extension().is_some_and(|x| x == "toml")
+            && let Some(n) = p.file_name()
+        {
+            names.push(n.to_string_lossy().into_owned());
         }
     }
     names.sort();

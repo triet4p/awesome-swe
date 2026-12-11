@@ -67,3 +67,10 @@
   group ran and matched, with code `1` when evidence mismatched,
   and with code `2` when a case could not be built or run,
   including a missing wrong-version Ruff counter-proof.
+- Added the `aw-swe-gate` GitHub Actions workflow, which runs
+  formatting, Clippy, and `cargo xtask release-check r1` on pull
+  requests targeting `main` and on pushes to `main`, installing
+  the pinned Rust toolchain and both pinned Ruff versions
+  (production and counter-proof) with no secrets required. The
+  workflow does not by itself make the check required on `main`;
+  that is a repository setting outside the workflow.

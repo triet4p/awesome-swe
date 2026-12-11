@@ -308,7 +308,7 @@ fn retirement_evidence(
     (evidence, None)
 }
 
-fn fixture_dir<'a>(root: &Path, record: &'a RuleRecord, red: bool) -> Option<PathBuf> {
+fn fixture_dir(root: &Path, record: &RuleRecord, red: bool) -> Option<PathBuf> {
     let rel = if red {
         &record.fixtures.red
     } else {

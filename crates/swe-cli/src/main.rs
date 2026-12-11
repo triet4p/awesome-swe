@@ -625,10 +625,10 @@ fn print_outcome(outcome: &swe_app::CheckOutcome, json: bool) -> ExitCode {
     } else {
         print!("{}", swe_report::to_text(&outcome.report));
         if !outcome.counters.is_empty() {
-            print!("counters:\n");
+            println!("counters:");
             for counter in &outcome.counters {
-                print!(
-                    "  {} applicable={} executed={} fired={}\n",
+                println!(
+                    "  {} applicable={} executed={} fired={}",
                     counter.rule_id, counter.applicable, counter.executed, counter.fired
                 );
             }

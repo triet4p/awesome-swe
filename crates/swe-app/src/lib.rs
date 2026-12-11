@@ -71,8 +71,7 @@ fn binding_info(record: &RuleRecord) -> BindingInfo {
 fn embedded_binding(verifier: &str) -> Option<BindingInfo> {
     embedded_catalog()
         .iter()
-        .map(|(name, text)| parse_record(*name, text).record)
-        .flatten()
+        .filter_map(|(name, text)| parse_record(*name, text).record)
         .find(|record| record.verifier == verifier && record.status == Status::Active)
         .map(|record| binding_info(&record))
 }
@@ -561,27 +560,25 @@ fn map_ruff_run(run: &RuffRun, pin_binding: &Option<BindingInfo>) -> (Run, Vec<F
     // an unobserved probe failure never claims a mismatch. The run
     // itself stays required and not completed either way, so the
     // verdict remains incomplete without any native finding.
-    if let Some(info) = pin_binding {
-        if run.status == RuffRunStatus::VersionMismatch {
-            if let Some(observed) = &run.version {
-                if observed != ruff::RUFF_VERSION {
-                    findings.push(Finding {
-                        rule_id: info.rule_id.clone(),
-                        severity: info.severity.clone(),
-                        path: run.targets.first().cloned().unwrap_or_default(),
-                        line: 1,
-                        column: 1,
-                        message: format!(
-                            "Ruff version mismatch: expected pinned version {}, observed {}; \
-                             install Ruff {} and put it first on PATH",
-                            ruff::RUFF_VERSION,
-                            observed,
-                            ruff::RUFF_VERSION
-                        ),
-                    });
-                }
-            }
-        }
+    if let Some(info) = pin_binding
+        && run.status == RuffRunStatus::VersionMismatch
+        && let Some(observed) = &run.version
+        && observed != ruff::RUFF_VERSION
+    {
+        findings.push(Finding {
+            rule_id: info.rule_id.clone(),
+            severity: info.severity.clone(),
+            path: run.targets.first().cloned().unwrap_or_default(),
+            line: 1,
+            column: 1,
+            message: format!(
+                "Ruff version mismatch: expected pinned version {}, observed {}; \
+                 install Ruff {} and put it first on PATH",
+                ruff::RUFF_VERSION,
+                observed,
+                ruff::RUFF_VERSION
+            ),
+        });
     }
     let mapped = Run {
         tool: "ruff".to_string(),

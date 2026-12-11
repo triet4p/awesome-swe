@@ -390,13 +390,14 @@ fn supersession_death_reactivation_and_disappearance() {
         "",
     ));
     assert!(!validate_transition(&draft, &dead, &sctx).is_empty());
-    let gone = validate_against_previous(&[active_a.clone()], &[], &sctx);
+    let gone = validate_against_previous(std::slice::from_ref(&active_a), &[], &sctx);
     assert!(
         gone.iter().any(|d| d.code == "invalid-transition"),
         "{gone:?}"
     );
     assert!(validate_against_previous(&[draft], &[], &sctx).is_empty());
-    assert!(validate_against_previous(&[active_a.clone()], &[active_a], &sctx).is_empty());
+    let previous = [active_a.clone()];
+    assert!(validate_against_previous(&previous, &[active_a], &sctx).is_empty());
 }
 
 #[test]

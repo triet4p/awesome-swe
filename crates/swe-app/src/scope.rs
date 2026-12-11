@@ -129,10 +129,10 @@ pub fn init_manifest(cwd: &Path, request: &ScopeInitRequest) -> Result<ScopeInit
     let path = write_manifest_new(&root, &manifest).map_err(|e| e.to_string())?;
 
     let mut warnings = Vec::new();
-    if let Some(head) = &head_oid {
-        if head != &base_oid {
-            warnings.push("scope-after-fact".to_string());
-        }
+    if let Some(head) = &head_oid
+        && head != &base_oid
+    {
+        warnings.push("scope-after-fact".to_string());
     }
     Ok(ScopeInitOutcome {
         path,

@@ -1,0 +1,5 @@
+# Counter-proof Ruff version for the release-check pin cases. This
+# file is the single source of the test-only pin; CI installs it
+# alongside the production pin in tools/ruff.lock. It is never
+# embedded in the product.
+ruff = "0.11.12"

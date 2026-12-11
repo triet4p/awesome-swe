@@ -46,14 +46,14 @@ fn collect_headings(text: &str) -> Vec<Heading> {
                 Some(m) if m == marker => None,
                 keep => keep,
             };
-        } else if fence.is_none() {
-            if let Some((level, text)) = parse_atx_heading(line) {
-                headings.push(Heading {
-                    level,
-                    text,
-                    start: offset,
-                });
-            }
+        } else if fence.is_none()
+            && let Some((level, text)) = parse_atx_heading(line)
+        {
+            headings.push(Heading {
+                level,
+                text,
+                start: offset,
+            });
         }
         offset += line.len();
     }

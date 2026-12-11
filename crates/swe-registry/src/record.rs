@@ -423,18 +423,18 @@ fn cross_field_diags(record: &RuleRecord) -> Vec<Diagnostic> {
         ("red", &record.fixtures.red),
         ("green", &record.fixtures.green),
     ] {
-        if let Some(p) = path {
-            if !fixture_inside(&record.id, p) {
-                err(
-                    &mut out,
-                    "missing-fixture",
-                    &format!("fixtures.{side}"),
-                    format!(
-                        "fixture {side} path {p:?} is outside fixtures/{}/",
-                        record.id
-                    ),
-                );
-            }
+        if let Some(p) = path
+            && !fixture_inside(&record.id, p)
+        {
+            err(
+                &mut out,
+                "missing-fixture",
+                &format!("fixtures.{side}"),
+                format!(
+                    "fixture {side} path {p:?} is outside fixtures/{}/",
+                    record.id
+                ),
+            );
         }
     }
     out
