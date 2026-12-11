@@ -335,14 +335,13 @@ request runs neither restore nor save. A cache hit never replaces
 installation or probing: setup always installs and probes the
 pinned versions.
 
-Limits: this workflow only runs the gate. Whether `aw-swe-gate` is
-a required status check that blocks merging into `main` is a
-repository setting outside the workflow, and the workflow alone
-does not prove that setting. The gate also runs the workflow, pins,
-policy, and rules exactly as they appear in the checked pull
-request head, so it does not protect those inputs from being
-changed by the change under review; protected-input enforcement
-is not provided yet.
+Enforcement: since R1.S5, `aw-swe-gate` is a required status check on
+`main` — a pull request cannot merge while the check is failing or
+pending. The requirement covers only this job's green/red verdict.
+The gate still runs the workflow, pins, policy, and rules exactly as
+they appear in the checked pull request head, so it does not protect
+those inputs from being changed by the change under review;
+protected-input enforcement is not provided yet (R2 work).
 
 ## Layout
 

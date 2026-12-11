@@ -71,6 +71,7 @@
   formatting, Clippy, and `cargo xtask release-check r1` on pull
   requests targeting `main` and on pushes to `main`, installing
   the pinned Rust toolchain and both pinned Ruff versions
-  (production and counter-proof) with no secrets required. The
-  workflow does not by itself make the check required on `main`;
-  that is a repository setting outside the workflow.
+  (production and counter-proof) with no secrets required. Since
+  R1.S5 the job is enabled as a required status check on `main`:
+  pull requests cannot merge while it is failing or pending. The
+  requirement covers only this job's verdict, not protected inputs.
