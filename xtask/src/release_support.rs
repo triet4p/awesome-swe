@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -210,15 +210,49 @@ pub(crate) fn run_aw(
     args: &[&str],
     env_overrides: &[(&str, OsString)],
 ) -> Result<CmdOut, String> {
+    run_aw_with_stdin(services, cwd, args, env_overrides, None)
+}
+
+/// Run the built `aw-swe` binary, optionally feeding `stdin_bytes`
+/// to its standard input and closing the pipe after the write.
+/// With no bytes the child inherits the null stdin of the shared
+/// harness, exactly as [`run_aw`] has always behaved. A spawn or
+/// stdin-write failure is infrastructure; any exit code the child
+/// returns is evidence for the calling case to assert.
+pub(crate) fn run_aw_with_stdin(
+    services: &Services,
+    cwd: &Path,
+    args: &[&str],
+    env_overrides: &[(&str, OsString)],
+    stdin_bytes: Option<&[u8]>,
+) -> Result<CmdOut, String> {
     let mut cmd = base_command(&services.aw_exe);
     cmd.current_dir(cwd).args(args);
     cmd.env("AW_SWE_TEST_WRONG_RUFF", &services.wrong_ruff_exe);
     for (key, value) in env_overrides {
         cmd.env(key, value);
     }
-    let output = cmd
-        .output()
-        .map_err(|err| format!("could not start aw-swe {}: {err}", args.join(" ")))?;
+    let output = match stdin_bytes {
+        Some(bytes) => {
+            cmd.stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            let mut child = cmd
+                .spawn()
+                .map_err(|err| format!("could not start aw-swe {}: {err}", args.join(" ")))?;
+            if let Some(mut input) = child.stdin.take() {
+                input
+                    .write_all(bytes)
+                    .map_err(|err| format!("could not write aw-swe stdin: {err}"))?;
+            }
+            child
+                .wait_with_output()
+                .map_err(|err| format!("could not wait for aw-swe {}: {err}", args.join(" ")))?
+        }
+        None => cmd
+            .output()
+            .map_err(|err| format!("could not start aw-swe {}: {err}", args.join(" ")))?,
+    };
     Ok(CmdOut {
         exit: output.status.code().unwrap_or(-1),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -234,15 +268,45 @@ pub(crate) struct GitRepo {
 
 impl GitRepo {
     pub(crate) fn create(git_exe: &Path, scratch_root: &Path, name: &str) -> Result<Self, String> {
+        Self::create_internal(git_exe, scratch_root, name, None)
+    }
+
+    /// Create a scratch repository with an explicit object format
+    /// (`sha1` or `sha256`), so a case can prove full-OID handling
+    /// in the format it was handed. Failure is infrastructure.
+    pub(crate) fn create_with_object_format(
+        git_exe: &Path,
+        scratch_root: &Path,
+        name: &str,
+        object_format: &str,
+    ) -> Result<Self, String> {
+        Self::create_internal(git_exe, scratch_root, name, Some(object_format))
+    }
+
+    fn create_internal(
+        git_exe: &Path,
+        scratch_root: &Path,
+        name: &str,
+        object_format: Option<&str>,
+    ) -> Result<Self, String> {
         let repo_root = scratch_root.join(name);
         fs::create_dir_all(&repo_root)
             .map_err(|err| format!("could not create {}: {err}", repo_root.display()))?;
         let hooks_dir = scratch_root.join(format!("{name}-hooks"));
         fs::create_dir_all(&hooks_dir)
             .map_err(|err| format!("could not create {}: {err}", hooks_dir.display()))?;
+        let mut init_args: Vec<String> = vec![
+            "init".to_string(),
+            "--quiet".to_string(),
+            "--initial-branch=main".to_string(),
+        ];
+        if let Some(format) = object_format {
+            init_args.push(format!("--object-format={format}"));
+        }
+        let init_refs: Vec<&str> = init_args.iter().map(String::as_str).collect();
         let init = base_command(git_exe)
             .current_dir(&repo_root)
-            .args(["init", "--quiet", "--initial-branch=main"])
+            .args(&init_refs)
             .output()
             .map_err(|err| format!("git init could not start: {err}"))?;
         if !init.status.success() {

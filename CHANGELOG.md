@@ -28,6 +28,16 @@
   (exit `2`), and with no changed Python files no Ruff run is
   reported. Approval never waives findings under the base bindings,
   and the shipped hosted gate job is unchanged.
+- Added `cargo xtask release-check protected-inputs`, a standalone
+  suite that builds `aw-swe` and runs it in protected-inputs mode
+  over real SHA-1 and SHA-256 fixture commits. Each head changes
+  exactly one protected input beside the tracked clean or
+  suppressed sample, review records arrive only through the
+  harness-held stdin channel, and the counter-proof Ruff serves
+  as a second base pin. It exits with code `0` only when every
+  case ran and matched, with code `1` on evidence mismatch, and
+  with code `2` when a case could not be built or run, including
+  an unset `AW_SWE_TEST_WRONG_RUFF`.
 - Added `cargo xtask release-check pilot`, which builds `aw-swe` from
   the checkout and verifies the tracked `SUP-001` pilot cases from
   real commits against direct native Ruff runs. It exits with code
