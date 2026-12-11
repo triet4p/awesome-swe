@@ -357,6 +357,8 @@ owner = "aw-swe"
             status,
             rules: vec!["F401".to_string(), "RUF100".to_string()],
             targets: fixture_targets(),
+            requested: Vec::new(),
+            unsupported: Vec::new(),
             version: version.map(str::to_string),
             native_exit,
             reason: None,

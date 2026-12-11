@@ -16,6 +16,7 @@ pub mod base_bindings;
 pub mod file_budget;
 pub mod protected_inputs;
 pub mod protected_review;
+pub mod python_floor;
 pub mod registry;
 pub mod scope;
 
@@ -158,6 +159,8 @@ fn scope_parts(eval: &scope::ScopeRunOutcome, binding: Option<&BindingInfo>) -> 
             .map(|info| vec![info.rule_id.clone()])
             .unwrap_or_default(),
         targets: eval.changed_paths.clone(),
+        requested: Vec::new(),
+        unsupported: Vec::new(),
         version: None,
         native_exit: None,
         reason: incomplete.then(|| format!("{code}: {detail}")),
@@ -624,6 +627,8 @@ fn map_ruff_run(
             .map(|rule| rule.to_string())
             .collect(),
         targets: run.targets.clone(),
+        requested: Vec::new(),
+        unsupported: Vec::new(),
         version: run.version.clone(),
         native_exit: run.native_exit,
         reason: run.reason.clone(),

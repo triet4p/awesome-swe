@@ -68,6 +68,12 @@ pub fn to_text(report: &Report) -> String {
                 run.rules.join(","),
                 run.targets.join(",")
             ));
+            if !run.requested.is_empty() {
+                out.push_str(&format!(" requested={}", run.requested.join(",")));
+            }
+            if !run.unsupported.is_empty() {
+                out.push_str(&format!(" unsupported={}", run.unsupported.join(",")));
+            }
             if let Some(version) = &run.version {
                 out.push_str(&format!(" version={version}"));
             }
@@ -112,6 +118,8 @@ mod tests {
             status: RunStatus::Completed,
             rules: vec!["F401".to_string(), "RUF100".to_string()],
             targets: vec!["sample.py".to_string()],
+            requested: Vec::new(),
+            unsupported: Vec::new(),
             version: Some("0.11.13".to_string()),
             native_exit: Some(0),
             reason: None,

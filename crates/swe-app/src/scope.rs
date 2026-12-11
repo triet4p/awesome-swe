@@ -383,6 +383,82 @@ fn tree_paths(root: &Path, commit: &str) -> Result<Vec<String>, String> {
     Ok(paths)
 }
 
+fn read_head_blob(cwd: &Path, head_oid: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
+    let blob = swe_context::git::read_snapshot_blob_at_oid(cwd, head_oid, path)
+        .map_err(|err| format!("cannot read {path:?} at head: {err}"))?;
+    match blob {
+        None => Ok(None),
+        Some(blob) if blob.kind == swe_context::git::SnapshotBlobKind::Regular => {
+            Ok(Some(blob.content))
+        }
+        Some(_) => Err(format!("{path:?} is not a regular file at head")),
+    }
+}
+
+fn write_snapshot_file(snapshot_root: &Path, path: &str, content: &[u8]) -> Result<(), String> {
+    let dest = snapshot_root.join(path);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| {
+            format!(
+                "cannot create snapshot directory {}: {err}",
+                parent.display()
+            )
+        })?;
+    }
+    std::fs::write(&dest, content)
+        .map_err(|err| format!("cannot write snapshot file {}: {err}", dest.display()))
+}
+
+/// Materialize the declared type root at head into the snapshot,
+/// unchanged files included, from the resolved head tree only.
+pub(crate) fn materialize_type_root(
+    cwd: &Path,
+    head_oid: &str,
+    snapshot_root: &Path,
+    type_root: &str,
+) -> Result<(), String> {
+    let root = repo_root(cwd).map_err(|err| err.to_string())?;
+    let prefix = format!("{type_root}/");
+    for path in tree_paths(&root, head_oid)? {
+        let under_root = path == type_root || path.starts_with(&prefix);
+        if under_root
+            && (path.ends_with(".py") || path.ends_with(".pyi"))
+            && let Some(content) = read_head_blob(cwd, head_oid, &path)?
+        {
+            write_snapshot_file(snapshot_root, &path, &content)?;
+        }
+    }
+    let _ = std::fs::create_dir_all(snapshot_root.join(type_root));
+    Ok(())
+}
+
+/// Materialize declared stage paths at head into the snapshot;
+/// a declared path absent there is missing data.
+pub(crate) fn materialize_stage_paths(
+    cwd: &Path,
+    head_oid: &str,
+    snapshot_root: &Path,
+    paths: &[String],
+) -> Result<(), String> {
+    for path in paths {
+        match read_head_blob(cwd, head_oid, path)? {
+            Some(content) => write_snapshot_file(snapshot_root, path, &content)?,
+            None => return Err(format!("declared stage path {path:?} is absent at head")),
+        }
+    }
+    Ok(())
+}
+
+/// A scratch directory beside the snapshot for host-built tool
+/// config or staging owned by one check.
+pub(crate) fn snapshot_scratch_dir(snapshot_root: &Path, name: &str) -> PathBuf {
+    let dirname = format!(".aw-swe-{name}-{}", std::process::id());
+    match snapshot_root.parent() {
+        Some(parent) => parent.join(dirname),
+        None => snapshot_root.join(dirname),
+    }
+}
+
 /// Current UTC time as RFC 3339 (`YYYY-MM-DDTHH:MM:SSZ`).
 fn rfc3339_now_utc() -> String {
     let secs = SystemTime::now()

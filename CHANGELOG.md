@@ -28,6 +28,16 @@
   (exit `2`), and with no changed Python files no Ruff run is
   reported. Approval never waives findings under the base bindings,
   and the shipped hosted gate job is unchanged.
+- Added the opt-in Python floor inside protected-inputs mode: a
+  `[python_floor]` declaration in the base `.swe/policy.toml`, with
+  Pyright and pytest pins from the base `tools/python-floor.lock`,
+  adds required import-cycle (`DEP-001`), Ruff format, strict
+  Pyright typed-gate, static text-collection, and stage-to-CI
+  mapping (`TST-006`) legs to the one merged verdict, and binds the
+  stale inline `# noqa: F401` form from the shared Ruff run as
+  `SUP-003`. Unsupported collection scope and unloadable floor
+  bindings exit `2` without hiding measured findings; checks whose
+  base declares no floor behave exactly as before.
 - Added `cargo xtask release-check protected-inputs`, a standalone
   suite that builds `aw-swe` and runs it in protected-inputs mode
   over real SHA-1 and SHA-256 fixture commits. Each head changes

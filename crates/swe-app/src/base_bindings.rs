@@ -193,6 +193,84 @@ pub(crate) fn load_expected_ruff_version(
     })
 }
 
+/// Read `path` at the base when present as a regular UTF-8 blob;
+/// absence is `Ok(None)`, any other entry kind or failure is an
+/// error naming the path.
+fn read_regular_text_optional(
+    dir: &Path,
+    base_oid: &str,
+    path: &str,
+) -> Result<Option<String>, BaseBindingsError> {
+    let Some(blob) = git::read_snapshot_blob_at_oid(dir, base_oid, path)
+        .map_err(|err| failure(path, format!("cannot read at base {base_oid}: {err}")))?
+    else {
+        return Ok(None);
+    };
+    if blob.kind != SnapshotBlobKind::Regular {
+        return Err(failure(
+            path,
+            format!(
+                "not a regular file at base {base_oid} ({:?} entry)",
+                blob.kind
+            ),
+        ));
+    }
+    String::from_utf8(blob.content)
+        .map(Some)
+        .map_err(|_| failure(path, format!("not valid UTF-8 at base {base_oid}")))
+}
+
+/// Load the declared Python floor from `.swe/policy.toml` at the
+/// base. No regular policy blob, or no `[python_floor]` subsection
+/// in it, leaves the floor disabled (`Ok(None)`); a declared but
+/// malformed subsection is an error the caller records as
+/// incomplete. Head and worktree policy bytes never contribute.
+pub(crate) fn load_floor_declaration(
+    dir: &Path,
+    base_oid: &str,
+) -> Result<Option<swe_policy::python_floor::PythonFloor>, BaseBindingsError> {
+    let Some(text) =
+        read_regular_text_optional(dir, base_oid, swe_policy::python_floor::POLICY_PATH)?
+    else {
+        return Ok(None);
+    };
+    swe_policy::python_floor::parse_policy(&text)
+        .map_err(|err| failure(swe_policy::python_floor::POLICY_PATH, err.to_string()))
+}
+
+/// Load the Pyright and pytest pins from
+/// `tools/python-floor.lock` at the base. A missing, non-regular,
+/// or malformed lock is an error; no embedded version is consulted
+/// as a fallback.
+pub(crate) fn load_floor_pins(
+    dir: &Path,
+    base_oid: &str,
+) -> Result<swe_policy::python_floor::PythonFloorPins, BaseBindingsError> {
+    let text = read_regular_text(
+        dir,
+        base_oid,
+        swe_policy::python_floor::PYTHON_FLOOR_LOCK_PATH,
+    )?;
+    swe_policy::python_floor::parse_pin_lock(&text).map_err(|err| {
+        failure(
+            swe_policy::python_floor::PYTHON_FLOOR_LOCK_PATH,
+            err.to_string(),
+        )
+    })
+}
+
+/// Load the workflow text named by the floor declaration from the
+/// base tree. Absence is `Ok(None)` (the mapping check decides
+/// what a missing workflow means); a non-regular entry or an
+/// unreadable blob is an error.
+pub(crate) fn load_floor_workflow(
+    dir: &Path,
+    base_oid: &str,
+    path: &str,
+) -> Result<Option<String>, BaseBindingsError> {
+    read_regular_text_optional(dir, base_oid, path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

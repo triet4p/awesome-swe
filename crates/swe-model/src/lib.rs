@@ -58,9 +58,10 @@ pub struct Finding {
 }
 
 /// Outcome state of one tool run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum RunStatus {
+    #[default]
     /// Spawned, exited 0 or 1, and its payload was validated.
     Completed,
     /// No executable was found on `PATH`.
@@ -72,7 +73,7 @@ pub enum RunStatus {
 }
 
 /// One execution of a native tool over the checked snapshot.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
 pub struct Run {
     /// Tool name, for example `ruff`.
     pub tool: String,
@@ -81,8 +82,20 @@ pub struct Run {
     pub status: RunStatus,
     /// Native rule codes selected for the run.
     pub rules: Vec<String>,
-    /// Repository-relative target paths with `/` separators.
+    /// Repository-relative paths actually checked, with `/`
+    /// separators. A run that did not complete checked nothing,
+    /// so this stays empty even when `requested` is not.
     pub targets: Vec<String>,
+    /// Repository-relative paths the run was asked to check, when
+    /// that differs from what it covered. Absent from the
+    /// serialized form when empty, so plain runs are unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requested: Vec<String>,
+    /// Requested paths the run could not cover under its bound
+    /// form or scope, when worth recording. Absent from the
+    /// serialized form when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsupported: Vec<String>,
     /// Observed tool version, when one was read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
@@ -180,6 +193,28 @@ impl Report {
         self.reason.as_deref()
     }
 
+    /// Merge extra findings, runs, and incompleteness reasons into
+    /// this report, deriving the verdict once over the union: an
+    /// added reason or an uncompleted required run makes the
+    /// result incomplete (2) while findings already measured stay
+    /// recorded ahead of it. The resolved base/head pair and any
+    /// existing reason are carried over unchanged.
+    pub fn merge_parts(&self, findings: Vec<Finding>, runs: Vec<Run>, reasons: &[String]) -> Self {
+        let mut merged_findings = self.findings.clone();
+        merged_findings.extend(findings);
+        let mut merged_runs = self.runs.clone();
+        merged_runs.extend(runs);
+        let mut reason_parts: Vec<String> = self.reason.clone().into_iter().collect();
+        reason_parts.extend(reasons.iter().cloned());
+        Self::new(
+            self.base.clone(),
+            self.head.clone(),
+            merged_findings,
+            merged_runs,
+            (!reason_parts.is_empty()).then(|| reason_parts.join("; ")),
+        )
+    }
+
     /// Serialize this report as one JSON object.
     pub fn to_json_string(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
@@ -236,6 +271,8 @@ mod tests {
             status,
             rules: vec!["F401".to_string()],
             targets: vec!["sample.py".to_string()],
+            requested: Vec::new(),
+            unsupported: Vec::new(),
             version: None,
             native_exit,
             reason: None,

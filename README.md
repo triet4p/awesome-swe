@@ -223,6 +223,33 @@ decides the verdict — instead of the plain check's “no changed
 Python files” incompleteness. Workflow and plugin bytes from the
 head are never executed.
 
+A `[python_floor]` subsection in the base `.swe/policy.toml` opts
+the same protected check into the Python floor; without it, the
+mode above is unchanged and needs no Python tooling beyond Ruff.
+The declaration (import root, type root, one stage with exact
+paths, and a workflow/job/step triple), the Pyright and pytest
+pins in the base `tools/python-floor.lock`, and the workflow text
+are bound at the base only — head or worktree copies never enable
+or relax the floor, and changing them is still a `CFG-001` finding.
+With the floor bound, the verdict merges one required run per leg:
+new import cycles (`DEP-001`) over both trees, read-only Ruff
+format drift over the changed Python files, a strict Pyright gate
+over the declared type root at head, static pytest text
+collection over the declared stage paths, and the stage-to-CI
+mapping (`TST-006`) against the base workflow. A declared stage
+path that needs candidate import (any `.py` module) is an
+unsupported gap: the check is incomplete (`2`) while findings
+already measured, such as a new cycle or a `SUP-001` blocker, stay
+in the same report. The shared Ruff lint run also binds the stale
+suppression form `Ruff × base pin × inline # noqa: F401` as
+`SUP-003`, re-stamping that one native `RUF100` diagnostic instead
+of counting it twice; other stale forms keep their native finding
+and are listed as unsupported on the run. Runs record what they
+were asked to check (`requested`) separately from what they
+covered (`targets`), with gaps under `unsupported`. A declared but
+malformed or unloadable floor binding (policy shape, pin lock, or
+workflow read) is incomplete (`2`) with the reason recorded.
+
 By default the report is plain text: the verdict, the resolved base
 and head commits, each finding (`path:line:column`, severity, rule,
 message), and each tool run (status, whether it is required, its

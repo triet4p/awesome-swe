@@ -24,7 +24,7 @@ use swe_model::{Finding, Report, Run, RunStatus};
 use swe_policy::protected_inputs as selector;
 
 use crate::protected_review::{ReviewOutcome, evaluate_review_record};
-use crate::{CheckOutcome, ScopeParts, base_bindings, file_budget, scope};
+use crate::{CheckOutcome, ScopeParts, base_bindings, file_budget, python_floor, scope};
 
 /// Rule identifier stamped on protected-input findings.
 pub const PROTECTED_RULE_ID: &str = "CFG-001";
@@ -69,6 +69,8 @@ fn cfg_run(drift: &[String], status: RunStatus, reason: Option<String>) -> Run {
         status,
         rules: vec![PROTECTED_RULE_ID.to_string()],
         targets: drift.to_vec(),
+        requested: Vec::new(),
+        unsupported: Vec::new(),
         version: None,
         native_exit: None,
         reason,
@@ -225,6 +227,7 @@ fn scope_parts_for(
 
 /// Run the base checks over the head snapshot with the bindings
 /// loaded from the base, or record why they could not run.
+#[allow(clippy::too_many_arguments)]
 fn run_base_checks(
     cwd: &Path,
     base_oid: &str,
@@ -233,13 +236,18 @@ fn run_base_checks(
     scope_request: Option<scope::ScopeRequest<'_>>,
     bindings: &base_bindings::BaseBindings,
     reasons: &mut Vec<String>,
-) -> (Option<CheckOutcome>, Option<ScopeParts>) {
+    floor_bound: bool,
+) -> (
+    Option<CheckOutcome>,
+    Option<ScopeParts>,
+    Option<swe_adapter::python::PythonRun>,
+) {
     if changeset.files.is_empty() {
         // No Python target: no suppression predicate and no Ruff run
         // are applicable, so none is fabricated. A requested scope
         // evaluation still joins the report on its own.
         let parts = scope_parts_for(cwd, scope_request, head_oid, base_oid, &bindings.scope);
-        return (None, parts);
+        return (None, parts, None);
     }
     let expected_version = match base_bindings::load_expected_ruff_version(cwd, base_oid) {
         Ok(version) => version,
@@ -247,7 +255,7 @@ fn run_base_checks(
             reasons.push(format!(
                 "cannot load the expected Ruff version at base {base_oid}: {err}"
             ));
-            return (None, None);
+            return (None, None, None);
         }
     };
     let budget_parts = Some(file_budget::evaluate(
@@ -256,6 +264,11 @@ fn run_base_checks(
         head_oid,
         &bindings.budget,
     ));
+    // With a bound Python floor the shared lint-and-format outcome
+    // is captured from the one Ruff execution; without a floor the
+    // plain lint closure is used exactly as before.
+    let captured = std::cell::RefCell::new(None);
+    let floor_expected = floor_bound.then(|| expected_version.clone());
     let outcome = crate::orchestrate_full(
         base_oid,
         head_oid,
@@ -266,9 +279,17 @@ fn run_base_checks(
         scope_parts_for(cwd, scope_request, head_oid, base_oid, &bindings.scope),
         budget_parts,
         &expected_version,
-        |root, targets| ruff::run_with_expected_version(&expected_version, root, targets),
+        |root, targets| match &floor_expected {
+            Some(expected) => {
+                let run = swe_adapter::python::run_with_expected_version(expected, root, targets);
+                let lint = run.lint.clone();
+                *captured.borrow_mut() = Some(run);
+                lint
+            }
+            None => ruff::run_with_expected_version(&expected_version, root, targets),
+        },
     );
-    (Some(outcome), None)
+    (Some(outcome), None, captured.into_inner())
 }
 
 /// Check the explicit tree-to-tree pair `base`..`head`: run the base
@@ -357,7 +378,9 @@ pub fn check_protected(
             return merge(None, &cfg, None, &base_oid, &head_oid, reasons);
         }
     };
-    let (base_outcome, scope_extra) = run_base_checks(
+    let floor_gate = python_floor::load_gate(cwd, &base_oid);
+    let floor_bound = matches!(floor_gate, python_floor::FloorGate::Bound(_));
+    let (base_outcome, scope_extra, captured) = run_base_checks(
         cwd,
         &base_oid,
         &head_oid,
@@ -365,15 +388,43 @@ pub fn check_protected(
         scope_request,
         &bindings,
         &mut reasons,
+        floor_bound,
     );
-    merge(
+    let mut outcome = merge(
         base_outcome,
         &cfg,
         scope_extra,
         &base_oid,
         &head_oid,
         reasons,
-    )
+    );
+    outcome.report = match &floor_gate {
+        python_floor::FloorGate::Disabled => outcome.report,
+        python_floor::FloorGate::Failed(reason) => {
+            let parts = python_floor::binding_failure_parts(reason);
+            let reasons: Vec<String> = parts.reason.iter().cloned().collect();
+            outcome
+                .report
+                .merge_parts(parts.findings, parts.runs, &reasons)
+        }
+        python_floor::FloorGate::Bound(prepared) => {
+            let parts = python_floor::run_prepared(
+                cwd,
+                &base_oid,
+                &head_oid,
+                &changeset,
+                prepared,
+                captured.as_ref(),
+            );
+            let changed: Vec<(String, Vec<git::HeadLineRange>)> = changeset
+                .files
+                .iter()
+                .map(|file| (file.path.clone(), file.head_ranges.clone()))
+                .collect();
+            python_floor::apply_floor(outcome.report, parts, captured.as_ref(), &changed)
+        }
+    };
+    outcome
 }
 
 /// [`check_protected`] from the repository containing the current
@@ -428,6 +479,8 @@ mod tests {
             status,
             rules: Vec::new(),
             targets: vec!["sample.py".to_string()],
+            requested: Vec::new(),
+            unsupported: Vec::new(),
             version: None,
             native_exit: Some(0),
             reason: None,

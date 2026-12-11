@@ -261,6 +261,8 @@ owner = "aw-swe"
             } else {
                 vec!["sample.py".to_string()]
             },
+            requested: Vec::new(),
+            unsupported: Vec::new(),
             version: None,
             native_exit,
             reason: None,
