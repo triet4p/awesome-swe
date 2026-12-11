@@ -24,7 +24,9 @@ use swe_model::{Finding, Report, Run, RunStatus};
 use swe_policy::protected_inputs as selector;
 
 use crate::protected_review::{ReviewOutcome, evaluate_review_record};
-use crate::{CheckOutcome, ScopeParts, base_bindings, file_budget, python_floor, scope};
+use crate::{
+    CheckOutcome, ScopeParts, base_bindings, edge_policy, file_budget, python_floor, scope,
+};
 
 /// Rule identifier stamped on protected-input findings.
 pub const PROTECTED_RULE_ID: &str = "CFG-001";
@@ -380,6 +382,9 @@ pub fn check_protected(
     };
     let floor_gate = python_floor::load_gate(cwd, &base_oid);
     let floor_bound = matches!(floor_gate, python_floor::FloorGate::Bound(_));
+    let edge_gate = edge_policy::load_gate(cwd, &base_oid);
+    let shared_head = edge_policy::shared_head_graph(cwd, &head_oid, &floor_gate, &edge_gate);
+    let shared_head_ref = shared_head.as_ref();
     let (base_outcome, scope_extra, captured) = run_base_checks(
         cwd,
         &base_oid,
@@ -415,6 +420,7 @@ pub fn check_protected(
                 &changeset,
                 prepared,
                 captured.as_ref(),
+                shared_head_ref,
             );
             let changed: Vec<(String, Vec<git::HeadLineRange>)> = changeset
                 .files
@@ -424,6 +430,8 @@ pub fn check_protected(
             python_floor::apply_floor(outcome.report, parts, captured.as_ref(), &changed)
         }
     };
+    outcome.report =
+        edge_policy::apply_edge(outcome.report, &edge_gate, cwd, &head_oid, shared_head_ref);
     outcome
 }
 

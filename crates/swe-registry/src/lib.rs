@@ -14,11 +14,11 @@ pub use doctor::{
     ALL_VERIFIERS, CatalogSource, DEFAULT_RETIREMENT_WINDOW, DoctorOptions, DoctorProfile,
     DoctorReport, FixtureReceipt, Grant, GrantExpiry, GrantParse, KNOWN_VERIFIERS,
     PYTHON_VERIFIERS, RetirementEvidence, SpanFinding, SpanResolution, TransitionContext,
-    VERIFIER_BUDGET, VERIFIER_GRANTS, VERIFIER_IMPORT_CYCLES, VERIFIER_PIN, VERIFIER_SCOPE,
-    VERIFIER_STAGE_MAPPING, VERIFIER_STALE_NOQA, VERIFIER_SUPPRESSION, grant_shape_valid,
-    lint_catalog_at, lint_catalog_at_filtered, lint_catalog_sources, parse_grants,
-    promotion_diagnostics, resolve_spans, validate_against_previous, validate_grant_shape,
-    validate_transition,
+    VERIFIER_BUDGET, VERIFIER_EDGE_POLICY, VERIFIER_GRANTS, VERIFIER_IMPORT_CYCLES, VERIFIER_PIN,
+    VERIFIER_SCOPE, VERIFIER_STAGE_MAPPING, VERIFIER_STALE_NOQA, VERIFIER_SUPPRESSION,
+    grant_shape_valid, lint_catalog_at, lint_catalog_at_filtered, lint_catalog_sources,
+    parse_grants, promotion_diagnostics, resolve_spans, validate_against_previous,
+    validate_grant_shape, validate_transition,
 };
 pub use record::{
     Applies, Binding, Diagnostic, Fixtures, Kind, ParsedRecord, Precedence, RuleRecord, Severity,

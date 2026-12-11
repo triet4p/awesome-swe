@@ -13,7 +13,8 @@ use std::path::Path;
 
 use swe_context::git::{self, SnapshotBlobKind};
 use swe_registry::{
-    Status, VERIFIER_BUDGET, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION, parse_record,
+    Kind, RuleRecord, Status, VERIFIER_BUDGET, VERIFIER_EDGE_POLICY, VERIFIER_PIN, VERIFIER_SCOPE,
+    VERIFIER_SUPPRESSION, parse_record,
 };
 
 use crate::BindingInfo;
@@ -47,6 +48,11 @@ const SCOPE: ExpectedBinding = ExpectedBinding {
     path: "rules/SCP-001.toml",
     id: "SCP-001",
     verifier: VERIFIER_SCOPE,
+};
+const EDGE_POLICY: ExpectedBinding = ExpectedBinding {
+    path: "rules/DEP-002.toml",
+    id: "DEP-002",
+    verifier: VERIFIER_EDGE_POLICY,
 };
 
 /// The effective bindings loaded from one resolved base commit.
@@ -102,11 +108,11 @@ fn read_regular_text(dir: &Path, base_oid: &str, path: &str) -> Result<String, B
 }
 
 /// Load and validate one applied catalog record at the base commit.
-fn load_one(
+fn load_record(
     dir: &Path,
     base_oid: &str,
     expected: &ExpectedBinding,
-) -> Result<BindingInfo, BaseBindingsError> {
+) -> Result<RuleRecord, BaseBindingsError> {
     let text = read_regular_text(dir, base_oid, expected.path)?;
     let parsed = parse_record(expected.path, &text);
     if let Some(diag) = parsed.diagnostics.iter().find(|d| d.is_error()) {
@@ -157,11 +163,24 @@ fn load_one(
             "catalog binding at base has no gate".to_string(),
         ));
     }
-    Ok(BindingInfo {
+    Ok(record)
+}
+
+fn to_binding_info(record: RuleRecord) -> BindingInfo {
+    BindingInfo {
         rule_id: record.id,
         severity: record.binding.severity,
         version: record.version.to_string(),
-    })
+    }
+}
+
+/// Load and validate one applied catalog record at the base commit.
+fn load_one(
+    dir: &Path,
+    base_oid: &str,
+    expected: &ExpectedBinding,
+) -> Result<BindingInfo, BaseBindingsError> {
+    Ok(to_binding_info(load_record(dir, base_oid, expected)?))
 }
 
 /// Load the applied suppression, pin, budget, and scope bindings
@@ -269,6 +288,70 @@ pub(crate) fn load_floor_workflow(
     path: &str,
 ) -> Result<Option<String>, BaseBindingsError> {
     read_regular_text_optional(dir, base_oid, path)
+}
+
+/// Load the declared edge-policy topology from `.swe/policy.toml`
+/// at the base. No regular policy blob, or no `[edge_policy]`
+/// section in it, leaves edge policy disabled (`Ok(None)`); a
+/// declared but malformed section is an error the caller records
+/// as incomplete. Head and worktree policy bytes never contribute.
+pub(crate) fn load_edge_policy_declaration(
+    dir: &Path,
+    base_oid: &str,
+) -> Result<Option<swe_policy::edge_policy::EdgePolicy>, BaseBindingsError> {
+    let Some(text) =
+        read_regular_text_optional(dir, base_oid, swe_policy::python_floor::POLICY_PATH)?
+    else {
+        return Ok(None);
+    };
+    swe_policy::edge_policy::parse_policy(&text)
+        .map_err(|err| failure(swe_policy::python_floor::POLICY_PATH, err.to_string()))
+}
+
+/// Load the `DEP-002` catalog binding at the base. The record must
+/// be the active hard `check:dependency/edge-policy` record bound
+/// to the CI gate as required with error severity; anything else
+/// is an error, never a fallback to head, worktree, or embedded
+/// catalog bytes.
+pub(crate) fn load_edge_policy_binding(
+    dir: &Path,
+    base_oid: &str,
+) -> Result<BindingInfo, BaseBindingsError> {
+    let record = load_record(dir, base_oid, &EDGE_POLICY)?;
+    if record.kind != Kind::Hard {
+        return Err(failure(
+            EDGE_POLICY.path,
+            format!(
+                "catalog record at base is not hard (kind {:?})",
+                record.kind.as_str()
+            ),
+        ));
+    }
+    if record.binding.gate.as_deref() != Some("CI") {
+        return Err(failure(
+            EDGE_POLICY.path,
+            format!(
+                "catalog binding at base names gate {:?}, expected \"CI\"",
+                record.binding.gate
+            ),
+        ));
+    }
+    if !record.binding.required {
+        return Err(failure(
+            EDGE_POLICY.path,
+            "catalog binding at base is not required".to_string(),
+        ));
+    }
+    if record.binding.severity != "error" {
+        return Err(failure(
+            EDGE_POLICY.path,
+            format!(
+                "catalog binding at base has severity {:?}, expected \"error\"",
+                record.binding.severity
+            ),
+        ));
+    }
+    Ok(to_binding_info(record))
 }
 
 #[cfg(test)]

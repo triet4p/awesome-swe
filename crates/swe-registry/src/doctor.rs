@@ -44,6 +44,10 @@ pub const VERIFIER_IMPORT_CYCLES: &str = "check:python/import-cycles";
 pub const VERIFIER_STAGE_MAPPING: &str = "check:python/stage-mapping";
 /// Built-in stale inline suppression routing key for the Python floor.
 pub const VERIFIER_STALE_NOQA: &str = "native:ruff/stale-noqa";
+/// Built-in declared-edge topology routing key. The full profile
+/// binds this key together with its catalog record; until that
+/// record ships, no profile routes it.
+pub const VERIFIER_EDGE_POLICY: &str = "check:dependency/edge-policy";
 /// Verifiers routed by the default doctor profile.
 pub const KNOWN_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,

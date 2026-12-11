@@ -13,6 +13,7 @@
 //! no runs at all, never a pass and never a fabricated run.
 
 pub mod base_bindings;
+pub mod edge_policy;
 pub mod file_budget;
 pub mod protected_inputs;
 pub mod protected_review;

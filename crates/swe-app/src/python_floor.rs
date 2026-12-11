@@ -193,6 +193,7 @@ fn cycle_leg(
     base_oid: &str,
     head_oid: &str,
     floor: &PythonFloor,
+    shared_head: Option<&Result<python_graph::ImportGraph, python_graph::ImportGraphError>>,
 ) -> (Vec<Finding>, Run, Option<String>) {
     let rules = vec![CYCLE_RULE_ID.to_string()];
     let fail = |detail: String| {
@@ -203,9 +204,17 @@ fn cycle_leg(
         Ok(graph) => graph,
         Err(err) => return fail(format!("import graph incomplete: {err}")),
     };
-    let head = match python_graph::build_graph_at_oid(cwd, head_oid, &floor.import_root) {
-        Ok(graph) => graph,
-        Err(err) => return fail(format!("import graph incomplete: {err}")),
+    let built;
+    let head = match shared_head {
+        Some(Ok(graph)) => graph,
+        Some(Err(err)) => return fail(format!("import graph incomplete: {err}")),
+        None => {
+            built = python_graph::build_graph_at_oid(cwd, head_oid, &floor.import_root);
+            match &built {
+                Ok(graph) => graph,
+                Err(err) => return fail(format!("import graph incomplete: {err}")),
+            }
+        }
     };
     match cycle_findings(&base.edges, &head.edges) {
         Ok(findings) => {
@@ -451,6 +460,7 @@ pub(crate) fn run_prepared(
     changeset: &Changeset,
     prepared: &PreparedFloor,
     python_run: Option<&PythonRun>,
+    shared_head: Option<&Result<python_graph::ImportGraph, python_graph::ImportGraphError>>,
 ) -> FloorParts {
     let floor = &prepared.floor;
     let snapshot_root = changeset.snapshot.root();
@@ -458,7 +468,7 @@ pub(crate) fn run_prepared(
     let mut runs: Vec<Run> = Vec::new();
     let mut reasons: Vec<String> = Vec::new();
 
-    let (found, run, why) = cycle_leg(cwd, base_oid, head_oid, floor);
+    let (found, run, why) = cycle_leg(cwd, base_oid, head_oid, floor, shared_head);
     findings.extend(found);
     runs.push(run);
     reasons.extend(why);
