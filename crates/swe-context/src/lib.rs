@@ -1,6 +1,7 @@
 //! Changed set, file index, imports, and language detection for the workspace.
 
 pub mod budget;
+pub mod cargo_graph;
 pub mod git;
 pub mod python;
 pub mod scope_diff;

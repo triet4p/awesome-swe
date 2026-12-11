@@ -648,6 +648,7 @@ name = "swe-context"
 version = "0.1.0"
 dependencies = [
  "rustpython-parser",
+ "toml_edit",
 ]
 
 [[package]]
