@@ -17,9 +17,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use swe_model::counters::{Evaluation, consecutive_clean_evaluations};
 use swe_registry::{
-    Diagnostic, DoctorOptions, FixtureReceipt, KNOWN_VERIFIERS, RetirementEvidence, RuleRecord,
-    Status, TransitionContext, VERIFIER_BUDGET, VERIFIER_GRANTS, VERIFIER_PIN, VERIFIER_SCOPE,
-    VERIFIER_SUPPRESSION, lint_catalog_at, parse_record, validate_against_previous,
+    Diagnostic, DoctorOptions, DoctorProfile, FixtureReceipt, KNOWN_VERIFIERS, RetirementEvidence,
+    RuleRecord, Status, TransitionContext, VERIFIER_BUDGET, VERIFIER_GRANTS, VERIFIER_PIN,
+    VERIFIER_SCOPE, VERIFIER_SUPPRESSION, lint_catalog_at_filtered, parse_record,
+    validate_against_previous,
 };
 
 pub mod budget;
@@ -93,7 +94,11 @@ pub fn doctor(
     counters: Option<&Path>,
     exceptions: Option<&grants::ExceptionsRequest>,
 ) -> DoctorOutcome {
-    // A standalone catalog must bind every known verifier. In a
+    // The default doctor judges the legacy profile only: records
+    // bound to the default verifiers, replayed through their
+    // existing bindings. Python-floor records are judged by the
+    // coverage surface, never acquired or replayed here. A
+    // standalone catalog must bind every known verifier. In a
     // transition review (`--previous-catalog`), retiring the sole
     // rule for a verifier is the change under review, so the
     // orphan-check lint would mask the transition verdict.
@@ -101,8 +106,9 @@ pub fn doctor(
         check_all_verifiers_bound: previous_catalog.is_none(),
         ..DoctorOptions::default()
     };
-    let mut diagnostics = lint_catalog_at(catalog_root, &options).diagnostics;
-    let records = read_records(catalog_root);
+    let mut diagnostics =
+        lint_catalog_at_filtered(catalog_root, DoctorProfile::Legacy, &options).diagnostics;
+    let records = legacy_records(read_records(catalog_root));
     let (retirement, counters_diag) = retirement_evidence(&records, counters);
     if let Some(diag) = counters_diag {
         diagnostics.push(diag);
@@ -175,7 +181,7 @@ pub fn doctor(
     }
 
     if let Some(previous_root) = previous_catalog {
-        let previous = read_records(previous_root);
+        let previous = legacy_records(read_records(previous_root));
         let ctx = TransitionContext {
             known_verifiers: KNOWN_VERIFIERS.iter().map(|s| s.to_string()).collect(),
             receipts,
@@ -245,6 +251,15 @@ fn read_records(root: &Path) -> Vec<RuleRecord> {
             let text = fs::read_to_string(rules_dir.join(name)).ok()?;
             parse_record(name.clone(), &text).record
         })
+        .collect()
+}
+
+/// Records the default doctor profile judges: those bound to a
+/// default-profile verifier.
+fn legacy_records(records: Vec<RuleRecord>) -> Vec<RuleRecord> {
+    records
+        .into_iter()
+        .filter(|record| DoctorProfile::Legacy.includes(record))
         .collect()
 }
 

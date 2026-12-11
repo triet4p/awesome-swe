@@ -38,6 +38,19 @@
   `SUP-003`. Unsupported collection scope and unloadable floor
   bindings exit `2` without hiding measured findings; checks whose
   base declares no floor behave exactly as before.
+- Added `aw-swe doctor --coverage --changed <base> [--head <head>]
+  [--json]`, which runs the protected check over one pair and
+  reports Python coverage per axis (`DEP-001`, `TST-006`,
+  `SUP-003`): each row shows requested versus covered targets,
+  and an axis whose binding, extraction, or observed run is
+  missing is reported as a gap (exit `2`), never as covered by a
+  passing native tool alone. The default `doctor` profile is
+  unchanged: it still replays only the five default-verifier
+  records and never acquires Python floor tools.
+- Added the `DEP-001`, `TST-006`, and `SUP-003` records to the
+  shipped rule catalog (eight records in `docs/rules.md`),
+  binding the Python floor import-cycle, stage-mapping, and
+  stale-suppression checks the protected check already runs.
 - Added `cargo xtask release-check protected-inputs`, a standalone
   suite that builds `aw-swe` and runs it in protected-inputs mode
   over real SHA-1 and SHA-256 fixture commits. Each head changes

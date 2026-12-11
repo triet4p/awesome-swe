@@ -38,7 +38,13 @@ pub const VERIFIER_GRANTS: &str = "check:exceptions/grant-data";
 pub const VERIFIER_PIN: &str = "native:ruff:pin";
 /// Built-in file-budget ratchet routing key.
 pub const VERIFIER_BUDGET: &str = "check:file-budget/lines";
-/// Every verifier the shipped binary can actually run.
+/// Built-in new-import-cycle routing key for the Python floor.
+pub const VERIFIER_IMPORT_CYCLES: &str = "check:python/import-cycles";
+/// Built-in stage-to-CI mapping routing key for the Python floor.
+pub const VERIFIER_STAGE_MAPPING: &str = "check:python/stage-mapping";
+/// Built-in stale inline suppression routing key for the Python floor.
+pub const VERIFIER_STALE_NOQA: &str = "native:ruff/stale-noqa";
+/// Verifiers routed by the default doctor profile.
 pub const KNOWN_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
     VERIFIER_SCOPE,
@@ -46,6 +52,67 @@ pub const KNOWN_VERIFIERS: &[&str] = &[
     VERIFIER_PIN,
     VERIFIER_BUDGET,
 ];
+/// Verifiers routed only by the full (Python floor) doctor profile.
+pub const PYTHON_VERIFIERS: &[&str] = &[
+    VERIFIER_IMPORT_CYCLES,
+    VERIFIER_STAGE_MAPPING,
+    VERIFIER_STALE_NOQA,
+];
+/// Every verifier the shipped binary can run, default and Python floor.
+pub const ALL_VERIFIERS: &[&str] = &[
+    VERIFIER_SUPPRESSION,
+    VERIFIER_SCOPE,
+    VERIFIER_GRANTS,
+    VERIFIER_PIN,
+    VERIFIER_BUDGET,
+    VERIFIER_IMPORT_CYCLES,
+    VERIFIER_STAGE_MAPPING,
+    VERIFIER_STALE_NOQA,
+];
+
+/// Which catalog records a doctor invocation judges. The default
+/// profile judges only records bound to [`KNOWN_VERIFIERS`] and
+/// never acquires the Python floor tools; the full profile judges
+/// every record against [`ALL_VERIFIERS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DoctorProfile {
+    /// Records bound to the default-profile verifiers only.
+    #[default]
+    Legacy,
+    /// Every record, default and Python floor alike.
+    Full,
+}
+
+impl DoctorProfile {
+    /// Whether this profile judges `record`.
+    pub fn includes(self, record: &RuleRecord) -> bool {
+        match self {
+            Self::Legacy => KNOWN_VERIFIERS.contains(&record.verifier.as_str()),
+            Self::Full => true,
+        }
+    }
+
+    /// The verifier routing keys this profile can bind.
+    pub fn known_verifiers(self) -> &'static [&'static str] {
+        match self {
+            Self::Legacy => KNOWN_VERIFIERS,
+            Self::Full => ALL_VERIFIERS,
+        }
+    }
+
+    /// Lint options binding every verifier of this profile.
+    pub fn doctor_options(self) -> DoctorOptions {
+        DoctorOptions {
+            known_verifiers: self
+                .known_verifiers()
+                .iter()
+                .map(|v| (*v).to_string())
+                .collect(),
+            check_all_verifiers_bound: true,
+            existing_paths: None,
+        }
+    }
+}
 /// Consecutive applicable, completed, non-firing evaluations that
 /// make an active rule eligible to move to `dead`.
 pub const DEFAULT_RETIREMENT_WINDOW: u64 = 10;
@@ -299,9 +366,16 @@ fn collect_paths(dir: &Path, rel: &str, out: &mut BTreeSet<String>) {
     }
 }
 
-/// Lint `<root>/rules/*.toml` against `<root>/fixtures/`. Read-only;
+/// Lint `<root>/rules/*.toml` against `<root>/fixtures/`, judging
+/// only sources whose parsed record the profile includes. Read-only;
 /// an unreadable rules directory is one `missing-catalog` error.
-pub fn lint_catalog_at(root: &Path, options: &DoctorOptions) -> DoctorReport {
+/// A source that does not parse is always judged, so its parse
+/// diagnostics are never hidden behind a profile.
+pub fn lint_catalog_at_filtered(
+    root: &Path,
+    profile: DoctorProfile,
+    options: &DoctorOptions,
+) -> DoctorReport {
     let rules_dir = root.join("rules");
     let names = match toml_names(&rules_dir) {
         Ok(n) => n,
@@ -337,9 +411,100 @@ pub fn lint_catalog_at(root: &Path, options: &DoctorOptions) -> DoctorReport {
             }
         }
     }
+    sources.retain(|source| {
+        parse_record(source.name.clone(), &source.text)
+            .record
+            .is_none_or(|record| profile.includes(&record))
+    });
     let mut existing = BTreeSet::new();
     collect_paths(&root.join("fixtures"), "fixtures", &mut existing);
     let mut effective = options.clone();
     effective.existing_paths = Some(existing);
     lint_catalog_sources(&sources, &effective)
+}
+
+/// Lint `<root>/rules/*.toml` against `<root>/fixtures/` with no
+/// profile filter. Read-only; an unreadable rules directory is one
+/// `missing-catalog` error.
+pub fn lint_catalog_at(root: &Path, options: &DoctorOptions) -> DoctorReport {
+    lint_catalog_at_filtered(root, DoctorProfile::Full, options)
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+
+    fn record_text(id: &str, verifier: &str) -> String {
+        format!(
+            "id = \"{id}\"\nversion = 1\nkind = \"hard\"\nclaim = \"c\"\ntrigger = [\"python\"]\n\
+             applies = {{ include = [\"**/*.py\"] }}\nverifier = \"{verifier}\"\npredicate = \"p\"\n\
+             binding = {{ gate = \"CI\", required = true, severity = \"error\" }}\n\
+             precedence = \"floor\"\nverdict = \"code\"\nbypass = []\n\
+             fixtures = {{ red = \"fixtures/{id}/red\", green = \"fixtures/{id}/green\" }}\n\
+             evidence = []\nstatus = \"active\"\nowner = \"o\"\n"
+        )
+    }
+
+    fn source(id: &str, verifier: &str) -> CatalogSource {
+        CatalogSource {
+            name: format!("{id}.toml"),
+            text: record_text(id, verifier),
+        }
+    }
+
+    #[test]
+    fn legacy_profile_excludes_python_floor_records() {
+        let record = parse_record(
+            "DEP-001.toml",
+            &record_text("DEP-001", VERIFIER_IMPORT_CYCLES),
+        )
+        .record
+        .expect("record parses");
+        assert!(!DoctorProfile::Legacy.includes(&record));
+        assert!(DoctorProfile::Full.includes(&record));
+        assert_eq!(KNOWN_VERIFIERS.len(), 5);
+        assert_eq!(ALL_VERIFIERS.len(), 8);
+        assert_eq!(PYTHON_VERIFIERS.len(), 3);
+    }
+
+    #[test]
+    fn full_profile_binds_every_verifier_with_the_shipped_shape() {
+        let mut sources = vec![
+            source("SUP-001", VERIFIER_SUPPRESSION),
+            source("SCP-001", VERIFIER_SCOPE),
+            source("SUP-002", VERIFIER_GRANTS),
+            source("CFG-002", VERIFIER_PIN),
+            source("DEP-004", VERIFIER_BUDGET),
+            source("DEP-001", VERIFIER_IMPORT_CYCLES),
+            source("TST-006", VERIFIER_STAGE_MAPPING),
+            source("SUP-003", VERIFIER_STALE_NOQA),
+        ];
+        let options = DoctorProfile::Full.doctor_options();
+        let report = lint_catalog_sources(&sources, &options);
+        assert!(
+            !report.has_errors(),
+            "full profile lint of eight bound records: {:?}",
+            report.diagnostics
+        );
+        // The same eight under the legacy profile are not judged as
+        // python-floor records: only the five legacy bindings lint.
+        sources.retain(|s| {
+            parse_record(s.name.clone(), &s.text)
+                .record
+                .is_some_and(|r| DoctorProfile::Legacy.includes(&r))
+        });
+        assert_eq!(sources.len(), 5);
+        let legacy = lint_catalog_sources(&sources, &DoctorProfile::Legacy.doctor_options());
+        assert!(!legacy.has_errors(), "{:?}", legacy.diagnostics);
+    }
+
+    #[test]
+    fn full_profile_rejects_an_unbound_python_verifier() {
+        let sources = vec![source("SUP-001", VERIFIER_SUPPRESSION)];
+        let report = lint_catalog_sources(&sources, &DoctorProfile::Full.doctor_options());
+        assert!(report.has_code("orphan-check"));
+        assert!(report.diagnostics.iter().any(|d| {
+            d.code == "orphan-check" && d.path.as_deref() == Some(VERIFIER_IMPORT_CYCLES)
+        }));
+    }
 }

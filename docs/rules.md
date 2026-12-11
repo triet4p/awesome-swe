@@ -45,6 +45,35 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - checking only that a lock file exists instead of probing the executable that runs
 - probing one executable and spawning the check through a second PATH resolution
 
+## DEP-001
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | A new import edge in the head tree that closes a cycle in the declared Python import graph is a finding at the new import; a pre-existing cycle and a new edge that closes no cycle are not |
+| Trigger | python |
+| Applies (include) | \*\*/\*.py |
+| Applies (exclude) | — |
+| Verifier | check:python/import-cycles |
+| Predicate | the regular .py files under the import root declared at the base are indexed from both resolved trees (import and from-import, including relative forms); an edge present at the head but not at the base whose target reaches its source inside the head graph fires once at the new import, with the cycle path as evidence |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/DEP-001/red |
+| Fixtures (green) | fixtures/DEP-001/green |
+| Counters | — |
+
+### Bypass
+
+- closing a cycle only through a dynamic import the static graph does not claim to resolve
+- hiding the new edge behind a module outside the declared import root
+- re-stamping an unchanged cyclic edge as if it were new
+
 ## DEP-004
 
 | Field | Value |
@@ -160,3 +189,61 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - treating a grant-data-valid note as acceptance or a reviewer disposition
 - editing the grant, approval, or target in the worktree after the snapshot ref was chosen
 - naming a non-existent or renamed approval file that no longer resolves in the snapshot
+
+## SUP-003
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | An inline '# noqa: F401' that suppresses nothing under the Ruff version pinned at the base is a stale-suppression finding bound to that exact run; a needed suppression, and removing the unused import together with its suppression, are clean |
+| Trigger | python |
+| Applies (include) | \*\*/\*.py |
+| Applies (exclude) | — |
+| Verifier | native:ruff/stale-noqa |
+| Predicate | the shared Ruff lint run selected with F401,RUF100 at the base pin reports RUF100 for the inline form on a changed line; only that bound form is stamped SUP-003, while bare, wildcard, file-wide, mixed, off-region, or other-code forms keep their native diagnostic without stale coverage |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/SUP-003/red |
+| Fixtures (green) | fixtures/SUP-003/green |
+| Counters | — |
+
+### Bypass
+
+- moving a stale suppression onto a line the diff did not change
+- naming rule codes that do not match the underlying diagnostic
+- widening an inline suppression to a file-wide directive to escape the audit
+
+## TST-006
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | The declared Python test stage must map to the workflow job and step named at the base running the literal pytest collection for the same stage scope, and that collection must observe at least one node; an unmapped, mismatched, or empty stage is a finding, and scope that would need candidate import is incomplete rather than empty |
+| Trigger | python |
+| Applies (include) | \*\*/\*.py, \*\*/\*.txt |
+| Applies (exclude) | — |
+| Verifier | check:python/stage-mapping |
+| Predicate | the stage declared at the base (id, paths, workflow, job, step) is matched against the base workflow parsed as data: the job and step must exist and the step command must be the literal pytest invocation for the same stage scope; the declared text collection must then complete under the pinned pytest with no unsupported path and at least one observed node |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/TST-006/red |
+| Fixtures (green) | fixtures/TST-006/green |
+| Counters | — |
+
+### Bypass
+
+- naming a similar job or step whose command collects a different scope
+- substituting a reusable-workflow or expression step for the literal pytest command
+- claiming collection from a static scan of test files instead of the observed pytest result

@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::io::Read as _;
 use std::path::Path;
 use std::process::ExitCode;
+mod coverage;
 
 const USAGE: &str = "\
 Usage: aw-swe <command> [options]
@@ -15,7 +16,7 @@ Commands:
   aw-swe scope check --task <id> --scope-ref <approved-oid> [--head <head>] [--json]
   aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>]
              [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>]
-             [--json]
+             [--coverage --changed <base> [--head <head>]] [--json]
   aw-swe --help
 
 check:
@@ -67,7 +68,8 @@ doctor:
   Lints a catalog snapshot (default: the current directory as product root,
   holding rules/ and fixtures/), replays every active rule's red/green
   fixtures through the same bindings as check, and reports diagnostics.
-  The snapshot is only read, never modified.
+  The default profile judges only the default-verifier records and never
+  acquires Python floor tools. The snapshot is only read, never modified.
   --catalog <root>          Product root to lint and replay (default: current directory).
   --previous-catalog <root> Previous product root; lifecycle transitions from
                             it to the current catalog are validated.
@@ -81,6 +83,10 @@ doctor:
   --exceptions-ref <ref>    Commit supplying the exceptions snapshot; resolved once
                             and read from that commit, never the worktree or HEAD.
   --json                    Print diagnostics and fixture replays as JSON.
+  --coverage                Evaluate Python coverage over one pair instead of
+                            replaying fixtures. Requires --changed.
+  --changed <base>          Base rev for --coverage; bindings are read there.
+  --head <head>             Head rev for --coverage (default HEAD).
 
 Exit codes:
   check / scope check:  0 pass, 1 a required run completed with blocking
@@ -96,6 +102,9 @@ Exit codes:
                         complete or an exceptions snapshot could not be
                         resolved/read; 2 takes precedence over 1. Usage
                         errors (including an unpaired exceptions flag) exit 2.
+                        With --coverage: 0 every Python axis covered, 1
+                        catalog lint errors, 2 any axis gap or an
+                        incomplete mandatory session; 2 takes precedence.
 ";
 
 #[derive(Debug, PartialEq)]
@@ -145,6 +154,9 @@ struct DoctorArgs {
     counters: Option<String>,
     exceptions: Option<String>,
     exceptions_ref: Option<String>,
+    coverage: bool,
+    changed: Option<String>,
+    head: Option<String>,
     json: bool,
 }
 
@@ -435,6 +447,9 @@ fn parse_doctor(args: &[OsString]) -> Result<Command, String> {
     let mut counters: Option<String> = None;
     let mut exceptions: Option<String> = None;
     let mut exceptions_ref: Option<String> = None;
+    let mut coverage = false;
+    let mut changed: Option<String> = None;
+    let mut head: Option<String> = None;
     let mut json = false;
 
     let mut index = 0;
@@ -471,6 +486,22 @@ fn parse_doctor(args: &[OsString]) -> Result<Command, String> {
                 exceptions_ref = Some(value_at(args, index + 1, "--exceptions-ref")?);
                 index += 1;
             }
+            "--coverage" => {
+                if coverage {
+                    return Err("repeated `--coverage`; pass it at most once".to_string());
+                }
+                coverage = true;
+            }
+            "--changed" => {
+                take_once(&mut changed, "--changed")?;
+                changed = Some(value_at(args, index + 1, "--changed")?);
+                index += 1;
+            }
+            "--head" => {
+                take_once(&mut head, "--head")?;
+                head = Some(value_at(args, index + 1, "--head")?);
+                index += 1;
+            }
             "--json" => {
                 if json {
                     return Err("repeated `--json`; pass it at most once".to_string());
@@ -491,12 +522,22 @@ fn parse_doctor(args: &[OsString]) -> Result<Command, String> {
         return Err("`--exceptions` and `--exceptions-ref` must be given together".to_string());
     }
 
+    if coverage && changed.is_none() {
+        return Err("`--coverage` requires `--changed <base>`".to_string());
+    }
+    if !coverage && (changed.is_some() || head.is_some()) {
+        return Err("`--changed` and `--head` are only valid with `--coverage`".to_string());
+    }
+
     Ok(Command::Doctor(DoctorArgs {
         catalog,
         previous_catalog,
         counters,
         exceptions,
         exceptions_ref,
+        coverage,
+        changed,
+        head,
         json,
     }))
 }
@@ -621,6 +662,11 @@ fn init_scope(args: &ScopeInitArgs) -> ExitCode {
 }
 
 fn run_doctor(args: &DoctorArgs) -> ExitCode {
+    if args.coverage {
+        let base = args.changed.as_deref().expect("validated by parse_doctor");
+        let head = args.head.as_deref().unwrap_or("HEAD");
+        return coverage::run(base, head, args.json);
+    }
     let catalog = args.catalog.as_deref().unwrap_or(".");
     let previous = args.previous_catalog.as_deref().map(Path::new);
     let counters = args.counters.as_deref().map(Path::new);
@@ -1016,12 +1062,36 @@ mod tests {
                 counters: None,
                 exceptions: None,
                 exceptions_ref: None,
+                coverage: false,
+                changed: None,
+                head: None,
                 json: false,
             }))
         );
         // The exceptions pair must be given together, either half alone fails.
         assert!(parse(&args(&["doctor", "--exceptions", "grants.toml"])).is_err());
         assert!(parse(&args(&["doctor", "--exceptions-ref", "abc123"])).is_err());
+        // Coverage requires its pair; the pair requires coverage.
+        assert!(parse(&args(&["doctor", "--coverage"])).is_err());
+        assert!(parse(&args(&["doctor", "--changed", "base"])).is_err());
+        assert!(parse(&args(&["doctor", "--head", "head"])).is_err());
+        match parse(&args(&[
+            "doctor",
+            "--coverage",
+            "--changed",
+            "base",
+            "--head",
+            "head",
+            "--json",
+        ])) {
+            Ok(Command::Doctor(parsed)) => {
+                assert!(parsed.coverage);
+                assert_eq!(parsed.changed.as_deref(), Some("base"));
+                assert_eq!(parsed.head.as_deref(), Some("head"));
+                assert!(parsed.json);
+            }
+            other => panic!("expected doctor coverage, got {other:?}"),
+        }
     }
 
     #[test]

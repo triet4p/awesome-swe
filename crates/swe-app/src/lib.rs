@@ -16,6 +16,7 @@ pub mod base_bindings;
 pub mod file_budget;
 pub mod protected_inputs;
 pub mod protected_review;
+pub mod python_coverage;
 pub mod python_floor;
 pub mod registry;
 pub mod scope;

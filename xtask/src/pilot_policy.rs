@@ -5,9 +5,9 @@
 //! binary over the grant-data, Ruff-pin, and file-budget cases.
 //! Every case asserts its exit code plus the JSON evidence
 //! (findings, runs, diagnostics, replays, counters), not just an
-//! exit status. The shipped catalog must hold exactly the five
-//! active records and the generated rule docs must byte-match a
-//! fresh render.
+//! exit status. The shipped catalog must hold exactly the eight active
+//! records (the five default-profile records plus the three Python floor
+//! records) and the generated rule docs must byte-match a fresh render.
 //!
 //! Exit codes: 0 when every assertion matched, 1 when evidence
 //! mismatched (a wrong consumer exit or payload, a drifted
@@ -31,9 +31,9 @@ use swe_registry::{Status, parse_record};
 
 use crate::docs;
 use crate::pilot_policy_cases::{
-    ACTIVE_IDS, SAMPLE, assert_budget_run, assert_ruff, assert_ruff_incomplete, budget_lines,
-    check_at, doctor_at, doctor_outcome, fresh_catalog, materialize, mutate, rule_text, tracked,
-    write_rule,
+    ACTIVE_IDS, ALL_IDS, SAMPLE, assert_budget_run, assert_ruff, assert_ruff_incomplete,
+    budget_lines, check_at, doctor_at, doctor_outcome, fresh_catalog, materialize, mutate,
+    rule_text, tracked, write_rule,
 };
 use crate::release_support::{
     GitRepo, ScratchGuard, Services, Suite, base_command, build_aw_swe, checked_tools, diag_codes,
@@ -102,14 +102,27 @@ pub(crate) fn run_prepared(services: &Services) -> Result<Suite, String> {
 
 pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result<(), String> {
     let expected_files: Vec<String> = ACTIVE_IDS.iter().map(|id| format!("{id}.toml")).collect();
+    let all_files: Vec<String> = ALL_IDS.iter().map(|id| format!("{id}.toml")).collect();
 
     let embedded_names: Vec<String> = swe_registry::embedded_catalog()
         .iter()
         .map(|(name, _)| name.to_string())
         .collect();
+    let legacy_of = |names: &[String]| {
+        names
+            .iter()
+            .filter(|name| ACTIVE_IDS.contains(&name.trim_end_matches(".toml")))
+            .cloned()
+            .collect::<Vec<String>>()
+    };
     suite.check(
         "catalog-embedded-exact-five",
-        embedded_names == expected_files,
+        legacy_of(&embedded_names) == expected_files,
+        &format!("embedded catalog: {embedded_names:?}"),
+    );
+    suite.check(
+        "catalog-embedded-exact-eight",
+        embedded_names == all_files,
         &format!("embedded catalog: {embedded_names:?}"),
     );
 
@@ -131,47 +144,41 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
     on_disk.sort();
     suite.check(
         "catalog-on-disk-exact-five",
-        on_disk == expected_files,
+        legacy_of(&on_disk) == expected_files,
+        &format!("rules on disk: {on_disk:?}"),
+    );
+    suite.check(
+        "catalog-on-disk-exact-eight",
+        on_disk == all_files,
         &format!("rules on disk: {on_disk:?}"),
     );
 
     // Every shipped record is active, parses without errors, and
     // matches its expected kind, verifier, and binding exactly.
-    let expected: [(&str, &str, &str, &str, bool, &str); 5] = [
-        ("CFG-002", "hard", "native:ruff:pin", "CI", true, "error"),
-        (
-            "DEP-004",
-            "advisory",
-            "check:file-budget/lines",
-            "fast",
-            false,
-            "advisory",
-        ),
-        (
-            "SCP-001",
-            "hard",
-            "check:scope/paths",
-            "pre-commit",
-            true,
-            "error",
-        ),
-        (
-            "SUP-001",
-            "hard",
-            "check:suppression/bare",
-            "pre-commit",
-            true,
-            "error",
-        ),
-        (
-            "SUP-002",
-            "protocol",
-            "check:exceptions/grant-data",
-            "doctor",
-            false,
-            "warning",
-        ),
-    ];
+    // Columns: id|kind|verifier|gate|required|severity.
+    const EXPECTED: &str = "CFG-002|hard|native:ruff:pin|CI|true|error\n\
+        DEP-001|hard|check:python/import-cycles|CI|true|error\n\
+        DEP-004|advisory|check:file-budget/lines|fast|false|advisory\n\
+        SCP-001|hard|check:scope/paths|pre-commit|true|error\n\
+        SUP-001|hard|check:suppression/bare|pre-commit|true|error\n\
+        SUP-002|protocol|check:exceptions/grant-data|doctor|false|warning\n\
+        SUP-003|hard|native:ruff/stale-noqa|CI|true|error\n\
+        TST-006|hard|check:python/stage-mapping|CI|true|error";
+    let expected: Vec<(&str, &str, &str, &str, bool, &str)> = EXPECTED
+        .lines()
+        .map(|line| {
+            let fields: Vec<&str> = line.split('|').collect();
+            assert_eq!(fields.len(), 6, "expected row shape: {line}");
+            (
+                fields[0],
+                fields[1],
+                fields[2],
+                fields[3],
+                fields[4] == "true",
+                fields[5],
+            )
+        })
+        .collect();
     let mut active_ok = true;
     let mut detail = String::new();
     for (name, text) in swe_registry::embedded_catalog() {
