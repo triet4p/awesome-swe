@@ -82,6 +82,18 @@
   stay incomplete without hiding measured findings, and an
   unprovisioned pinned Pyright or Python interpreter fails the
   suite preflight (exit `2`) instead of skipping cases.
+- Added `cargo xtask release-check edge-policy`, a standalone suite
+  that builds `aw-swe` and runs it in protected-inputs mode and
+  through `doctor --coverage` over real fixture commits. The
+  tracked `DEP-002` Python fixtures merged onto the Python floor
+  fixture policy prove the denied and allowed import neighbors,
+  base-bound topology against a widening head policy, and an
+  unreadable import graph as an incomplete required run; a
+  scratch copy of this workspace's own tracked manifests under
+  the real dogfood declaration proves the denied and allowed
+  dependency neighbors and an unchanged graph. An unprovisioned
+  pinned Pyright or Python interpreter fails the suite preflight
+  (exit `2`) instead of skipping cases.
 - Added `cargo xtask release-check pilot`, which builds `aw-swe` from
   the checkout and verifies the tracked `SUP-001` pilot cases from
   real commits against direct native Ruff runs. It exits with code

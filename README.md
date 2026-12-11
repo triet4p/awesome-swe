@@ -366,9 +366,11 @@ cargo xtask release-check pilot
 
 `cargo xtask release-check pilot-policy` runs the policy suite. It
 builds `aw-swe` from this checkout, checks that the shipped catalog
-holds exactly the five active records and that `docs/rules.md`
-byte-matches a fresh render, and runs the real binary over real
-commits built from the tracked `SUP-002`, `CFG-002`, and `DEP-004`
+holds exactly the nine active records (the five default-profile
+records, the three Python floor records, and the edge-policy
+record) and that `docs/rules.md` byte-matches a fresh render, and
+runs the real binary over real commits built from the tracked
+`SUP-002`, `CFG-002`, and `DEP-004`
 fixtures: grant shape, reference, and expiry as data only; the
 pinned Ruff invocation, including a wrong-version Ruff first on
 `PATH` and a missing Ruff; and the file-budget ratchet, where an
@@ -461,6 +463,36 @@ above or of the hosted gate job below.
 
 ```powershell
 cargo xtask release-check python-floor
+```
+
+`cargo xtask release-check edge-policy` runs the standalone
+declared-edge suite. It builds `aw-swe` once from this checkout
+and runs it in `--protected-inputs` mode and through
+`doctor --coverage` over real fixture commits: the Python graph
+over the tracked `fixtures/DEP-002/` modules with the tracked
+edge-policy fragment merged onto the Python floor fixture
+policy, and the Cargo graph over a scratch copy of this
+workspace's own tracked root and member manifests under the
+real dogfood declaration. The cases prove a denied Python
+import and its allowed neighbor, a head policy that widens the
+denied edge (base topology still governs, approved review only
+downgrades the drift), an unparseable module as an incomplete
+required run, and the workspace's own denied and allowed
+dependency neighbors plus an unchanged graph. It needs Git,
+the pinned Ruff first on `PATH`, a wrong-version Ruff through
+`AW_SWE_TEST_WRONG_RUFF`, the pinned Pyright on `PATH`, and the
+pinned pytest interpreter named absolutely through
+`AW_SWE_PYTHON`; it never downloads tools or runs Cargo on a
+candidate. It exits with code `0` only when every case ran and
+matched its expected exit and JSON evidence, with code `1`
+when evidence mismatched, and with code `2` when a case could
+not be built or run at all, including an unprovisioned pinned
+Pyright or Python interpreter at preflight. It is a standalone
+suite: it is not part of the `r1` aggregate above or of the
+hosted gate job below.
+
+```powershell
+cargo xtask release-check edge-policy
 ```
 
 Any other input — an unknown subcommand or suite (for example

@@ -110,7 +110,7 @@ pub(crate) fn run_prepared(services: &Services) -> Result<Suite, String> {
 /// Success needs exit 0 and the exact version token on the first
 /// output line; later notice lines carry no version claim. Any
 /// failure is infrastructure, never a skipped case.
-fn checked_pyright() -> Result<PathBuf, String> {
+pub(crate) fn checked_pyright() -> Result<PathBuf, String> {
     let exe = resolve_tool("pyright").ok_or_else(|| {
         format!(
             "pinned Pyright {PYRIGHT_VERSION} not found on PATH; provision it and put it on PATH"
@@ -143,7 +143,7 @@ fn checked_pyright() -> Result<PathBuf, String> {
 /// Resolve the runner Python interpreter from `AW_SWE_PYTHON`
 /// (an existing absolute path) and probe the pinned pytest
 /// version through it. Any failure is infrastructure.
-fn checked_python() -> Result<PathBuf, String> {
+pub(crate) fn checked_python() -> Result<PathBuf, String> {
     let supplied = env::var_os("AW_SWE_PYTHON")
         .filter(|value| !value.is_empty())
         .ok_or_else(|| {

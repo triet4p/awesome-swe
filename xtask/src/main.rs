@@ -1,5 +1,7 @@
 mod docs;
 mod doctor_cases;
+mod edge_policy;
+mod edge_policy_cases;
 mod pilot;
 mod pilot_policy;
 mod pilot_policy_cases;
@@ -13,10 +15,11 @@ mod scope_registry;
 mod scope_registry_cases;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check scope-registry\n       cargo xtask docs rules [--check]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check edge-policy\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check scope-registry\n       cargo xtask docs rules [--check]";
 
 enum Decision {
     Help,
+    EdgePolicy,
     Pilot,
     PilotPolicy,
     R1,
@@ -31,6 +34,7 @@ fn decide(args: &[OsString]) -> Decision {
     let texts: Vec<Option<&str>> = args.iter().map(|arg| arg.to_str()).collect();
     match texts.as_slice() {
         [] | [Some("--help")] => Decision::Help,
+        [Some("release-check"), Some("edge-policy")] => Decision::EdgePolicy,
         [Some("release-check"), Some("pilot")] => Decision::Pilot,
         [Some("release-check"), Some("pilot-policy")] => Decision::PilotPolicy,
         [Some("release-check"), Some("scope-registry")] => Decision::ScopeRegistry,
@@ -44,10 +48,11 @@ fn decide(args: &[OsString]) -> Decision {
             extra.unwrap_or("invalid UTF-8 argument")
         )),
         [Some("release-check")] => Decision::Unsupported(
-            "missing suite; expected `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, or `scope-registry`"
+            "missing suite; expected `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, or `scope-registry`"
                 .to_string(),
         ),
-        [Some("release-check"), Some("pilot"), extra, ..]
+        [Some("release-check"), Some("edge-policy"), extra, ..]
+        | [Some("release-check"), Some("pilot"), extra, ..]
         | [Some("release-check"), Some("pilot-policy"), extra, ..]
         | [Some("release-check"), Some("r1"), extra, ..]
         | [Some("release-check"), Some("protected-inputs"), extra, ..]
@@ -59,7 +64,7 @@ fn decide(args: &[OsString]) -> Decision {
             ))
         }
         [Some("release-check"), Some(suite)] => Decision::Unsupported(format!(
-            "unknown suite `{suite}`; expected `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, or `scope-registry`"
+            "unknown suite `{suite}`; expected `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, or `scope-registry`"
         )),
         [Some("release-check"), None, ..] => {
             Decision::Unsupported("invalid suite argument".to_string())
@@ -86,6 +91,7 @@ fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     match decide(&args) {
         Decision::Help => println!("{USAGE}"),
+        Decision::EdgePolicy => std::process::exit(edge_policy::run()),
         Decision::Pilot => std::process::exit(pilot::run()),
         Decision::PilotPolicy => std::process::exit(pilot_policy::run()),
         Decision::R1 => std::process::exit(r1::run()),
