@@ -419,6 +419,31 @@ not part of the `r1` aggregate above or of the hosted gate job below.
 cargo xtask release-check protected-inputs
 ```
 
+`cargo xtask release-check python-floor` runs the standalone Python
+floor suite. It builds `aw-swe` once from this checkout and runs it
+in `--protected-inputs` mode and through `doctor --coverage` over
+real fixture commits whose base declares the `[python_floor]`
+subsection: the tracked `fixtures/DEP-001/`, `fixtures/TST-006/`,
+and `fixtures/SUP-003/` overlays (plus the tracked `SUP-001` cases)
+prove the import-cycle, stage-mapping and text-collection,
+stale-suppression, format, and typed legs, the base pin and base
+declaration against head drift, and deliberately broken
+Pyright/Python/Ruff environments over pairs that otherwise pass.
+It needs Git, the pinned Ruff first on `PATH`, a wrong-version
+Ruff through `AW_SWE_TEST_WRONG_RUFF`, the pinned Pyright on
+`PATH`, and the pinned pytest interpreter named absolutely
+through `AW_SWE_PYTHON`; it never downloads tools. It exits with
+code `0` only when every case ran and matched its expected exit
+and JSON evidence, with code `1` when evidence mismatched, and
+with code `2` when a case could not be built or run at all,
+including an unprovisioned pinned Pyright or Python interpreter.
+It is a standalone suite: it is not part of the `r1` aggregate
+above or of the hosted gate job below.
+
+```powershell
+cargo xtask release-check python-floor
+```
+
 Any other input — an unknown subcommand or suite (for example
 `cargo xtask release-check bogus`), or extra arguments — writes a
 diagnostic naming the unsupported input plus usage to stderr, writes

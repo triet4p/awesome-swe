@@ -61,6 +61,17 @@
   case ran and matched, with code `1` on evidence mismatch, and
   with code `2` when a case could not be built or run, including
   an unset `AW_SWE_TEST_WRONG_RUFF`.
+- Added `cargo xtask release-check python-floor`, a standalone suite
+  that builds `aw-swe` and runs it in protected-inputs mode and
+  through `doctor --coverage` over real fixture commits whose base
+  declares the Python floor. The tracked `DEP-001`, `TST-006`, and
+  `SUP-003` fixture overlays (with the tracked `SUP-001` cases)
+  prove the import-cycle, stage-mapping and text-collection,
+  stale-suppression, format, and typed legs against base-bound
+  pins and declarations; deliberately broken tool environments
+  stay incomplete without hiding measured findings, and an
+  unprovisioned pinned Pyright or Python interpreter fails the
+  suite preflight (exit `2`) instead of skipping cases.
 - Added `cargo xtask release-check pilot`, which builds `aw-swe` from
   the checkout and verifies the tracked `SUP-001` pilot cases from
   real commits against direct native Ruff runs. It exits with code

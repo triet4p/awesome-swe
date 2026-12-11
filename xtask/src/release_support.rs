@@ -85,6 +85,12 @@ pub(crate) struct Services {
     pub(crate) pinned_ruff_exe: PathBuf,
     pub(crate) wrong_ruff_exe: PathBuf,
     pub(crate) scratch_root: PathBuf,
+    /// Pinned Pyright executable validated during the Python floor
+    /// suite preflight; `None` for suites that never opt in.
+    pub(crate) pyright_exe: Option<PathBuf>,
+    /// Runner Python interpreter validated during the Python floor
+    /// suite preflight; `None` for suites that never opt in.
+    pub(crate) python_exe: Option<PathBuf>,
 }
 
 /// External tools resolved and probed once for a suite run. The
@@ -137,6 +143,8 @@ pub(crate) fn services_for(
         pinned_ruff_exe: tools.pinned_ruff_exe.clone(),
         wrong_ruff_exe,
         scratch_root,
+        pyright_exe: None,
+        python_exe: None,
     }
 }
 
