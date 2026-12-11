@@ -16,11 +16,24 @@
 //! and run it with a host-built config over that type root (see
 //! [`pyright`]). The Ruff entry points above are unchanged and do
 //! not claim a type result.
+//!
+//! Text collection is coordinated separately again, over
+//! requested text files rather than a type root:
+//! [`run_collection`] and its variants drive the pinned pytest
+//! through the interpreter named by `AW_SWE_PYTHON`, staging
+//! only regular text files for native doctest collection (see
+//! [`pytest`]). Module paths that would need candidate import
+//! to collect are reported by that run as unsupported gaps.
 
 #[path = "pyright.rs"]
 pub mod pyright;
 
 pub use pyright::{PYRIGHT_VERSION, PyrightDiagnostic, PyrightRun};
+
+#[path = "pytest.rs"]
+pub mod pytest;
+
+pub use pytest::{PYTEST_VERSION, PytestRun};
 
 use std::env;
 use std::path::{Path, PathBuf};
@@ -169,6 +182,80 @@ pub fn run_typed_with_path_entries_and_expected_version(
         type_root,
         config_root,
     )
+}
+/// Run native pytest text collection over `targets` (relative to
+/// `snapshot_root`), staging copies under `staging_root` and
+/// driving the embedded pinned pytest through the interpreter
+/// named by the `AW_SWE_PYTHON` environment variable.
+pub fn run_collection(snapshot_root: &Path, targets: &[PathBuf], staging_root: &Path) -> PytestRun {
+    pytest::run_collection_core(
+        env_interpreter().as_deref(),
+        pytest::PYTEST_VERSION,
+        snapshot_root,
+        targets,
+        staging_root,
+    )
+}
+
+/// [`run_collection`] through an explicit interpreter instead of
+/// the `AW_SWE_PYTHON` environment variable.
+pub fn run_collection_with_interpreter(
+    interpreter: &Path,
+    snapshot_root: &Path,
+    targets: &[PathBuf],
+    staging_root: &Path,
+) -> PytestRun {
+    pytest::run_collection_core(
+        Some(interpreter),
+        pytest::PYTEST_VERSION,
+        snapshot_root,
+        targets,
+        staging_root,
+    )
+}
+
+/// [`run_collection`] against a caller-supplied expected version
+/// instead of the embedded pin.
+pub fn run_collection_with_expected_version(
+    expected_version: &str,
+    snapshot_root: &Path,
+    targets: &[PathBuf],
+    staging_root: &Path,
+) -> PytestRun {
+    pytest::run_collection_core(
+        env_interpreter().as_deref(),
+        expected_version,
+        snapshot_root,
+        targets,
+        staging_root,
+    )
+}
+
+/// [`run_collection_with_interpreter`] against a caller-supplied
+/// expected version instead of the embedded pin.
+pub fn run_collection_with_interpreter_and_expected_version(
+    interpreter: &Path,
+    expected_version: &str,
+    snapshot_root: &Path,
+    targets: &[PathBuf],
+    staging_root: &Path,
+) -> PytestRun {
+    pytest::run_collection_core(
+        Some(interpreter),
+        expected_version,
+        snapshot_root,
+        targets,
+        staging_root,
+    )
+}
+
+/// The runner-provided interpreter named by `AW_SWE_PYTHON`, or
+/// `None` when the variable is unset or empty.
+fn env_interpreter() -> Option<PathBuf> {
+    match env::var_os("AW_SWE_PYTHON") {
+        Some(value) if !value.is_empty() => Some(PathBuf::from(value)),
+        _ => None,
+    }
 }
 /// Ruff resolved and probed once; lint and format share both the
 /// executable and the observed version, and nothing else runs.
