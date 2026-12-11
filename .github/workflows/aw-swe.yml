@@ -28,7 +28,7 @@ jobs:
         run: |
           git init -q --object-format=sha256 .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -c protocol.version=2 -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(echo -n "x-access-token:$GITHUB_TOKEN" | base64)" fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "$GITHUB_REF"
+          git -c protocol.version=2 -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(echo -n "x-access-token:$GITHUB_TOKEN" | base64 -w0)" fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "$GITHUB_REF"
           git checkout --force --quiet FETCH_HEAD
 
       - name: Set up Python 3.12
