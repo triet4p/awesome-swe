@@ -5,10 +5,11 @@
 //! binary over the grant-data, Ruff-pin, and file-budget cases.
 //! Every case asserts its exit code plus the JSON evidence
 //! (findings, runs, diagnostics, replays, counters), not just an
-//! exit status. The shipped catalog must hold exactly the thirteen
+//! exit status. The shipped catalog must hold exactly the fourteen
 //! active records (the five default-profile records, the three Python
-//! floor records, the edge-policy record, and the four change-hygiene
-//! records) and the generated rule docs must byte-match a fresh render.
+//! floor records, the edge-policy record, the four change-hygiene
+//! records, and the schema-description record) and the generated
+//! rule docs must byte-match a fresh render.
 //!
 //! Exit codes: 0 when every assertion matched, 1 when evidence
 //! mismatched (a wrong consumer exit or payload, a drifted
@@ -122,7 +123,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
         &format!("embedded catalog: {embedded_names:?}"),
     );
     suite.check(
-        "catalog-embedded-exact-thirteen",
+        "catalog-embedded-exact-fourteen",
         embedded_names == all_files,
         &format!("embedded catalog: {embedded_names:?}"),
     );
@@ -149,7 +150,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
         &format!("rules on disk: {on_disk:?}"),
     );
     suite.check(
-        "catalog-on-disk-exact-thirteen",
+        "catalog-on-disk-exact-fourteen",
         on_disk == all_files,
         &format!("rules on disk: {on_disk:?}"),
     );
@@ -161,6 +162,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
         DEP-001|hard|check:python/import-cycles|CI|true|error\n\
         DEP-002|hard|check:dependency/edge-policy|CI|true|error\n\
         DEP-004|advisory|check:file-budget/lines|fast|false|advisory\n\
+        DOC-005|hard|check:schema/description|CI|true|error\n\
         HYG-001|hard|check:change/absolute-paths|CI|true|error\n\
         HYG-002|hard|native:gitleaks/secret-scan|CI|true|error\n\
         HYG-004|hard|check:change/tracked-paths|CI|true|error\n\

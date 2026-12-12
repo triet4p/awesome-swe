@@ -15,11 +15,12 @@ pub use doctor::{
     DoctorReport, FixtureReceipt, Grant, GrantExpiry, GrantParse, HYGIENE_VERIFIERS,
     KNOWN_VERIFIERS, PYTHON_VERIFIERS, RetirementEvidence, SpanFinding, SpanResolution,
     TransitionContext, VERIFIER_ABSOLUTE_PATHS, VERIFIER_BUDGET, VERIFIER_COMMIT_BUDGET,
-    VERIFIER_EDGE_POLICY, VERIFIER_GRANTS, VERIFIER_IMPORT_CYCLES, VERIFIER_PIN, VERIFIER_SCOPE,
-    VERIFIER_SECRET_SCAN, VERIFIER_STAGE_MAPPING, VERIFIER_STALE_NOQA, VERIFIER_SUPPRESSION,
-    VERIFIER_TRACKED_PATHS, grant_shape_valid, lint_catalog_at, lint_catalog_at_filtered,
-    lint_catalog_sources, parse_grants, promotion_diagnostics, resolve_spans,
-    validate_against_previous, validate_grant_shape, validate_transition,
+    VERIFIER_EDGE_POLICY, VERIFIER_GRANTS, VERIFIER_IMPORT_CYCLES, VERIFIER_PIN,
+    VERIFIER_SCHEMA_DESCRIPTION, VERIFIER_SCOPE, VERIFIER_SECRET_SCAN, VERIFIER_STAGE_MAPPING,
+    VERIFIER_STALE_NOQA, VERIFIER_SUPPRESSION, VERIFIER_TRACKED_PATHS, grant_shape_valid,
+    lint_catalog_at, lint_catalog_at_filtered, lint_catalog_sources, parse_grants,
+    promotion_diagnostics, resolve_spans, validate_against_previous, validate_grant_shape,
+    validate_transition,
 };
 pub use record::{
     Applies, Binding, Diagnostic, Fixtures, Kind, ParsedRecord, Precedence, RuleRecord, Severity,

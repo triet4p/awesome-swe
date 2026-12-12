@@ -132,6 +132,36 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - replacing the file with a symlink or gitlink, which is skipped as a non-regular entry
 - growing a file only in the worktree, which neither resolved commit contains
 
+## DOC-005
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | Every required field of a JSON Schema export explicitly registered in the base \[schema_description\] policy must carry a non-empty description in the head artifact at that exact path, including nested fields reached through $defs and references; paths the base does not register and optional fields are not judged, and a required field whose own schema has no non-blank string description is a finding |
+| Trigger | python |
+| Applies (include) | \*\*/\*.json |
+| Applies (exclude) | — |
+| Verifier | check:schema/description |
+| Predicate | each exact path declared at the base is read as a regular blob from the head, changed or not, and judged as a JSON Schema: at every reached schema node, each name in required must have a same-node properties schema whose description is a string with non-whitespace characters, reported once per field at the head path with the field JSON Pointer; an artifact outside the supported profile, a missing or non-regular blob, or an unloadable base binding or record is incomplete (exit 2), never covered. No exporter, candidate code, or native tool is run, and the presence of a description makes no claim about prose quality, export freshness, or schema validity beyond the traversed profile |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/DOC-005/red |
+| Fixtures (green) | fixtures/DOC-005/green |
+| Counters | — |
+
+### Bypass
+
+- registering only the exports that already comply and leaving a non-compliant export unregistered
+- putting a description on the referencing property or a sibling annotation instead of the required field's own schema
+- moving the red export to an unregistered path, or rewriting the registered path at head instead of the base
+- dropping a field from required while the exported contract still sends it
+
 ## HYG-001
 
 | Field | Value |

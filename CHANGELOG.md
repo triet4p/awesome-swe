@@ -59,6 +59,20 @@
   secret findings are always redacted. Without the declaration the
   protected check is unchanged and acquires no scanner, and the
   default doctor profile still replays only its five records.
+- Added the opt-in `DOC-005` registered-schema rule
+  (`check:schema/description`, hard, CI required/error) inside
+  protected-inputs mode: a `[schema_description]` declaration in the
+  base `.swe/policy.toml` registers exact `.json` paths whose required
+  fields must carry a non-empty description in the head artifact,
+  including nested fields reached through `$defs`. Each registered
+  path runs as one required `doc-005:schema-description` run read from
+  the head tree; a required field without a non-blank same-node
+  description blocks (`1`), while a missing, unreadable, malformed, or
+  out-of-profile artifact or an unloadable base binding stays
+  incomplete (`2`). Without the declaration there is no run or
+  finding, no exporter or candidate code is run, and the full doctor
+  profile now routes fourteen active records while the default
+  profile still replays only its five records.
 - Added `cargo xtask release-check change-hygiene`, a standalone
   suite that builds `aw-swe` and runs it in protected-inputs mode
   (and through `doctor --coverage` where a case combines the

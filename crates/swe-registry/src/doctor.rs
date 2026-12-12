@@ -61,6 +61,10 @@ pub const VERIFIER_SECRET_SCAN: &str = "native:gitleaks/secret-scan";
 /// Built-in denied tracked-destination routing key, bound by the
 /// full profile only.
 pub const VERIFIER_TRACKED_PATHS: &str = "check:change/tracked-paths";
+/// Built-in registered schema-description routing key, bound by
+/// the full profile only; activation stays with the base opt-in
+/// declaration, so the legacy profile neither routes nor replays it.
+pub const VERIFIER_SCHEMA_DESCRIPTION: &str = "check:schema/description";
 /// Verifiers routed by the default doctor profile.
 pub const KNOWN_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
@@ -87,8 +91,8 @@ pub const HYGIENE_VERIFIERS: &[&str] = &[
     VERIFIER_TRACKED_PATHS,
 ];
 /// Every verifier the shipped binary can run: the legacy five, the
-/// three Python floor axes, the declared-edge topology check, and
-/// the four change-hygiene axes.
+/// three Python floor axes, the declared-edge topology check, the
+/// four change-hygiene axes, and the opt-in schema-description check.
 pub const ALL_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
     VERIFIER_SCOPE,
@@ -103,6 +107,7 @@ pub const ALL_VERIFIERS: &[&str] = &[
     VERIFIER_ABSOLUTE_PATHS,
     VERIFIER_SECRET_SCAN,
     VERIFIER_TRACKED_PATHS,
+    VERIFIER_SCHEMA_DESCRIPTION,
 ];
 
 /// Which catalog records a doctor invocation judges. The default
@@ -115,8 +120,8 @@ pub enum DoctorProfile {
     /// Records bound to the default-profile verifiers only.
     #[default]
     Legacy,
-    /// Every record: legacy, Python floor, edge policy, and change
-    /// hygiene alike.
+    /// Every record: legacy, Python floor, edge policy, change
+    /// hygiene, and schema description alike.
     Full,
 }
 
@@ -524,7 +529,33 @@ mod profile_tests {
                 .contains(&VERIFIER_EDGE_POLICY)
         );
         assert_eq!(KNOWN_VERIFIERS.len(), 5);
-        assert_eq!(ALL_VERIFIERS.len(), 13);
+        assert_eq!(ALL_VERIFIERS.len(), 14);
+        let schema = parse_record(
+            "DOC-005.toml",
+            &record_text("DOC-005", VERIFIER_SCHEMA_DESCRIPTION),
+        )
+        .record
+        .expect("schema-description record parses");
+        assert!(
+            !DoctorProfile::Legacy.includes(&schema),
+            "legacy profile must not receive the DOC-005 record"
+        );
+        assert!(
+            DoctorProfile::Full.includes(&schema),
+            "full profile must route the DOC-005 record"
+        );
+        assert!(
+            DoctorProfile::Full
+                .known_verifiers()
+                .contains(&VERIFIER_SCHEMA_DESCRIPTION),
+            "full profile lists {VERIFIER_SCHEMA_DESCRIPTION}"
+        );
+        assert!(
+            !DoctorProfile::Legacy
+                .known_verifiers()
+                .contains(&VERIFIER_SCHEMA_DESCRIPTION),
+            "legacy profile does not list {VERIFIER_SCHEMA_DESCRIPTION}"
+        );
         assert_eq!(PYTHON_VERIFIERS.len(), 3);
         assert_eq!(HYGIENE_VERIFIERS.len(), 4);
         for (id, verifier) in [
@@ -571,15 +602,16 @@ mod profile_tests {
             source("HYG-001", VERIFIER_ABSOLUTE_PATHS),
             source("HYG-002", VERIFIER_SECRET_SCAN),
             source("HYG-004", VERIFIER_TRACKED_PATHS),
+            source("DOC-005", VERIFIER_SCHEMA_DESCRIPTION),
         ];
         let options = DoctorProfile::Full.doctor_options();
         let report = lint_catalog_sources(&sources, &options);
         assert!(
             !report.has_errors(),
-            "full profile lint of thirteen bound records: {:?}",
+            "full profile lint of fourteen bound records: {:?}",
             report.diagnostics
         );
-        // The same thirteen under the legacy profile are not judged as
+        // The same fourteen under the legacy profile are not judged as
         // python-floor, edge-policy, or hygiene records: only the five
         // legacy bindings lint, so the legacy replay never receives
         // DEP-002 or any hygiene record.
@@ -603,6 +635,9 @@ mod profile_tests {
         }));
         assert!(report.diagnostics.iter().any(|d| {
             d.code == "orphan-check" && d.path.as_deref() == Some(VERIFIER_EDGE_POLICY)
+        }));
+        assert!(report.diagnostics.iter().any(|d| {
+            d.code == "orphan-check" && d.path.as_deref() == Some(VERIFIER_SCHEMA_DESCRIPTION)
         }));
         for verifier in HYGIENE_VERIFIERS {
             assert!(

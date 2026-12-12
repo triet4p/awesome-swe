@@ -286,6 +286,42 @@ subsection the check is unchanged and no scanner is acquired; a declared
 but unloadable binding stays incomplete (`2`) while findings already
 measured remain in the report.
 
+A `[schema_description]` subsection in the base `.swe/policy.toml` opts
+the same protected check into required-field descriptions on registered
+schema exports (`DOC-005`, `rules/DOC-005.toml`):
+
+```toml
+[schema_description]
+paths = ["schemas/outbound.schema.json"]
+```
+
+`paths` is required, non-empty, and duplicate-free; each entry is one
+exact repo-relative POSIX `.json` path, case-sensitive, with no globs,
+`\`, `:`, or empty, `.` or `..` segments, and the subsection may sit
+beside `[python_floor]` in the same policy file. The declaration and
+the active hard, CI-required, error-severity `DOC-005` binding
+(`check:schema/description`) are read at the base only: head or
+worktree copies never opt a path in or relax the binding, and approved
+protected-input review covers only `CFG-001`, never a `DOC-005`
+finding. Each registered path adds one required
+`doc-005:schema-description` run: the artifact is read as a regular
+blob from the head — changed or not — and judged as a JSON Schema, so
+at every reached schema node (including nodes under optional parents,
+`items`/`prefixItems`, `allOf`/`anyOf`/`oneOf`, and internal `#`
+JSON-Pointer `$ref`s into `$defs`) each name in `required` must have a
+same-node `properties` schema whose `description` is a string with
+non-whitespace characters; each required field without one is one
+`DOC-005` error naming its JSON Pointer, and the completed run covers
+the path. Optional fields and unregistered paths are not judged, and
+with no subsection there is no `DOC-005` run or finding. A missing,
+non-regular, malformed, or out-of-profile artifact, or an unloadable
+base declaration or binding, leaves the run failed with its requested
+path and reason recorded, covers no target, and exits `2` without
+hiding findings from other completed paths. No exporter, candidate
+code, or native tool is probed for this analysis, and a present
+description claims nothing about prose quality, export freshness, or
+schema validity beyond the traversed profile.
+
 By default the report is plain text: the verdict, the resolved base
 and head commits, each finding (`path:line:column`, severity, rule,
 message), and each tool run (status, whether it is required, its
@@ -297,12 +333,12 @@ and the usage line to stderr, writes no report, and exits with code 2.
 Exit statuses:
 
 - `0` — pass: every required run completed and nothing blocked the change. Advisory findings (such as a `DEP-004` file-budget crossing) may be present and reported; on their own they never block.
-- `1` — blocked: every required run completed, but a non-advisory finding blocks the change (a `SUP-001` finding and/or a native Ruff diagnostic such as `F401` or `RUF100`). Any advisory findings present are still reported alongside it.
+- `1` — blocked: every required run completed, but a non-advisory finding blocks the change (a `SUP-001` finding, a `DOC-005` registered-schema finding, and/or a native Ruff diagnostic such as `F401` or `RUF100`). Any advisory findings present are still reported alongside it.
 - `2` — incomplete: the check could not complete, for example because Ruff is missing or is not `0.11.13`, a ref cannot be resolved, no changed Python files were found, or the snapshot could not be read. The report records the reason and never reports a pass, and incompleteness outranks both blockers and advisory findings (which stay visible in the report). Invalid usage also exits `2`, as described above.
 
 ## Command-line binary (`aw-swe doctor`)
 
-Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, and the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`) — thirteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per Python floor axis (`DEP-001`, `TST-006`, `SUP-003`): bindings are read at the base, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
+Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`), and the opt-in schema-description record `DOC-005` — fourteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner or judges registered schemas. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per Python floor axis (`DEP-001`, `TST-006`, `SUP-003`): bindings are read at the base, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
 
 The pin rule's red fixture replay needs one more prerequisite: a
 real wrong-version Ruff supplied through the
@@ -383,9 +419,10 @@ cargo xtask release-check pilot
 
 `cargo xtask release-check pilot-policy` runs the policy suite. It
 builds `aw-swe` from this checkout, checks that the shipped catalog
-holds exactly the thirteen active records (the five default-profile
+holds exactly the fourteen active records (the five default-profile
 records, the three Python floor records, the edge-policy
-record, and the four change-hygiene records) and that `docs/rules.md` byte-matches a fresh render, and
+record, the four change-hygiene records, and the opt-in
+schema-description record) and that `docs/rules.md` byte-matches a fresh render, and
 runs the real binary over real commits built from the tracked
 `SUP-002`, `CFG-002`, and `DEP-004`
 fixtures: grant shape, reference, and expiry as data only; the
@@ -548,6 +585,31 @@ hosted gate job below.
 cargo xtask release-check edge-policy
 ```
 
+`cargo xtask release-check schema-description` runs the standalone
+schema-description suite. It builds `aw-swe` once from this checkout
+and runs it in `--protected-inputs` mode (JSON and text) and through
+`doctor --coverage` over real base/head commits whose base declares
+the Python floor and opts a JSON Schema artifact in through
+`[schema_description]`: the tracked `fixtures/DOC-005/` red/green
+artifacts prove the registered red and green pair, an unregistered
+sibling copy, a base without the opt-in, a deleted or malformed
+registered artifact, head opt-out and approved-review replay against
+the base binding, and doctor coverage with its unsupported-collection
+gap counter-proof. It needs Git, the pinned Ruff first on `PATH`, a
+wrong-version Ruff through `AW_SWE_TEST_WRONG_RUFF`, the pinned
+Pyright on `PATH`, and the pinned pytest interpreter named absolutely
+through `AW_SWE_PYTHON`; it never downloads tools, runs nested Cargo,
+or executes candidate code. It exits with code `0` only when every
+case ran and matched its expected exit and JSON evidence, with code
+`1` when evidence mismatched, and with code `2` when a case could not
+be built or run at all, including an unprovisioned pinned tool at
+preflight. It is a standalone suite: it is not part of the `r1`
+aggregate above or of the hosted gate job below.
+
+```powershell
+cargo xtask release-check schema-description
+```
+
 Any other input — an unknown subcommand or suite (for example
 `cargo xtask release-check bogus`), or extra arguments — writes a
 diagnostic naming the unsupported input plus usage to stderr, writes
@@ -612,8 +674,8 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check r1`, and `cargo xtask release-check scope-registry`).
-- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check schema-description`, `cargo xtask release-check r1`, and `cargo xtask release-check scope-registry`).
+- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.
 - `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.
