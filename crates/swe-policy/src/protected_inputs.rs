@@ -29,6 +29,7 @@ const PROTECTED_FILES: &[&str] = &[
     "tools/ruff.lock",
     "tools/ruff-fixture.lock",
     "tools/python-floor.lock",
+    "tools/gitleaks.lock",
     ".swe/policy.toml",
     ".swe/baseline.json",
     ".swe/exceptions.toml",
@@ -98,6 +99,7 @@ mod tests {
             "rust-toolchain.toml",
             "rust-toolchain",
             "tools/python-floor.lock",
+            "tools/gitleaks.lock",
             "tools/ruff.lock",
             "tools/ruff-fixture.lock",
             "rules/SUP-001.toml",
@@ -149,6 +151,11 @@ mod tests {
             "tools/python-floor.loc",
             "tools/xpython-floor.lock",
             "tools/python-floor.lock/extra",
+            "tools/gitleaks.lock.bak",
+            "tools/gitleaks2.lock",
+            "tools/xgitleaks.lock",
+            "tools/gitleaks.lock/extra",
+            "tools/gitleaks-fixture.lock",
             "crates/Cargo.toml",
             "crates/swe-policy/sub/Cargo.toml",
             "cratesx/swe-policy/Cargo.toml",
@@ -216,6 +223,25 @@ mod tests {
         ] {
             assert!(!is_protected_path(path), "expected unprotected: {path:?}");
         }
+    }
+
+    #[test]
+    fn scanner_pin_path_drift_is_selected_at_either_endpoint() {
+        // Pin renamed away: the old endpoint still counts.
+        assert_eq!(
+            protected_paths(["tools/gitleaks.lock", "tools/scanner.lock"]),
+            ["tools/gitleaks.lock"]
+        );
+        // Pin renamed into place: the new endpoint counts.
+        assert_eq!(
+            protected_paths(["tools/scanner.lock", "tools/gitleaks.lock"]),
+            ["tools/gitleaks.lock"]
+        );
+        // A sibling pin name never matches by resemblance.
+        assert!(
+            protected_paths(["tools/gitleaks-fixture.lock", "tools/gitleaks2.lock"]).is_empty()
+        );
+        assert!(!is_protected_path("Tools/gitleaks.lock"));
     }
 
     #[test]
