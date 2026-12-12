@@ -1,4 +1,5 @@
 //! Built-in predicates for the workspace.
+pub mod absolute_paths;
 pub mod commit_budget;
 
 pub mod edge_policy;
