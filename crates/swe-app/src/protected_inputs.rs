@@ -26,7 +26,7 @@ use swe_policy::protected_inputs as selector;
 use crate::protected_review::{ReviewOutcome, evaluate_review_record};
 use crate::{
     CheckOutcome, ScopeParts, base_bindings, change_hygiene, edge_policy, file_budget,
-    python_floor, scope,
+    python_floor, schema_description, scope,
 };
 
 /// Rule identifier stamped on protected-input findings.
@@ -443,6 +443,9 @@ pub fn check_protected(
         &diff,
         changeset.snapshot.root(),
     );
+    let schema_gate = schema_description::load_gate(cwd, &base_oid);
+    outcome.report =
+        schema_description::apply_schema_description(outcome.report, &schema_gate, cwd, &head_oid);
     outcome
 }
 
