@@ -4,4 +4,5 @@ docs/rules.md text eol=lf
 fixtures/**/*.toml text eol=lf
 fixtures/**/*.lines text eol=lf
 fixtures/**/*.md text eol=lf
+fixtures/DOC-005/*/schemas/outbound.schema.json text eol=lf
 tools/ruff.lock text eol=lf
