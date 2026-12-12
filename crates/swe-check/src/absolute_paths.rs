@@ -265,11 +265,12 @@ impl<'a> PreparedForm<'a> {
         if token.is_empty() {
             return false;
         }
-        let token = token.trim_end_matches('/');
+        let token = normalize_literal(token.trim_end_matches('/'), self.is_drive);
         deployment_allow.iter().any(|allow| {
             allow.form == self.form.id
                 && allow.path == source_path
-                && normalize_literal(&allow.literal, self.is_drive).trim_end_matches('/') == token
+                && normalize_literal(&allow.literal, self.is_drive).trim_end_matches('/')
+                    == token.trim_end_matches('/')
         })
     }
 }
@@ -596,6 +597,35 @@ mod tests {
         // exact literal: fires.
         let directory = whole_file("config/settings.toml", "path = \"/home/alice/deploy/\"\n");
         assert_eq!(check_file(&directory, &forms, &allows, &binding()).len(), 1);
+    }
+
+    #[test]
+    fn drive_deployment_allow_folds_only_the_drive_letter() {
+        let forms = vec![form("win-home", &["config/**"], "C:\\Users\\alice\\")];
+        let allows = vec![allow(
+            "win-home",
+            "config/settings.toml",
+            "C:\\Users\\alice\\deploy\\settings.toml",
+        )];
+        // Exact declared literal and its drive-letter case variant,
+        // in either separator spelling, are allowed.
+        for text in [
+            "p = 'C:\\Users\\alice\\deploy\\settings.toml'\n",
+            "p = 'c:\\Users\\alice\\deploy\\settings.toml'\n",
+            "p = 'C:/Users/alice/deploy/settings.toml'\n",
+        ] {
+            let file = whole_file("config/settings.toml", text);
+            assert!(
+                check_file(&file, &forms, &allows, &binding()).is_empty(),
+                "{text}"
+            );
+        }
+        // A different rest-of-token is not the exact literal: fires.
+        let near = whole_file(
+            "config/settings.toml",
+            "p = 'C:\\Users\\alice\\deploy2\\settings.toml'\n",
+        );
+        assert_eq!(check_file(&near, &forms, &allows, &binding()).len(), 1);
     }
 
     #[test]

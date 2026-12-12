@@ -393,6 +393,7 @@ struct Scratch {
 impl Scratch {
     fn prepare(parent: &Path, targets: &[GitleaksTarget]) -> Option<Self> {
         let parent = crate::ruff::absolutize(parent);
+        let _ = fs::create_dir_all(&parent);
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let pid = std::process::id();
         let nanos = now_nanos();
