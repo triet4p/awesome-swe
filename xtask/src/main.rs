@@ -12,6 +12,7 @@ mod protected_inputs_cases;
 mod python_floor;
 mod python_floor_cases;
 mod r1;
+mod release_check;
 mod release_support;
 mod schema_description;
 mod schema_description_cases;
@@ -19,7 +20,7 @@ mod scope_registry;
 mod scope_registry_cases;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check edge-policy\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask docs rules [--check]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check edge-policy\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask docs rules [--check]";
 
 enum Decision {
     Help,
@@ -28,6 +29,7 @@ enum Decision {
     Pilot,
     PilotPolicy,
     R1,
+    R2,
     ProtectedInputs,
     PythonFloor,
     SchemaDescription,
@@ -48,6 +50,7 @@ fn decide(args: &[OsString]) -> Decision {
         [Some("release-check"), Some("python-floor")] => Decision::PythonFloor,
         [Some("release-check"), Some("protected-inputs")] => Decision::ProtectedInputs,
         [Some("release-check"), Some("r1")] => Decision::R1,
+        [Some("release-check"), Some("r2")] => Decision::R2,
         [Some("release-check"), Some("schema-description")] => Decision::SchemaDescription,
         [Some("docs"), Some("rules")] => Decision::Docs { check: false },
         [Some("docs"), Some("rules"), Some("--check")] => Decision::Docs { check: true },
@@ -56,7 +59,7 @@ fn decide(args: &[OsString]) -> Decision {
             extra.unwrap_or("invalid UTF-8 argument")
         )),
         [Some("release-check")] => Decision::Unsupported(
-            "missing suite; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, `schema-description`, or `scope-registry`"
+            "missing suite; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, `r2`, `schema-description`, or `scope-registry`"
                 .to_string(),
         ),
         [Some("release-check"), Some("change-hygiene"), extra, ..]
@@ -64,6 +67,7 @@ fn decide(args: &[OsString]) -> Decision {
         | [Some("release-check"), Some("pilot"), extra, ..]
         | [Some("release-check"), Some("pilot-policy"), extra, ..]
         | [Some("release-check"), Some("r1"), extra, ..]
+        | [Some("release-check"), Some("r2"), extra, ..]
         | [Some("release-check"), Some("protected-inputs"), extra, ..]
         | [Some("release-check"), Some("python-floor"), extra, ..]
         | [Some("release-check"), Some("schema-description"), extra, ..]
@@ -74,7 +78,7 @@ fn decide(args: &[OsString]) -> Decision {
             ))
         }
         [Some("release-check"), Some(suite)] => Decision::Unsupported(format!(
-            "unknown suite `{suite}`; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, `schema-description`, or `scope-registry`"
+            "unknown suite `{suite}`; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, `r2`, `schema-description`, or `scope-registry`"
         )),
         [Some("release-check"), None, ..] => {
             Decision::Unsupported("invalid suite argument".to_string())
@@ -106,6 +110,7 @@ fn main() {
         Decision::Pilot => std::process::exit(pilot::run()),
         Decision::PilotPolicy => std::process::exit(pilot_policy::run()),
         Decision::R1 => std::process::exit(r1::run()),
+        Decision::R2 => std::process::exit(release_check::run()),
         Decision::PythonFloor => std::process::exit(python_floor::run()),
         Decision::ProtectedInputs => std::process::exit(protected_inputs::run()),
         Decision::SchemaDescription => std::process::exit(schema_description::run()),

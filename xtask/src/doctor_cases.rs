@@ -161,7 +161,7 @@ pub(crate) fn doctor_cases(suite: &mut Suite, services: &Services) -> Result<(),
     if let Some(outcome) = doctor_json(suite, "doctor-orphan", &out) {
         suite.check(
             "doctor-orphan-diagnostic",
-            diag_codes(&outcome).contains("orphan-rule"),
+            diag_codes(&outcome).contains("orphan-check"),
             &format!("diagnostics: {:?}", diag_codes(&outcome)),
         );
     }

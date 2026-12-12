@@ -610,6 +610,38 @@ aggregate above or of the hosted gate job below.
 cargo xtask release-check schema-description
 ```
 
+`cargo xtask release-check r2` runs the aggregate of the eight
+case groups above (`pilot`, `scope-registry`, and `pilot-policy`,
+then `protected-inputs`, `python-floor`, `edge-policy`,
+`change-hygiene`, and `schema-description`, in that order, each
+exactly once). It resolves and probes every tool once at
+preflight, builds `aw-swe` once from this checkout, and runs
+every group over that single built artifact with its own scratch
+namespace under one aggregate scratch root; it calls each
+group's prepared entry directly and does not invoke the
+standalone suites as nested `cargo xtask` commands. The
+aggregate needs Git, the pinned Ruff first on `PATH`, a real
+wrong-version Ruff supplied absolutely through
+`AW_SWE_TEST_WRONG_RUFF`, the pinned Pyright on `PATH`, the
+pinned pytest interpreter named absolutely through
+`AW_SWE_PYTHON`, and the pinned Gitleaks on `PATH`; it never
+downloads tools, runs nested Cargo, or executes candidate code.
+It exits with code `0` only when all eight groups ran and every
+case matched its expected exit and JSON evidence, with code `1`
+when a group ran but evidence mismatched, and with code `2`
+when preflight, the build, or a case that could not be built or
+run failed; after a successful shared setup a failing group
+does not stop the remaining groups, and infrastructure failure
+outranks evidence mismatch. The standalone selectors and `r1`
+keep their existing meanings. A green `r2` run is local
+acceptance evidence from this checkout; by itself it does not
+establish any hosted required-check or branch-protection
+rollout:
+
+```powershell
+cargo xtask release-check r2
+```
+
 Any other input — an unknown subcommand or suite (for example
 `cargo xtask release-check bogus`), or extra arguments — writes a
 diagnostic naming the unsupported input plus usage to stderr, writes
@@ -674,7 +706,7 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check schema-description`, `cargo xtask release-check r1`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check schema-description`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.

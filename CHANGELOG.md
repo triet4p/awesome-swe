@@ -187,6 +187,16 @@
   group ran and matched, with code `1` when evidence mismatched,
   and with code `2` when a case could not be built or run,
   including a missing wrong-version Ruff counter-proof.
+- Added `cargo xtask release-check r2`, which runs the `pilot`,
+  `scope-registry`, `pilot-policy`, `protected-inputs`,
+  `python-floor`, `edge-policy`, `change-hygiene`, and
+  `schema-description` groups in that order, each exactly once,
+  over a single `aw-swe` build with the tools probed once at
+  preflight. It exits with code `0` only when all eight groups
+  ran and matched, with code `1` when evidence mismatched, and
+  with code `2` when preflight, the build, or a case that could
+  not be built or run failed, including a missing pinned tool or
+  wrong-version Ruff counter-proof.
 - Added the `aw-swe-gate` GitHub Actions workflow, which runs
   formatting, Clippy, and `cargo xtask release-check r1` on pull
   requests targeting `main` and on pushes to `main`, installing
