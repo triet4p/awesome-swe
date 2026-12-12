@@ -1,0 +1,5 @@
+# Pinned Gitleaks version for the native aw-swe secret scans. This
+# file is the single source of the pin; the adapter embeds it and
+# exposes the value as GITLEAKS_VERSION, so checks and gates share
+# one pin.
+gitleaks = "8.30.0"
