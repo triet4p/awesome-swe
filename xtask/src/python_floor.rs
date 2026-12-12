@@ -28,6 +28,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde_json::Value;
+use swe_adapter::GITLEAKS_VERSION;
 use swe_adapter::python::{PYRIGHT_VERSION, PYTEST_VERSION};
 
 use crate::docs;
@@ -132,6 +133,39 @@ pub(crate) fn checked_pyright() -> Result<PathBuf, String> {
     if output.status.code() != Some(0) || observed != Some(PYRIGHT_VERSION) {
         return Err(format!(
             "Pyright at {} reported version {:?} (exit {:?}); expected pinned {PYRIGHT_VERSION}",
+            exe.display(),
+            observed,
+            output.status.code()
+        ));
+    }
+    Ok(exe)
+}
+
+/// Resolve the pinned Gitleaks from `PATH` and probe its version.
+/// Success needs exit 0 and the exact version token after the
+/// `gitleaks version` words on the first output line. Any failure
+/// is infrastructure, never a skipped case.
+pub(crate) fn checked_gitleaks() -> Result<PathBuf, String> {
+    let exe = resolve_tool("gitleaks").ok_or_else(|| {
+        format!(
+            "pinned Gitleaks {GITLEAKS_VERSION} not found on PATH; provision \
+             the pinned artifact and put it on PATH"
+        )
+    })?;
+    let output = base_command(&exe)
+        .arg("--version")
+        .output()
+        .map_err(|err| format!("could not start Gitleaks probe at {}: {err}", exe.display()))?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let observed = text.lines().next().and_then(|line| {
+        let mut tokens = line.split_whitespace();
+        (tokens.next() == Some("gitleaks") && tokens.next() == Some("version"))
+            .then(|| tokens.next())
+            .flatten()
+    });
+    if output.status.code() != Some(0) || observed != Some(GITLEAKS_VERSION) {
+        return Err(format!(
+            "Gitleaks at {} reported version {:?} (exit {:?}); expected pinned {GITLEAKS_VERSION}",
             exe.display(),
             observed,
             output.status.code()
@@ -325,6 +359,43 @@ pub(crate) fn pyright_less_path(services: &Services) -> Result<OsString, String>
     }
     env::join_paths([ruff_dir.to_path_buf(), git_dir.to_path_buf()])
         .map_err(|err| format!("could not build Pyright-less PATH: {err}"))
+}
+
+/// A `PATH` for one child that keeps Git, the pinned Ruff, and
+/// Pyright when present, but offers no Gitleaks, so the secret leg
+/// reports its tool missing while every measured finding elsewhere
+/// survives. An environment sharing a directory between Gitleaks
+/// and a kept tool cannot build it and is infrastructure, never a
+/// silent pass.
+pub(crate) fn gitleaks_less_path(services: &Services) -> Result<OsString, String> {
+    let gitleaks_name = if cfg!(windows) {
+        "gitleaks.exe"
+    } else {
+        "gitleaks"
+    };
+    let ruff_dir = services
+        .pinned_ruff_exe
+        .parent()
+        .ok_or_else(|| "pinned Ruff path has no parent directory".to_string())?;
+    let git_dir = services
+        .git_exe
+        .parent()
+        .ok_or_else(|| "Git path has no parent directory".to_string())?;
+    let mut dirs = vec![ruff_dir.to_path_buf(), git_dir.to_path_buf()];
+    if let Some(pyright_exe) = &services.pyright_exe
+        && let Some(pyright_dir) = pyright_exe.parent()
+    {
+        dirs.push(pyright_dir.to_path_buf());
+    }
+    for dir in &dirs {
+        if dir.join(gitleaks_name).is_file() {
+            return Err(format!(
+                "cannot remove Gitleaks from child PATH while keeping tools in {}",
+                dir.display()
+            ));
+        }
+    }
+    env::join_paths(dirs).map_err(|err| format!("could not build Gitleaks-less PATH: {err}"))
 }
 
 /// Assert the named tool run exists, is required, and carries the

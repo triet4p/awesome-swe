@@ -46,8 +46,33 @@
   graph and blocks explicitly denied or unlisted direct edges
   (Python imports or Cargo path dependencies) at their declaration,
   with the topology and catalog binding read at the base only. The
-  full doctor profile now routes nine active records; the default
+  full doctor profile now routes thirteen active records; the default
   profile is unchanged and still replays only its five records.
+- Added the opt-in change-hygiene rules inside protected-inputs
+  mode: a `[change_hygiene]` declaration in the base
+  `.swe/policy.toml` adds the per-commit added-line budget
+  (`SCP-002`), declared absolute-path forms (`HYG-001`), the pinned
+  Gitleaks secret scan (`HYG-002`), and denied tracked destinations
+  (`HYG-004`), with the declaration, catalog bindings, and scanner
+  pin read at the base only. The budget warns between 800 and 2000
+  added lines per commit without blocking and blocks above 2000;
+  secret findings are always redacted. Without the declaration the
+  protected check is unchanged and acquires no scanner, and the
+  default doctor profile still replays only its five records.
+- Added `cargo xtask release-check change-hygiene`, a standalone
+  suite that builds `aw-swe` and runs it in protected-inputs mode
+  (and through `doctor --coverage` where a case combines the
+  Python floor) over real fixture commits whose base declares the
+  shared tracked hygiene policy. It proves the budget bands at
+  every edge, the declared absolute-path forms and deployment
+  allows, both pinned secret detectors over inert canaries that
+  exist only inside scratch heads (findings always redacted),
+  denied tracked destinations, base-only trust under head
+  tampering, an unreachable scanner as an incomplete check, and
+  the same pairs under Git SHA-256. It exits with code `0` only
+  when every case ran and matched, with code `1` on evidence
+  mismatch, and with code `2` when a case could not be built or
+  run, including an unprovisioned pinned tool at preflight.
 - Added `aw-swe doctor --coverage --changed <base> [--head <head>]
   [--json]`, which runs the protected check over one pair and
   reports Python coverage per axis (`DEP-001`, `TST-006`,
@@ -58,9 +83,10 @@
   unchanged: it still replays only the five default-verifier
   records and never acquires Python floor tools.
 - Added the `DEP-001`, `TST-006`, and `SUP-003` records to the
-  shipped rule catalog (nine records in `docs/rules.md` with
-  `DEP-002`), binding the Python floor import-cycle, stage-mapping,
-  and stale-suppression checks the protected check already runs.
+  shipped rule catalog (thirteen records in `docs/rules.md` with
+  `DEP-002` and the change-hygiene rules), binding the Python floor
+  import-cycle, stage-mapping, and stale-suppression checks the
+  protected check already runs.
 - Added `cargo xtask release-check protected-inputs`, a standalone
   suite that builds `aw-swe` and runs it in protected-inputs mode
   over real SHA-1 and SHA-256 fixture commits. Each head changes
