@@ -48,6 +48,19 @@ pub const VERIFIER_STALE_NOQA: &str = "native:ruff/stale-noqa";
 /// binds this key together with its catalog record; the legacy
 /// profile neither routes nor replays it.
 pub const VERIFIER_EDGE_POLICY: &str = "check:dependency/edge-policy";
+/// Built-in per-commit added-line budget routing key. The full
+/// profile binds this key together with its catalog record; the
+/// legacy profile neither routes nor replays it.
+pub const VERIFIER_COMMIT_BUDGET: &str = "check:commit-budget/lines";
+/// Built-in declared absolute-path form routing key, bound by the
+/// full profile only.
+pub const VERIFIER_ABSOLUTE_PATHS: &str = "check:change/absolute-paths";
+/// Built-in pinned Gitleaks secret-scan routing key, bound by the
+/// full profile only.
+pub const VERIFIER_SECRET_SCAN: &str = "native:gitleaks/secret-scan";
+/// Built-in denied tracked-destination routing key, bound by the
+/// full profile only.
+pub const VERIFIER_TRACKED_PATHS: &str = "check:change/tracked-paths";
 /// Verifiers routed by the default doctor profile.
 pub const KNOWN_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
@@ -64,8 +77,18 @@ pub const PYTHON_VERIFIERS: &[&str] = &[
     VERIFIER_STAGE_MAPPING,
     VERIFIER_STALE_NOQA,
 ];
+/// Verifiers routed only by the full doctor profile beyond the
+/// legacy five: the change-hygiene axes, bound from the base policy
+/// declaration in protected-inputs mode.
+pub const HYGIENE_VERIFIERS: &[&str] = &[
+    VERIFIER_COMMIT_BUDGET,
+    VERIFIER_ABSOLUTE_PATHS,
+    VERIFIER_SECRET_SCAN,
+    VERIFIER_TRACKED_PATHS,
+];
 /// Every verifier the shipped binary can run: the legacy five, the
-/// three Python floor axes, and the declared-edge topology check.
+/// three Python floor axes, the declared-edge topology check, and
+/// the four change-hygiene axes.
 pub const ALL_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
     VERIFIER_SCOPE,
@@ -76,6 +99,10 @@ pub const ALL_VERIFIERS: &[&str] = &[
     VERIFIER_STAGE_MAPPING,
     VERIFIER_STALE_NOQA,
     VERIFIER_EDGE_POLICY,
+    VERIFIER_COMMIT_BUDGET,
+    VERIFIER_ABSOLUTE_PATHS,
+    VERIFIER_SECRET_SCAN,
+    VERIFIER_TRACKED_PATHS,
 ];
 
 /// Which catalog records a doctor invocation judges. The default
@@ -88,7 +115,8 @@ pub enum DoctorProfile {
     /// Records bound to the default-profile verifiers only.
     #[default]
     Legacy,
-    /// Every record: legacy, Python floor, and edge policy alike.
+    /// Every record: legacy, Python floor, edge policy, and change
+    /// hygiene alike.
     Full,
 }
 
@@ -496,8 +524,35 @@ mod profile_tests {
                 .contains(&VERIFIER_EDGE_POLICY)
         );
         assert_eq!(KNOWN_VERIFIERS.len(), 5);
-        assert_eq!(ALL_VERIFIERS.len(), 9);
+        assert_eq!(ALL_VERIFIERS.len(), 13);
         assert_eq!(PYTHON_VERIFIERS.len(), 3);
+        assert_eq!(HYGIENE_VERIFIERS.len(), 4);
+        for (id, verifier) in [
+            ("SCP-002", VERIFIER_COMMIT_BUDGET),
+            ("HYG-001", VERIFIER_ABSOLUTE_PATHS),
+            ("HYG-002", VERIFIER_SECRET_SCAN),
+            ("HYG-004", VERIFIER_TRACKED_PATHS),
+        ] {
+            let hygiene = parse_record(format!("{id}.toml"), &record_text(id, verifier))
+                .record
+                .expect("hygiene record parses");
+            assert!(
+                !DoctorProfile::Legacy.includes(&hygiene),
+                "legacy profile must not receive the {id} record"
+            );
+            assert!(
+                DoctorProfile::Full.includes(&hygiene),
+                "full profile must route the {id} record"
+            );
+            assert!(
+                DoctorProfile::Full.known_verifiers().contains(&verifier),
+                "full profile lists {verifier}"
+            );
+            assert!(
+                !DoctorProfile::Legacy.known_verifiers().contains(&verifier),
+                "legacy profile does not list {verifier}"
+            );
+        }
     }
 
     #[test]
@@ -512,17 +567,22 @@ mod profile_tests {
             source("TST-006", VERIFIER_STAGE_MAPPING),
             source("SUP-003", VERIFIER_STALE_NOQA),
             source("DEP-002", VERIFIER_EDGE_POLICY),
+            source("SCP-002", VERIFIER_COMMIT_BUDGET),
+            source("HYG-001", VERIFIER_ABSOLUTE_PATHS),
+            source("HYG-002", VERIFIER_SECRET_SCAN),
+            source("HYG-004", VERIFIER_TRACKED_PATHS),
         ];
         let options = DoctorProfile::Full.doctor_options();
         let report = lint_catalog_sources(&sources, &options);
         assert!(
             !report.has_errors(),
-            "full profile lint of nine bound records: {:?}",
+            "full profile lint of thirteen bound records: {:?}",
             report.diagnostics
         );
-        // The same nine under the legacy profile are not judged as
-        // python-floor or edge-policy records: only the five legacy
-        // bindings lint, so the legacy replay never receives DEP-002.
+        // The same thirteen under the legacy profile are not judged as
+        // python-floor, edge-policy, or hygiene records: only the five
+        // legacy bindings lint, so the legacy replay never receives
+        // DEP-002 or any hygiene record.
         sources.retain(|s| {
             parse_record(s.name.clone(), &s.text)
                 .record
@@ -544,5 +604,14 @@ mod profile_tests {
         assert!(report.diagnostics.iter().any(|d| {
             d.code == "orphan-check" && d.path.as_deref() == Some(VERIFIER_EDGE_POLICY)
         }));
+        for verifier in HYGIENE_VERIFIERS {
+            assert!(
+                report
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.code == "orphan-check" && d.path.as_deref() == Some(*verifier)),
+                "full profile without a hygiene record orphans {verifier}"
+            );
+        }
     }
 }

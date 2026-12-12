@@ -5,10 +5,10 @@
 //! binary over the grant-data, Ruff-pin, and file-budget cases.
 //! Every case asserts its exit code plus the JSON evidence
 //! (findings, runs, diagnostics, replays, counters), not just an
-//! exit status. The shipped catalog must hold exactly the nine active
-//! records (the five default-profile records, the three Python floor
-//! records, and the edge-policy record) and the generated rule docs
-//! must byte-match a fresh render.
+//! exit status. The shipped catalog must hold exactly the thirteen
+//! active records (the five default-profile records, the three Python
+//! floor records, the edge-policy record, and the four change-hygiene
+//! records) and the generated rule docs must byte-match a fresh render.
 //!
 //! Exit codes: 0 when every assertion matched, 1 when evidence
 //! mismatched (a wrong consumer exit or payload, a drifted
@@ -122,7 +122,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
         &format!("embedded catalog: {embedded_names:?}"),
     );
     suite.check(
-        "catalog-embedded-exact-nine",
+        "catalog-embedded-exact-thirteen",
         embedded_names == all_files,
         &format!("embedded catalog: {embedded_names:?}"),
     );
@@ -149,7 +149,7 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
         &format!("rules on disk: {on_disk:?}"),
     );
     suite.check(
-        "catalog-on-disk-exact-nine",
+        "catalog-on-disk-exact-thirteen",
         on_disk == all_files,
         &format!("rules on disk: {on_disk:?}"),
     );
@@ -161,7 +161,11 @@ pub(crate) fn catalog_and_docs(suite: &mut Suite, services: &Services) -> Result
         DEP-001|hard|check:python/import-cycles|CI|true|error\n\
         DEP-002|hard|check:dependency/edge-policy|CI|true|error\n\
         DEP-004|advisory|check:file-budget/lines|fast|false|advisory\n\
+        HYG-001|hard|check:change/absolute-paths|CI|true|error\n\
+        HYG-002|hard|native:gitleaks/secret-scan|CI|true|error\n\
+        HYG-004|hard|check:change/tracked-paths|CI|true|error\n\
         SCP-001|hard|check:scope/paths|pre-commit|true|error\n\
+        SCP-002|hard|check:commit-budget/lines|CI|true|error\n\
         SUP-001|hard|check:suppression/bare|pre-commit|true|error\n\
         SUP-002|protocol|check:exceptions/grant-data|doctor|false|warning\n\
         SUP-003|hard|native:ruff/stale-noqa|CI|true|error\n\

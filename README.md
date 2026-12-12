@@ -269,6 +269,23 @@ repository dogfoods the rule with a Cargo-only declaration in its own
 and only the architectural edges between members are allowed; no
 Python edge graph or Python floor is opted in here.
 
+A `[change_hygiene]` subsection in the base `.swe/policy.toml` opts the
+same protected check into change hygiene (`SCP-002`, `HYG-001`, `HYG-002`,
+`HYG-004` in `rules/`): the per-commit added-line budget (clean up to 800
+added text lines per commit against its first parent, a non-blocking
+advisory finding from 801 to 2000, and a blocking error finding naming
+the commit above 2000), absolute-path forms with exact deployment
+allows, a Gitleaks secret scan pinned in the base `tools/gitleaks.lock`
+over the declared secret scope, and denied tracked destinations with
+exact shipped paths. The declaration, the four catalog bindings, and
+the scanner pin are read at the base only; approved protected-input
+review never waives a hygiene finding, secret findings carry only the
+detector, path, and span with the matched text redacted, and a declared
+scope with no scan target reports no scanner run. Without the
+subsection the check is unchanged and no scanner is acquired; a declared
+but unloadable binding stays incomplete (`2`) while findings already
+measured remain in the report.
+
 By default the report is plain text: the verdict, the resolved base
 and head commits, each finding (`path:line:column`, severity, rule,
 message), and each tool run (status, whether it is required, its
@@ -285,7 +302,7 @@ Exit statuses:
 
 ## Command-line binary (`aw-swe doctor`)
 
-Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records and the edge-policy record `DEP-002` (nine active records in all), without changing the default profile or its replay set. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per Python floor axis (`DEP-001`, `TST-006`, `SUP-003`): bindings are read at the base, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
+Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, and the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`) — thirteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per Python floor axis (`DEP-001`, `TST-006`, `SUP-003`): bindings are read at the base, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
 
 The pin rule's red fixture replay needs one more prerequisite: a
 real wrong-version Ruff supplied through the
@@ -366,9 +383,9 @@ cargo xtask release-check pilot
 
 `cargo xtask release-check pilot-policy` runs the policy suite. It
 builds `aw-swe` from this checkout, checks that the shipped catalog
-holds exactly the nine active records (the five default-profile
-records, the three Python floor records, and the edge-policy
-record) and that `docs/rules.md` byte-matches a fresh render, and
+holds exactly the thirteen active records (the five default-profile
+records, the three Python floor records, the edge-policy
+record, and the four change-hygiene records) and that `docs/rules.md` byte-matches a fresh render, and
 runs the real binary over real commits built from the tracked
 `SUP-002`, `CFG-002`, and `DEP-004`
 fixtures: grant shape, reference, and expiry as data only; the
@@ -463,6 +480,42 @@ above or of the hosted gate job below.
 
 ```powershell
 cargo xtask release-check python-floor
+```
+
+`cargo xtask release-check change-hygiene` runs the standalone
+change-hygiene suite. It builds `aw-swe` once from this checkout
+and runs it in `--protected-inputs` mode (and through
+`doctor --coverage` where a case combines the Python floor) over
+real fixture commits whose base declares the `[change_hygiene]`
+subsection from the tracked shared fixture policy: the
+per-commit added-line budget at both edges of each band, a
+blocking commit later reverted, a merge measured against its
+first parent, the declared POSIX and Windows absolute-path forms
+with their exact deployment allows, both pinned Gitleaks
+detectors over inert canaries spliced into the tracked red
+placeholder in scratch only (findings always redacted, candidate
+allow comments and ignore files ignored, unchanged-line matches
+filtered), denied tracked destinations with the exact shipped
+allow, head tampering with the policy, rule severity, or scanner
+pin (the base still judges; an approved review only downgrades
+the drift), a scanner made unreachable in-process, no-opt-in
+bases that need no scanner, the combined Python floor with its
+unsupported-collection gap, and the critical trust and rename
+pairs under Git SHA-256. It needs Git, the pinned Ruff first on
+`PATH`, a wrong-version Ruff through `AW_SWE_TEST_WRONG_RUFF`,
+the pinned Pyright on `PATH`, the pinned pytest interpreter
+named absolutely through `AW_SWE_PYTHON`, and the pinned
+Gitleaks on `PATH`; it never downloads tools, runs nested Cargo,
+or executes candidate code. It exits with code `0` only when
+every case ran and matched its expected exit and JSON evidence,
+with code `1` when evidence mismatched, and with code `2` when
+a case could not be built or run at all, including an
+unprovisioned pinned tool at preflight. It is a standalone
+suite: it is not part of the `r1` aggregate above or of the
+hosted gate job below.
+
+```powershell
+cargo xtask release-check change-hygiene
 ```
 
 `cargo xtask release-check edge-policy` runs the standalone

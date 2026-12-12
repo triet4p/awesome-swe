@@ -132,6 +132,93 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - replacing the file with a symlink or gitlink, which is skipped as a non-regular entry
 - growing a file only in the worktree, which neither resolved commit contains
 
+## HYG-001
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | A line newly added or newly brought into scope must not contain a workstation absolute path matching a form declared at the base; deployment paths allowed exactly at the base for one source path and literal are not findings, and unchanged lines the base already carried are not re-judged |
+| Trigger | git |
+| Applies (include) | \*\* |
+| Applies (exclude) | — |
+| Verifier | check:change/absolute-paths |
+| Predicate | regular UTF-8 head blobs are searched only on new head lines (whole content for added, copied, or newly in-scope files; pure renames inside the same scope are not re-judged) for the rooted literals of the forms declared at the base whose path globs cover the file, matched at a segment boundary on any host OS; a deployment allow suppresses only its exact form, source path, and literal, findings name the form and location without echoing the matched token, and an in-scope blob that cannot be decoded is incomplete |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/HYG-001/red |
+| Fixtures (green) | fixtures/HYG-001/green |
+| Counters | — |
+
+### Bypass
+
+- spelling the same machine path with a prefix no declared form covers
+- splitting the literal across lines or escaping it so the rooted token never appears
+- relaxing a form or deployment allow in the head instead of the base, where the declaration is read
+
+## HYG-002
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | New or copied content in the declared secret scope must not match a bound high-confidence secret detector of the pinned scanner; every emitted finding is redacted and carries detector, path, and span only |
+| Trigger | git |
+| Applies (include) | \*\* |
+| Applies (exclude) | — |
+| Verifier | native:gitleaks/secret-scan |
+| Predicate | regular text head blobs in the base-declared secret scope are scanned once by the Gitleaks version pinned at the base (tools/gitleaks.lock) over a private scratch with neutral names and a host-built config enabling only the base-declared bound detectors; a match fires only when its span covers new lines or whole new content, matches on unchanged lines do not fire, candidate ignore or allow directives are not honored, and a missing, mismatched, failed, or partially reported scan is incomplete rather than clean |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/HYG-002/red |
+| Fixtures (green) | fixtures/HYG-002/green |
+| Counters | — |
+
+### Bypass
+
+- committing a secret form no bound detector recognizes
+- hiding a secret in a binary or archive blob outside the declared text scope
+- adding a scanner ignore file or inline allow directive in the head, which the host-built scan never reads
+
+## HYG-004
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | A path that newly appears tracked at head must not match a denied glob declared at the base unless the exact destination is declared shipped at the base; editing or deleting an already tracked denied path is not an addition |
+| Trigger | git |
+| Applies (include) | \*\* |
+| Applies (exclude) | — |
+| Verifier | check:change/tracked-paths |
+| Predicate | destination names present in the head tree but absent from the base tree (plain adds, copy destinations, and rename destinations, every Git entry kind judged by name only) are matched case-sensitively against the base tracked_deny globs; an exact shipped_paths entry wins for that one path and nowhere else, untracked worktree files are never judged, and .gitignore, content, or extension never decides |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/HYG-004/red |
+| Fixtures (green) | fixtures/HYG-004/green |
+| Counters | — |
+
+### Bypass
+
+- renaming a forbidden destination to a near-name sibling hoping the shipped allow covers it
+- keeping the file untracked in the worktree so no tracked destination exists to judge
+- widening tracked_deny or shipped_paths in the head instead of the base, where the declaration is read
+
 ## SCP-001
 
 | Field | Value |
@@ -160,6 +247,35 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - editing the candidate copy of the manifest to widen allow
 - renaming a path so only one end of the rename is judged
 - committing work before the approved manifest exists (scope-after-fact)
+
+## SCP-002
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | Every commit reachable from head but not base must stay within the per-commit added-line budget: up to 800 text lines added against its first parent is clean, 801 to 2000 is a visible advisory finding, and over 2000 is a blocking error finding naming the commit |
+| Trigger | git |
+| Applies (include) | \*\* |
+| Applies (exclude) | — |
+| Verifier | check:commit-budget/lines |
+| Predicate | commits in base..head are measured once each with git diff --numstat -z against their first parent (the empty tree for a root); text additions are summed per commit and never across the range, binary entries contribute no lines, and each commit over 800 fires once at the repository location with its full OID, added count, and both thresholds in the message |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/SCP-002/red |
+| Fixtures (green) | fixtures/SCP-002/green |
+| Counters | — |
+
+### Bypass
+
+- committing an oversize change and reverting it in a later commit, which still fires at the oversize commit OID
+- converting added text to a binary form so no text lines are counted
+- lowering the thresholds in the head policy or rule record instead of the base, where the binding is read
 
 ## SUP-001
 
