@@ -23,10 +23,10 @@ use crate::BindingInfo;
 pub const RUFF_LOCK_PATH: &str = "tools/ruff.lock";
 
 /// One expected catalog record: its tree path, rule id, and verifier.
-struct ExpectedBinding {
-    path: &'static str,
-    id: &'static str,
-    verifier: &'static str,
+pub(crate) struct ExpectedBinding {
+    pub(crate) path: &'static str,
+    pub(crate) id: &'static str,
+    pub(crate) verifier: &'static str,
 }
 
 const SUPPRESSION: ExpectedBinding = ExpectedBinding {
@@ -54,7 +54,6 @@ const EDGE_POLICY: ExpectedBinding = ExpectedBinding {
     id: "DEP-002",
     verifier: VERIFIER_EDGE_POLICY,
 };
-
 /// The effective bindings loaded from one resolved base commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BaseBindings {
@@ -80,7 +79,7 @@ impl fmt::Display for BaseBindingsError {
 
 impl std::error::Error for BaseBindingsError {}
 
-fn failure(path: &str, message: String) -> BaseBindingsError {
+pub(crate) fn failure(path: &str, message: String) -> BaseBindingsError {
     BaseBindingsError {
         path: path.to_string(),
         message,
@@ -90,7 +89,11 @@ fn failure(path: &str, message: String) -> BaseBindingsError {
 /// Read `path` as UTF-8 text from the tree of the resolved base
 /// commit `base_oid` in the repository containing `dir`. Only a
 /// regular blob qualifies; absence and other entry kinds fail.
-fn read_regular_text(dir: &Path, base_oid: &str, path: &str) -> Result<String, BaseBindingsError> {
+pub(crate) fn read_regular_text(
+    dir: &Path,
+    base_oid: &str,
+    path: &str,
+) -> Result<String, BaseBindingsError> {
     let blob = git::read_snapshot_blob_at_oid(dir, base_oid, path)
         .map_err(|err| failure(path, format!("cannot read at base {base_oid}: {err}")))?
         .ok_or_else(|| failure(path, format!("missing at base {base_oid}")))?;
@@ -108,7 +111,7 @@ fn read_regular_text(dir: &Path, base_oid: &str, path: &str) -> Result<String, B
 }
 
 /// Load and validate one applied catalog record at the base commit.
-fn load_record(
+pub(crate) fn load_record(
     dir: &Path,
     base_oid: &str,
     expected: &ExpectedBinding,
@@ -166,7 +169,7 @@ fn load_record(
     Ok(record)
 }
 
-fn to_binding_info(record: RuleRecord) -> BindingInfo {
+pub(crate) fn to_binding_info(record: RuleRecord) -> BindingInfo {
     BindingInfo {
         rule_id: record.id,
         severity: record.binding.severity,
@@ -215,7 +218,7 @@ pub(crate) fn load_expected_ruff_version(
 /// Read `path` at the base when present as a regular UTF-8 blob;
 /// absence is `Ok(None)`, any other entry kind or failure is an
 /// error naming the path.
-fn read_regular_text_optional(
+pub(crate) fn read_regular_text_optional(
     dir: &Path,
     base_oid: &str,
     path: &str,
@@ -317,10 +320,21 @@ pub(crate) fn load_edge_policy_binding(
     dir: &Path,
     base_oid: &str,
 ) -> Result<BindingInfo, BaseBindingsError> {
-    let record = load_record(dir, base_oid, &EDGE_POLICY)?;
+    load_strict_binding(dir, base_oid, &EDGE_POLICY)
+}
+
+/// Load one catalog binding at the base, requiring the active
+/// hard CI-required error record; anything else is an error,
+/// never a fallback to head, worktree, or embedded bytes.
+pub(crate) fn load_strict_binding(
+    dir: &Path,
+    base_oid: &str,
+    expected: &ExpectedBinding,
+) -> Result<BindingInfo, BaseBindingsError> {
+    let record = load_record(dir, base_oid, expected)?;
     if record.kind != Kind::Hard {
         return Err(failure(
-            EDGE_POLICY.path,
+            expected.path,
             format!(
                 "catalog record at base is not hard (kind {:?})",
                 record.kind.as_str()
@@ -329,7 +343,7 @@ pub(crate) fn load_edge_policy_binding(
     }
     if record.binding.gate.as_deref() != Some("CI") {
         return Err(failure(
-            EDGE_POLICY.path,
+            expected.path,
             format!(
                 "catalog binding at base names gate {:?}, expected \"CI\"",
                 record.binding.gate
@@ -338,13 +352,13 @@ pub(crate) fn load_edge_policy_binding(
     }
     if !record.binding.required {
         return Err(failure(
-            EDGE_POLICY.path,
+            expected.path,
             "catalog binding at base is not required".to_string(),
         ));
     }
     if record.binding.severity != "error" {
         return Err(failure(
-            EDGE_POLICY.path,
+            expected.path,
             format!(
                 "catalog binding at base has severity {:?}, expected \"error\"",
                 record.binding.severity
