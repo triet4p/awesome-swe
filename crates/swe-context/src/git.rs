@@ -186,12 +186,13 @@ fn git_command(dir: &Path) -> Command {
         }
     }
     cmd.env("GIT_CONFIG_NOSYSTEM", "1");
+    cmd.env("GIT_NO_REPLACE_OBJECTS", "1");
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     cmd.stdin(Stdio::null());
     cmd
 }
 
-fn run_git(dir: &Path, operation: &str, args: &[&str]) -> Result<Vec<u8>> {
+pub(crate) fn run_git(dir: &Path, operation: &str, args: &[&str]) -> Result<Vec<u8>> {
     let output = git_command(dir).args(args).output()?;
     if !output.status.success() {
         return Err(GitError::Git {
@@ -490,7 +491,7 @@ fn read_blob_at(root: &Path, oid: &str, path: &str) -> Result<Option<SnapshotBlo
     Ok(Some(SnapshotBlob { kind, content }))
 }
 
-fn validate_relative_path(path: &str) -> Result<()> {
+pub(crate) fn validate_relative_path(path: &str) -> Result<()> {
     let reject = |reason: &'static str| GitError::InvalidPath {
         path: path.to_string(),
         reason,
@@ -608,7 +609,7 @@ fn head_line_ranges(
     Ok(ranges)
 }
 
-fn parse_hunk_header(path: &str, line: &str) -> Result<HeadLineRange> {
+pub(crate) fn parse_hunk_header(path: &str, line: &str) -> Result<HeadLineRange> {
     let invalid = || GitError::HunkParse {
         path: path.to_string(),
         line: line.to_string(),
