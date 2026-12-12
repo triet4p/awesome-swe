@@ -25,7 +25,7 @@
 use std::env;
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use swe_adapter::GITLEAKS_VERSION;
@@ -362,12 +362,15 @@ pub(crate) fn pyright_less_path(services: &Services) -> Result<OsString, String>
 }
 
 /// A `PATH` for one child that keeps Git, the pinned Ruff, and
-/// Pyright when present, but offers no Gitleaks, so the secret leg
-/// reports its tool missing while every measured finding elsewhere
-/// survives. An environment sharing a directory between Gitleaks
-/// and a kept tool cannot build it and is infrastructure, never a
-/// silent pass.
-pub(crate) fn gitleaks_less_path(services: &Services) -> Result<OsString, String> {
+/// the validated Pyright (`pyright_exe`), but offers no Gitleaks,
+/// so the secret leg reports its tool missing while every
+/// measured finding elsewhere survives. An environment sharing a
+/// directory between Gitleaks and a kept tool cannot build it and
+/// is infrastructure, never a silent pass.
+pub(crate) fn gitleaks_less_path(
+    services: &Services,
+    pyright_exe: &Path,
+) -> Result<OsString, String> {
     let gitleaks_name = if cfg!(windows) {
         "gitleaks.exe"
     } else {
@@ -382,9 +385,7 @@ pub(crate) fn gitleaks_less_path(services: &Services) -> Result<OsString, String
         .parent()
         .ok_or_else(|| "Git path has no parent directory".to_string())?;
     let mut dirs = vec![ruff_dir.to_path_buf(), git_dir.to_path_buf()];
-    if let Some(pyright_exe) = &services.pyright_exe
-        && let Some(pyright_dir) = pyright_exe.parent()
-    {
+    if let Some(pyright_dir) = pyright_exe.parent() {
         dirs.push(pyright_dir.to_path_buf());
     }
     for dir in &dirs {

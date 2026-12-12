@@ -91,29 +91,38 @@ fn run_inner() -> Result<Suite, String> {
     fs::create_dir_all(&scratch_root)
         .map_err(|err| format!("could not create scratch dir: {err}"))?;
 
-    let mut services = services_for(root, aw_exe, &tools, wrong_ruff, scratch_root);
-    services.pyright_exe = Some(pyright_exe);
-    services.python_exe = Some(python_exe);
-    run_prepared(&services, &gitleaks_exe)
+    let services = services_for(root, aw_exe, &tools, wrong_ruff, scratch_root);
+    run_prepared(&services, &gitleaks_exe, &pyright_exe, &python_exe)
 }
 
 /// Run the change-hygiene cases over shared setup: the caller
 /// supplies the checkout root, the built `aw-swe` artifact, the
-/// probed tools (Pyright and the Python interpreter, on
-/// `services`) and this suite's scratch namespace in `services`,
-/// plus the validated pinned Gitleaks executable path separately.
-/// Failure classification is unchanged: `Err` is infrastructure,
-/// a returned suite with failures is evidence mismatch.
-pub(crate) fn run_prepared(services: &Services, gitleaks_exe: &Path) -> Result<Suite, String> {
-    if !gitleaks_exe.is_file() || services.pyright_exe.is_none() || services.python_exe.is_none() {
-        return Err(
-            "pinned Gitleaks, Pyright, and the Python interpreter were not \
-             validated during preflight"
-                .to_string(),
-        );
+/// probed Git and Ruff tools, and this suite's scratch namespace
+/// in `services`, plus the already-resolved pinned Gitleaks,
+/// Pyright, and Python interpreter paths separately. The
+/// resolved paths are passed in rather than stored on the shared
+/// services, so a later aggregate caller can prepare the shared
+/// services once and hand each group its own validated tool
+/// paths. Failure classification is unchanged: `Err` is
+/// infrastructure, a returned suite with failures is evidence
+/// mismatch.
+pub(crate) fn run_prepared(
+    services: &Services,
+    gitleaks_exe: &Path,
+    pyright_exe: &Path,
+    python_exe: &Path,
+) -> Result<Suite, String> {
+    if !gitleaks_exe.is_file() || !pyright_exe.is_file() || !python_exe.is_file() {
+        return Err(format!(
+            "validated Gitleaks ({}), Pyright ({}), and Python interpreter ({}) must be \
+             existing files; resolve and probe them during preflight first",
+            gitleaks_exe.display(),
+            pyright_exe.display(),
+            python_exe.display()
+        ));
     }
     let mut suite = Suite::new("change-hygiene");
-    crate::change_hygiene_cases::run_cases(&mut suite, services)?;
+    crate::change_hygiene_cases::run_cases(&mut suite, services, pyright_exe)?;
     Ok(suite)
 }
 

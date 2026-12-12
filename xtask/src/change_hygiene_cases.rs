@@ -10,7 +10,7 @@
 //! infrastructure (suite exit 2); a child that runs but returns an
 //! unexpected exit or payload is evidence (suite exit 1).
 
-use std::fs;
+use std::{fs, path::Path};
 
 use serde_json::Value;
 
@@ -31,7 +31,11 @@ use crate::python_floor::{
 };
 use crate::release_support::{GitRepo, Services, Suite, parse_json};
 
-pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), String> {
+pub(crate) fn run_cases(
+    suite: &mut Suite,
+    services: &Services,
+    pyright_exe: &Path,
+) -> Result<(), String> {
     let fixture_rels = [
         "fixtures/SCP-002/red/added-lines.txt",
         "fixtures/SCP-002/green/added-lines.txt",
@@ -72,7 +76,6 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
         String::from_utf8_lossy(&pat_env).trim_end()
     );
     let allow_env_bytes = allow_env.as_bytes().to_vec();
-
     // Fixture repository: the base declares hygiene.
     let repo = GitRepo::create(&services.git_exe, &services.scratch_root, "change-hygiene")?;
     write_hygiene_base(services, &repo)?;
@@ -82,7 +85,6 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
         base.len() == 40 && base.bytes().all(|b| b.is_ascii_hexdigit()),
         &format!("expected a full SHA-1 base OID; got {base}"),
     );
-
     // Per-commit budget: tracked counts bracket the bands; the
     // adjacent generated counts prove both advisory edges.
     for (count, expected, severity) in [
@@ -307,7 +309,6 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
         assert_no_findings(suite, "hyg001-outside", report, "HYG-001");
         assert_no_run(suite, "hyg001-outside", report, "gitleaks");
     }
-
     // Pinned secret scan: each detector spliced into the same
     // red placeholder, the clean twin, and a candidate allow pair
     // the host-built scan must ignore.
@@ -580,7 +581,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
         "broken-scanner",
         &base,
         &broken_head,
-        &[("PATH", gitleaks_less_path(services)?)],
+        &[("PATH", gitleaks_less_path(services, pyright_exe)?)],
     )?;
     if let Some(report) = expect(suite, "broken-scanner", &out, 2, &base, &broken_head) {
         assert_hyg004(suite, "broken-scanner", report, "build/local.txt");
@@ -637,7 +638,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
         "no-optin",
         &plain_base,
         &plain_head,
-        &[("PATH", gitleaks_less_path(services)?)],
+        &[("PATH", gitleaks_less_path(services, pyright_exe)?)],
         None,
     )?;
     suite.expect_exit("no-optin-exit", exit, 0, "");
