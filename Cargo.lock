@@ -632,6 +632,8 @@ name = "swe-check"
 version = "0.1.0"
 dependencies = [
  "rustpython-parser",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
