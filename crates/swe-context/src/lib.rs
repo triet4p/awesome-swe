@@ -3,6 +3,7 @@
 pub mod budget;
 pub mod cargo_graph;
 pub mod change_content;
+pub mod commit_stats;
 pub mod git;
 pub mod python;
 pub mod scope_diff;
