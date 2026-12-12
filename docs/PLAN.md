@@ -97,6 +97,7 @@ CI cache tải Cargo theo OS/arch, Rust pin và `Cargo.lock`; native cache theo 
 | R2.S3 | Cưỡng chế allow/deny trên graph có topology do repo khai báo. | `cargo xtask release-check edge-policy` — cạnh được phép và cạnh bị cấm, gồm biên crate của chính workspace trên graph dependency từ manifest Cargo. | `DEP-002` | Gate |
 | R2.S4 | Cưỡng chế hygiene và budget trên thay đổi mà không phụ thuộc ngôn ngữ. | `cargo xtask release-check change-hygiene` — ca commit budget 800 warn/2000 hard, path tuyệt đối theo form khai báo, secret scanner pin và redact, tracked-path có allow cho artifact được ship. | `SCP-002`, `HYG-001`, `HYG-002`, `HYG-004` | Gate |
 | [R2.S5](plan/R2.S5.md) | Buộc schema export đã đăng ký có description ở các field bắt buộc. | `cargo xtask release-check schema-description` — fixture JSON Schema xuất từ Python, gồm ca thiếu description và ca schema ngoài registry không áp rule. | `DOC-005` | Gate |
+| [R2.S6](plan/R2.S6.md) | Chứng minh exit R2 bằng một lần chạy nghiệm thu local. | `cargo xtask release-check r2` — gọi các prepared group R2.S1–S5 và hồi quy R1 trên cùng setup; không đổi hosted gate. | Kế thừa R1 và R2.S1–S5 | Gate |
 
 ### R3
 
