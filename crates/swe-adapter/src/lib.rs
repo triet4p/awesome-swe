@@ -4,6 +4,8 @@ pub mod cargo_test;
 pub mod gitleaks;
 pub mod java_classpath;
 pub(crate) mod java_diagnostics;
+pub mod java_graph;
+pub(crate) mod java_graph_source;
 pub mod java_native;
 pub mod java_scope;
 pub mod java_test;
