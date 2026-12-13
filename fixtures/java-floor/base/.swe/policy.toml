@@ -1,0 +1,28 @@
+enabled = true
+strict = false
+
+[java_floor]
+project = ""
+profiles = ["integration"]
+pin_lock = "tools/java-floor.lock"
+workflow = ".github/workflows/fixture-java-stage.yml"
+job = "test"
+step = "surefire"
+
+[java_floor.graph]
+source_roots = ["src/main/java"]
+
+[[java_floor.graph.slice]]
+name = "api"
+packages = ["com.example.api"]
+
+[[java_floor.graph.slice]]
+name = "core"
+packages = ["com.example.core"]
+
+[[java_floor.graph.slice]]
+name = "util"
+packages = ["com.example.util"]
+
+[java_floor.stage]
+id = "unit"

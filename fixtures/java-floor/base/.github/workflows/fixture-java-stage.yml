@@ -1,0 +1,9 @@
+name: fixture-java-stage
+on:
+  push:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: surefire
+        run: mvn -o -P integration test
