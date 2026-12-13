@@ -394,7 +394,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     let out = doctor_coverage_at(services, &repo, &base, &incomplete_head, &[])?;
     suite.expect_exit("py-doctor-gap-exit", out.exit, 2, &out.combined());
     if let Some(report) = parse_json(suite, "py-doctor-gap", &out.stdout) {
-        let row = coverage_row(&report, "DEP-001");
+        let row = coverage_row(&report, "DEP-001", "python");
         suite.check(
             "py-doctor-gap-row",
             row.is_some_and(|row| {

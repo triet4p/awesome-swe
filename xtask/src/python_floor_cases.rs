@@ -605,7 +605,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     let out = doctor_coverage_at(services, &repo, &unsupported_base, &unsupported_head, &[])?;
     suite.expect_exit("doctor-gap-exit", out.exit, 2, &out.combined());
     if let Some(report) = parse_json(suite, "doctor-gap", &out.stdout) {
-        let row = coverage_row(&report, "TST-006");
+        let row = coverage_row(&report, "TST-006", "python");
         suite.check(
             "doctor-gap-row",
             row.is_some_and(|row| {

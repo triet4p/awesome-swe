@@ -616,13 +616,14 @@ pub(crate) fn protected(
     check_protected_at(suite, services, repo, name, base, head, &[], stdin)
 }
 
-/// Sorted `rule_id`s of a coverage report's rows.
+/// Sorted Python `rule_id`s of a coverage report's rows.
 pub(crate) fn row_ids(report: &Value) -> Vec<String> {
     let mut ids: Vec<String> = report
         .get("rows")
         .and_then(Value::as_array)
         .map(|rows| {
             rows.iter()
+                .filter(|row| row.get("language").and_then(Value::as_str) == Some("python"))
                 .filter_map(|row| row.get("rule_id").and_then(Value::as_str))
                 .map(str::to_string)
                 .collect()

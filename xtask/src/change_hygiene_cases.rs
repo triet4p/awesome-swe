@@ -717,7 +717,7 @@ pub(crate) fn run_cases(
     let out = doctor_coverage_at(services, &frepo, &gap_base, &ghead, &[])?;
     suite.expect_exit("doctor-hygiene-gap-exit", out.exit, 2, &out.combined());
     if let Some(report) = parse_json(suite, "doctor-hygiene-gap", &out.stdout) {
-        let row = coverage_row(&report, "TST-006");
+        let row = coverage_row(&report, "TST-006", "python");
         let gap = row.is_some_and(|row| {
             row.get("status").and_then(Value::as_str) == Some("gap")
                 && row

@@ -570,14 +570,18 @@ pub(crate) fn assert_native_exit(
     );
 }
 
-/// One coverage row by rule id.
-pub(crate) fn coverage_row<'a>(report: &'a Value, rule: &str) -> Option<&'a Value> {
+/// One coverage row by rule id and language: shared rule ids
+/// appear once per declared language, so the language is part
+/// of the lookup.
+pub(crate) fn coverage_row<'a>(report: &'a Value, rule: &str, language: &str) -> Option<&'a Value> {
     report
         .get("rows")
         .and_then(Value::as_array)
         .and_then(|rows| {
-            rows.iter()
-                .find(|row| row.get("rule_id").and_then(Value::as_str) == Some(rule))
+            rows.iter().find(|row| {
+                row.get("rule_id").and_then(Value::as_str) == Some(rule)
+                    && row.get("language").and_then(Value::as_str) == Some(language)
+            })
         })
 }
 
@@ -624,7 +628,11 @@ pub(crate) fn assert_doctor_covered(suite: &mut Suite, report: &Value, base: &st
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let mut covered_ids: Vec<String> = rows
+    let python_rows: Vec<&Value> = rows
+        .iter()
+        .filter(|row| row.get("language").and_then(Value::as_str) == Some("python"))
+        .collect();
+    let mut covered_ids: Vec<String> = python_rows
         .iter()
         .filter(|row| row.get("status").and_then(Value::as_str) == Some("covered"))
         .filter_map(|row| row.get("rule_id").and_then(Value::as_str))
@@ -633,13 +641,13 @@ pub(crate) fn assert_doctor_covered(suite: &mut Suite, report: &Value, base: &st
     covered_ids.sort();
     suite.check(
         "doctor-covered-rows",
-        rows.len() == 3 && covered_ids == ["DEP-001", "SUP-003", "TST-006"],
+        python_rows.len() == 3 && covered_ids == ["DEP-001", "SUP-003", "TST-006"],
         &format!(
-            "expected three covered rows DEP-001/TST-006/SUP-003; rows: {}",
+            "expected three covered Python rows DEP-001/TST-006/SUP-003; rows: {}",
             report.get("rows").cloned().unwrap_or(Value::Null)
         ),
     );
-    if let Some(row) = coverage_row(report, "TST-006") {
+    if let Some(row) = coverage_row(report, "TST-006", "python") {
         suite.check(
             "doctor-covered-stage-targets",
             row_strings(row, "requested") == ["tests/test_stage.txt"]
@@ -647,7 +655,7 @@ pub(crate) fn assert_doctor_covered(suite: &mut Suite, report: &Value, base: &st
             &format!("expected stage requested=covered=[tests/test_stage.txt]; row: {row}"),
         );
     }
-    if let Some(row) = coverage_row(report, "DEP-001") {
+    if let Some(row) = coverage_row(report, "DEP-001", "python") {
         suite.check(
             "doctor-covered-cycle-targets",
             row_strings(row, "requested").contains(&"src/a.py".to_string())
@@ -655,7 +663,7 @@ pub(crate) fn assert_doctor_covered(suite: &mut Suite, report: &Value, base: &st
             &format!("expected cycle targets fully covered; row: {row}"),
         );
     }
-    if let Some(row) = coverage_row(report, "SUP-003") {
+    if let Some(row) = coverage_row(report, "SUP-003", "python") {
         suite.check(
             "doctor-covered-stale-targets",
             !row_strings(row, "requested").is_empty()

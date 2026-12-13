@@ -1,10 +1,11 @@
-//! `doctor --coverage` surface: evaluate Python coverage over
-//! one base/head pair through the same protected check the
-//! `check --protected-inputs` command runs, and print the rows.
+//! `doctor --coverage` surface: evaluate coverage over one
+//! base/head pair through the same protected check the
+//! `check --protected-inputs` command runs, and print the rows
+//! one per declared language and floor axis.
 
 use std::process::ExitCode;
 
-use swe_app::python_coverage::{CoverageReport, CoverageStatus};
+use swe_app::coverage::{CoverageReport, CoverageStatus};
 
 /// Run coverage evaluation for `base`..`head` and print it.
 pub(crate) fn run(base: &str, head: &str, json: bool) -> ExitCode {
@@ -15,7 +16,7 @@ pub(crate) fn run(base: &str, head: &str, json: bool) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let report = swe_app::python_coverage::run_coverage(&cwd, base, head);
+    let report = swe_app::coverage::run_coverage(&cwd, base, head);
     if json {
         match serde_json::to_string_pretty(&report) {
             Ok(output) => println!("{output}"),
@@ -43,8 +44,9 @@ fn coverage_text(report: &CoverageReport) -> String {
             CoverageStatus::Gap => "gap",
         };
         out.push_str(&format!(
-            "  {} {} ({}): requested={} covered={}\n",
+            "  {} {} {} ({}): requested={} covered={}\n",
             status,
+            row.language.as_str(),
             row.rule_id,
             row.verifier,
             row.requested.join(","),

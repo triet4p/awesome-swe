@@ -166,7 +166,7 @@ pub(crate) fn run_cases(
         assert_doctor_covered(suite, &report, &base, &green_head);
         suite.check(
             "doctor-covered-no-doc-row",
-            coverage_row(&report, DOC_RULE).is_none(),
+            coverage_row(&report, DOC_RULE, "python").is_none(),
             "DOC-005 must not appear as a doctor coverage (floor) row",
         );
     }
@@ -423,7 +423,7 @@ pub(crate) fn run_cases(
     suite.expect_exit("doctor-gap-exit", out.exit, 2, &out.combined());
     if let Some(report) = parse_json(suite, "doctor-gap", &out.stdout) {
         assert_pair(suite, "doctor-gap", &report.clone(), &gap_base, &gap_head);
-        let row = coverage_row(&report, "TST-006");
+        let row = coverage_row(&report, "TST-006", "python");
         suite.check(
             "doctor-gap-row",
             row.is_some_and(|row| {
@@ -448,7 +448,7 @@ pub(crate) fn run_cases(
         );
         suite.check(
             "doctor-gap-no-doc-row",
-            coverage_row(&report, DOC_RULE).is_none(),
+            coverage_row(&report, DOC_RULE, "python").is_none(),
             "DOC-005 must not appear as a doctor coverage (floor) row",
         );
     }
