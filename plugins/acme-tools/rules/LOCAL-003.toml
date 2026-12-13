@@ -1,0 +1,19 @@
+id = "LOCAL-003"
+version = 1
+kind = "hard"
+claim = "every declared tool must be documented in docs/tools.md"
+trigger = ["python"]
+applies = { include = ["acme/tools/**", "docs/tools.md"], exclude = [] }
+verifier = "plugin"
+predicate = "every @tool(name=...) declaration under acme/tools/** is documented as a backticked name in docs/tools.md; a docs-only edit that drops a name fires this rule"
+binding = { gate = "pre-push", required = true, severity = "error" }
+precedence = "project"
+verdict = "code"
+bypass = [
+  "mentioning the name in prose without the backticked form",
+  "documenting a name no tool declares",
+]
+fixtures = { red = "fixtures/LOCAL-003/red", green = "fixtures/LOCAL-003/green" }
+evidence = []
+status = "active"
+owner = "acme-tools"

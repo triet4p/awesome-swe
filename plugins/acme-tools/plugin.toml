@@ -1,0 +1,13 @@
+name = "acme-tools"
+version = "0.1.0"
+protocol = 1
+command = ["python", "checks.py"]
+rules = [
+  "rules/LOCAL-001.toml",
+  "rules/LOCAL-002.toml",
+  "rules/LOCAL-003.toml",
+]
+# The whole contract surface: editing the registry or the docs page
+# must re-run the checks, not only editing a tool module.
+applies = ["acme/tools/**", "docs/tools.md"]
+timeout_ms = 3000

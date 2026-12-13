@@ -1,0 +1,19 @@
+id = "LOCAL-001"
+version = 1
+kind = "hard"
+claim = "tool name must be unique in the repository"
+trigger = ["python"]
+applies = { include = ["acme/tools/**"], exclude = [] }
+verifier = "plugin"
+predicate = "every @tool(name=...) declaration under acme/tools/** is collected repository-wide, including unchanged files; a name declared more than once is a finding naming every declaration site"
+binding = { gate = "pre-push", required = true, severity = "error" }
+precedence = "project"
+verdict = "code"
+bypass = [
+  "renaming but still colliding after normalization",
+  "declaring the duplicate only in a file the change did not touch",
+]
+fixtures = { red = "fixtures/LOCAL-001/red", green = "fixtures/LOCAL-001/green" }
+evidence = []
+status = "active"
+owner = "acme-tools"

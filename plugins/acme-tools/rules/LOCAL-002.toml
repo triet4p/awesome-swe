@@ -1,0 +1,19 @@
+id = "LOCAL-002"
+version = 1
+kind = "hard"
+claim = "every declared tool must be registered in TOOLS"
+trigger = ["python"]
+applies = { include = ["acme/tools/**"], exclude = [] }
+verifier = "plugin"
+predicate = "every @tool(name=...) declaration under acme/tools/** has its name registered in TOOLS in acme/tools/__init__.py; a registry-only edit that drops a name fires this rule"
+binding = { gate = "pre-push", required = true, severity = "error" }
+precedence = "project"
+verdict = "code"
+bypass = [
+  "registering the name under a differently spelled string",
+  "declaring the tool in a module the registry never imports",
+]
+fixtures = { red = "fixtures/LOCAL-002/red", green = "fixtures/LOCAL-002/green" }
+evidence = []
+status = "active"
+owner = "acme-tools"
