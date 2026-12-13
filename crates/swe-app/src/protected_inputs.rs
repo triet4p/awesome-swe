@@ -20,10 +20,10 @@ use std::path::Path;
 use swe_adapter::ruff;
 use swe_context::git::{self, Changeset};
 use swe_context::scope_diff;
-use swe_model::{Finding, Report, Run, RunStatus};
+use swe_model::Report;
 use swe_policy::protected_inputs as selector;
 
-use crate::protected_review::{ReviewOutcome, evaluate_review_record};
+use crate::protected_review::{CfgParts, cfg_parts};
 use crate::{
     CheckOutcome, ScopeParts, base_bindings, change_hygiene, edge_policy, file_budget,
     python_floor, rust_floor, schema_description, scope,
@@ -44,104 +44,6 @@ pub enum ReviewInput<'a> {
     Bytes(&'a [u8]),
     /// Reading the channel failed before any bytes existed.
     ChannelError(String),
-}
-
-/// One protected-inputs evaluation mapped into report vocabulary.
-#[derive(Debug, Clone)]
-struct CfgParts {
-    findings: Vec<Finding>,
-    run: Run,
-    channel_error: Option<String>,
-}
-
-fn finding(path: &str, severity: &str, message: String) -> Finding {
-    Finding {
-        rule_id: PROTECTED_RULE_ID.to_string(),
-        severity: severity.to_string(),
-        path: path.to_string(),
-        line: 1,
-        column: 1,
-        message,
-    }
-}
-
-fn cfg_run(drift: &[String], status: RunStatus, reason: Option<String>) -> Run {
-    Run {
-        tool: PROTECTED_INPUTS_TOOL.to_string(),
-        required: true,
-        status,
-        rules: vec![PROTECTED_RULE_ID.to_string()],
-        targets: drift.to_vec(),
-        requested: Vec::new(),
-        unsupported: Vec::new(),
-        version: None,
-        native_exit: None,
-        reason,
-    }
-}
-
-/// Build the `CFG-001` findings and run for one drift set. A matched
-/// approval is advisory, a declined or absent review is an error
-/// under a completed run, and a channel failure is an error under a
-/// failed run, so the merged verdict is incomplete, not blocked.
-fn cfg_parts(
-    base_oid: &str,
-    head_oid: &str,
-    drift: &[String],
-    review: ReviewInput<'_>,
-) -> CfgParts {
-    let make = |severity: &str, message: &dyn Fn(&str) -> String| {
-        drift
-            .iter()
-            .map(|path| finding(path, severity, message(path)))
-            .collect::<Vec<_>>()
-    };
-    let completed = |findings: Vec<Finding>| CfgParts {
-        findings,
-        run: cfg_run(drift, RunStatus::Completed, None),
-        channel_error: None,
-    };
-    let channel = |message: &str| CfgParts {
-        findings: make("error", &|path| {
-            format!(
-                "policy-changed: protected input {path:?} changed; \
-                 review record could not be read: {message}"
-            )
-        }),
-        run: cfg_run(
-            drift,
-            RunStatus::Failed,
-            Some(format!("protected review channel error: {message}")),
-        ),
-        channel_error: Some(message.to_string()),
-    };
-    match review {
-        ReviewInput::Absent => completed(make("error", &|path| {
-            format!(
-                "policy-changed: protected input {path:?} changed; \
-                 review required (no review record supplied)"
-            )
-        })),
-        ReviewInput::ChannelError(message) => channel(&message),
-        ReviewInput::Bytes(bytes) => {
-            match evaluate_review_record(bytes, base_oid, head_oid, drift) {
-                ReviewOutcome::Approved(approved) => completed(make("advisory", &|path| {
-                    format!(
-                        "policy-changed: protected input {path:?} changed; \
-                         review approved (review_id={}, reviewer={})",
-                        approved.review_id, approved.reviewer
-                    )
-                })),
-                ReviewOutcome::NotApproved(reason) => completed(make("error", &|path| {
-                    format!(
-                        "policy-changed: protected input {path:?} changed; \
-                         review required ({reason})"
-                    )
-                })),
-                ReviewOutcome::ChannelError(message) => channel(&message),
-            }
-        }
-    }
 }
 
 /// A full commit OID in either repository object format: 40
@@ -487,7 +389,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use serde_json::json;
-    use swe_model::Verdict;
+    use swe_model::{Finding, Run, RunStatus, Verdict};
     use swe_registry::{VERIFIER_BUDGET, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION};
 
     const BASE_OID: &str = "1111111111111111111111111111111111111111";

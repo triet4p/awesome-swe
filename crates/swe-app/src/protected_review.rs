@@ -27,12 +27,20 @@
 //! JSON syntax errors, read failures) are channel errors, distinct
 //! from a readable record that is not approved. Neither outcome is
 //! an approval; only an exact match yields one.
+//!
+//! The disposition also maps onto the protected-inputs findings
+//! and run for the drift set: approval is advisory, a decline or
+//! absent record is an error under a completed run, and a channel
+//! failure is an error under a failed run.
 
 use std::collections::BTreeSet;
 use std::fmt;
 use std::io::Read;
 
 use serde_json::{Map, Value};
+use swe_model::{Finding, Run, RunStatus};
+
+use crate::protected_inputs::{PROTECTED_INPUTS_TOOL, PROTECTED_RULE_ID, ReviewInput};
 
 /// The only review-record schema version this consumer supports.
 pub const SUPPORTED_SCHEMA_VERSION: u64 = 1;
@@ -290,6 +298,104 @@ fn record_paths(object: &Map<String, Value>) -> Result<Vec<String>, NotApprovedR
 /// (SHA-1) or 64 (SHA-256) hex digits.
 fn is_full_oid(text: &str) -> bool {
     (text.len() == 40 || text.len() == 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// One protected-inputs evaluation mapped into report vocabulary.
+#[derive(Debug, Clone)]
+pub(crate) struct CfgParts {
+    pub(crate) findings: Vec<Finding>,
+    pub(crate) run: Run,
+    pub(crate) channel_error: Option<String>,
+}
+
+fn finding(path: &str, severity: &str, message: String) -> Finding {
+    Finding {
+        rule_id: PROTECTED_RULE_ID.to_string(),
+        severity: severity.to_string(),
+        path: path.to_string(),
+        line: 1,
+        column: 1,
+        message,
+    }
+}
+
+fn cfg_run(drift: &[String], status: RunStatus, reason: Option<String>) -> Run {
+    Run {
+        tool: PROTECTED_INPUTS_TOOL.to_string(),
+        required: true,
+        status,
+        rules: vec![PROTECTED_RULE_ID.to_string()],
+        targets: drift.to_vec(),
+        requested: Vec::new(),
+        unsupported: Vec::new(),
+        version: None,
+        native_exit: None,
+        reason,
+    }
+}
+
+/// Build the `CFG-001` findings and run for one drift set. A matched
+/// approval is advisory, a declined or absent review is an error
+/// under a completed run, and a channel failure is an error under a
+/// failed run, so the merged verdict is incomplete, not blocked.
+pub(crate) fn cfg_parts(
+    base_oid: &str,
+    head_oid: &str,
+    drift: &[String],
+    review: ReviewInput<'_>,
+) -> CfgParts {
+    let make = |severity: &str, message: &dyn Fn(&str) -> String| {
+        drift
+            .iter()
+            .map(|path| finding(path, severity, message(path)))
+            .collect::<Vec<_>>()
+    };
+    let completed = |findings: Vec<Finding>| CfgParts {
+        findings,
+        run: cfg_run(drift, RunStatus::Completed, None),
+        channel_error: None,
+    };
+    let channel = |message: &str| CfgParts {
+        findings: make("error", &|path| {
+            format!(
+                "policy-changed: protected input {path:?} changed; \
+                 review record could not be read: {message}"
+            )
+        }),
+        run: cfg_run(
+            drift,
+            RunStatus::Failed,
+            Some(format!("protected review channel error: {message}")),
+        ),
+        channel_error: Some(message.to_string()),
+    };
+    match review {
+        ReviewInput::Absent => completed(make("error", &|path| {
+            format!(
+                "policy-changed: protected input {path:?} changed; \
+                 review required (no review record supplied)"
+            )
+        })),
+        ReviewInput::ChannelError(message) => channel(&message),
+        ReviewInput::Bytes(bytes) => {
+            match evaluate_review_record(bytes, base_oid, head_oid, drift) {
+                ReviewOutcome::Approved(approved) => completed(make("advisory", &|path| {
+                    format!(
+                        "policy-changed: protected input {path:?} changed; \
+                         review approved (review_id={}, reviewer={})",
+                        approved.review_id, approved.reviewer
+                    )
+                })),
+                ReviewOutcome::NotApproved(reason) => completed(make("error", &|path| {
+                    format!(
+                        "policy-changed: protected input {path:?} changed; \
+                         review required ({reason})"
+                    )
+                })),
+                ReviewOutcome::ChannelError(message) => channel(&message),
+            }
+        }
+    }
 }
 
 #[cfg(test)]
