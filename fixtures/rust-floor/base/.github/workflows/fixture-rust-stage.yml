@@ -1,0 +1,9 @@
+name: fixture-rust-stage
+on:
+  push:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: cargo-test
+        run: cargo test --features fixture -- --list

@@ -1,0 +1,23 @@
+enabled = true
+strict = false
+
+[python_floor]
+import_root = "src"
+type_root = "typed"
+workflow = ".github/workflows/fixture-stage.yml"
+job = "test"
+step = "pytest"
+
+[python_floor.stage]
+id = "unit"
+paths = ["tests/test_stage.txt"]
+
+[rust_floor]
+graph_roots = ["src"]
+workflow = ".github/workflows/fixture-rust-stage.yml"
+job = "test"
+step = "cargo-test"
+features = ["fixture"]
+
+[rust_floor.stage]
+id = "rust-unit"
