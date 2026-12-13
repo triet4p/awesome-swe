@@ -4,6 +4,46 @@
 
 ### Added
 
+- Added `cargo xtask release-check java-floor`, the standalone
+  prepared-group suite for the Java floor. It builds `aw-swe`
+  once and runs it in protected-inputs mode and through
+  `doctor --coverage` over independent real-fixture base/head
+  commits under one pin and one scratch namespace: graph
+  acyclic/cycle/legacy edges, measured zero, failing, and
+  compile-blocked Surefire collection, broad and near-miss
+  suppression, stage-mapping drift, incomplete graph
+  extraction, pin drift, missing-JDK and missing-Maven
+  children, a head-side pin edit, and a head-only declaration
+  gaining no legs, plus doctor clean, failing-covered,
+  zero-gap, and undeclared pairs. Exit is `0` when every case
+  matched, `1` on evidence mismatch attributed to its case,
+  and `2` on preflight, build, or unbuildable-case failure
+  (including an unresolvable pinned Java toolchain), with
+  infrastructure failure outranking mismatch. It needs the
+  exact JDK, Maven, and plugin artifacts pinned in
+  `tools/java-floor.lock` already provisioned locally; it
+  never downloads tools.
+- Added the opt-in Java floor for the protected check. A base
+  `[java_floor]` declaration in `.swe/policy.toml` (Maven
+  project and profiles, the graph slices, one stage, and
+  `tools/java-floor.lock`) binds the JDK/Maven toolchain pin
+  (`CFG-002`), new package/slice import cycles (`DEP-001`),
+  broad `@SuppressWarnings` forms on changed lines
+  (`SUP-001`), and actual per-module Surefire collection over
+  the declared scope plus stage mapping as data (`TST-006`)
+  at the base only; head-side declaration, pin, workflow, or
+  catalog edits gain nothing and stay `CFG-001`. Missing or
+  mismatched tools and incomplete extraction or collection
+  are required gaps (`2`) that keep measured findings, a
+  completed zero-executed collection and failing tests are
+  measured findings (`1`), and `doctor --coverage` reports
+  the three Java axes over their requested graph paths,
+  `module:`/`profile:` scope tokens, and changed Java files
+  — a failing collection still covers its row, a zero
+  collection gaps it. Native Maven runs execute offline over
+  a head snapshot materialized from git objects; they run
+  candidate test code in the protected job and are not a
+  sandbox.
 - Added `cargo xtask release-check r4`, the thirteen-group
   aggregate that runs the ten `r3` groups in order followed by
   `plugin-v1`, `skills-install`, and `skills-content`, each
