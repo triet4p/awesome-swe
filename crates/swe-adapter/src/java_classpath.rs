@@ -23,10 +23,10 @@ use std::path::{Path, PathBuf};
 /// One coordinate in the local repository: group, artifact, and
 /// the exact version the walk resolved for it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct Coordinate {
-    group: String,
-    artifact: String,
-    version: String,
+pub(crate) struct Coordinate {
+    pub(crate) group: String,
+    pub(crate) artifact: String,
+    pub(crate) version: String,
 }
 
 impl Coordinate {
@@ -58,14 +58,14 @@ impl std::fmt::Display for Coordinate {
 /// written (possibly a `${property}` reference); resolution
 /// against the declaring POM's effective model happens later.
 #[derive(Debug, Clone)]
-struct PomDependency {
-    group: String,
-    artifact: String,
-    version: Option<String>,
-    scope: String,
-    optional: bool,
-    kind: String,
-    classifier: Option<String>,
+pub(crate) struct PomDependency {
+    pub(crate) group: String,
+    pub(crate) artifact: String,
+    pub(crate) version: Option<String>,
+    pub(crate) scope: String,
+    pub(crate) optional: bool,
+    pub(crate) kind: String,
+    pub(crate) classifier: Option<String>,
 }
 
 /// A POM's effective model: own coordinate, the merged property
@@ -318,18 +318,33 @@ fn property_value(name: &str, model: &PomModel) -> Option<String> {
     }
 }
 
+/// One `<profile>` as declared: its id, the modules it adds,
+/// and the dependencies it adds. Profile activation conditions
+/// beyond the declared id are the caller's declared-profile
+/// decision, not this parse.
+#[derive(Debug, Clone)]
+pub(crate) struct RawProfile {
+    pub(crate) id: String,
+    pub(crate) modules: Vec<String>,
+    pub(crate) dependencies: Vec<PomDependency>,
+}
+
 /// The raw parsed POM before inheritance merging: its own
 /// coordinate, parent coordinate, properties, managed entries,
 /// the managed-section dependencies as declared (for BOM
-/// imports), and its own direct dependencies.
+/// imports), its own direct dependencies, its packaging, the
+/// module entries it aggregates, and its declared profiles.
 #[derive(Debug, Clone)]
-struct RawPom {
-    coordinate: Coordinate,
-    parent: Option<Coordinate>,
-    properties: HashMap<String, String>,
-    managed: HashMap<(String, String), String>,
-    managed_dependencies: Vec<PomDependency>,
-    dependencies: Vec<PomDependency>,
+pub(crate) struct RawPom {
+    pub(crate) coordinate: Coordinate,
+    pub(crate) parent: Option<Coordinate>,
+    pub(crate) properties: HashMap<String, String>,
+    pub(crate) managed: HashMap<(String, String), String>,
+    pub(crate) managed_dependencies: Vec<PomDependency>,
+    pub(crate) dependencies: Vec<PomDependency>,
+    pub(crate) packaging: String,
+    pub(crate) modules: Vec<String>,
+    pub(crate) profiles: Vec<RawProfile>,
 }
 
 // `PomModel` is the effective view callers resolve against; the
@@ -351,7 +366,7 @@ fn parse_pom_file(pom_path: &Path) -> Result<PomModel, String> {
     Ok(PomModel::from_raw(parse_raw_pom(pom_path)?))
 }
 
-fn parse_raw_pom(pom_path: &Path) -> Result<RawPom, String> {
+pub(crate) fn parse_raw_pom(pom_path: &Path) -> Result<RawPom, String> {
     let text = std::fs::read_to_string(pom_path).map_err(|err| {
         format!(
             "cannot read POM at {}: {err}; the pinned local repository is incomplete",
@@ -431,6 +446,40 @@ fn parse_pom(text: &str, pom_path: &Path) -> Result<RawPom, String> {
         Some(deps) => read_deps(deps)?,
         None => Vec::new(),
     };
+    let read_modules = |node: &XmlNode| -> Vec<String> {
+        match node.child("modules") {
+            Some(section) => section
+                .children
+                .iter()
+                .filter(|child| child.name == "module")
+                .map(|child| child.text.trim().to_string())
+                .filter(|entry| !entry.is_empty())
+                .collect(),
+            None => Vec::new(),
+        }
+    };
+    // Profile parsing stays lenient so pre-existing classpath
+    // behavior is unchanged: an id-less profile is skipped, and
+    // a profile whose dependencies cannot be read contributes
+    // none. A malformed dependency there names no usable
+    // coordinate, so skipping loses no identifiable edge.
+    let mut profiles = Vec::new();
+    if let Some(section) = document.child("profiles") {
+        for node in section.children.iter().filter(|n| n.name == "profile") {
+            let Some(id) = text_of(node, "id") else {
+                continue;
+            };
+            let profile_dependencies = match node.child("dependencies") {
+                Some(deps) => read_deps(deps).unwrap_or_default(),
+                None => Vec::new(),
+            };
+            profiles.push(RawProfile {
+                id,
+                modules: read_modules(node),
+                dependencies: profile_dependencies,
+            });
+        }
+    }
     Ok(RawPom {
         coordinate,
         parent,
@@ -438,6 +487,9 @@ fn parse_pom(text: &str, pom_path: &Path) -> Result<RawPom, String> {
         managed,
         managed_dependencies,
         dependencies,
+        packaging: text_of(&document, "packaging").unwrap_or_else(|| "jar".to_string()),
+        modules: read_modules(&document),
+        profiles,
     })
 }
 

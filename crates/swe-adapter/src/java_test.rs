@@ -242,7 +242,7 @@ fn is_mapping_id(value: &str) -> bool {
         && !value.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
-fn is_module_path(value: &str) -> bool {
+pub(crate) fn is_module_path(value: &str) -> bool {
     value.is_empty()
         || (!value.starts_with(['/', ':'])
             && !value.contains(['\\', '*', '?', '[', ':'])
@@ -263,7 +263,7 @@ fn is_selection(value: &str) -> bool {
         })
 }
 
-fn is_profile_name(value: &str) -> bool {
+pub(crate) fn is_profile_name(value: &str) -> bool {
     !value.is_empty()
         && !value.starts_with('-')
         && value
