@@ -20,9 +20,11 @@ mod schema_description;
 mod schema_description_cases;
 mod scope_registry;
 mod scope_registry_cases;
+mod seam;
+mod seam_cases;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check edge-policy\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask docs rules [--check]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check edge-policy\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask docs rules [--check]";
 
 enum Decision {
     Help,
@@ -37,6 +39,7 @@ enum Decision {
     PythonFloor,
     SchemaDescription,
     ScopeRegistry,
+    Seam,
     Docs { check: bool },
     Unsupported(String),
 }
@@ -50,6 +53,7 @@ fn decide(args: &[OsString]) -> Decision {
         [Some("release-check"), Some("pilot")] => Decision::Pilot,
         [Some("release-check"), Some("pilot-policy")] => Decision::PilotPolicy,
         [Some("release-check"), Some("scope-registry")] => Decision::ScopeRegistry,
+        [Some("release-check"), Some("seam")] => Decision::Seam,
         [Some("release-check"), Some("python-floor")] => Decision::PythonFloor,
         [Some("release-check"), Some("protected-inputs")] => Decision::ProtectedInputs,
         [Some("release-check"), Some("r1")] => Decision::R1,
@@ -63,7 +67,7 @@ fn decide(args: &[OsString]) -> Decision {
             extra.unwrap_or("invalid UTF-8 argument")
         )),
         [Some("release-check")] => Decision::Unsupported(
-            "missing suite; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, `r2`, `rust-floor`, `schema-description`, or `scope-registry`"
+            "missing suite; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, `r2`, `rust-floor`, `schema-description`, `scope-registry`, or `seam`"
                 .to_string(),
         ),
         [Some("release-check"), Some("change-hygiene"), extra, ..]
@@ -76,14 +80,15 @@ fn decide(args: &[OsString]) -> Decision {
         | [Some("release-check"), Some("protected-inputs"), extra, ..]
         | [Some("release-check"), Some("python-floor"), extra, ..]
         | [Some("release-check"), Some("schema-description"), extra, ..]
-        | [Some("release-check"), Some("scope-registry"), extra, ..] => {
+        | [Some("release-check"), Some("scope-registry"), extra, ..]
+        | [Some("release-check"), Some("seam"), extra, ..] => {
             Decision::Unsupported(format!(
                 "unexpected extra argument: {}",
                 extra.unwrap_or("invalid UTF-8 argument")
             ))
         }
         [Some("release-check"), Some(suite)] => Decision::Unsupported(format!(
-            "unknown suite `{suite}`; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, `r2`, `rust-floor`, `schema-description`, or `scope-registry`"
+            "unknown suite `{suite}`; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `protected-inputs`, `python-floor`, `r1`, `r2`, `rust-floor`, `schema-description`, `scope-registry`, or `seam`"
         )),
         [Some("release-check"), None, ..] => {
             Decision::Unsupported("invalid suite argument".to_string())
@@ -121,6 +126,7 @@ fn main() {
         Decision::ProtectedInputs => std::process::exit(protected_inputs::run()),
         Decision::SchemaDescription => std::process::exit(schema_description::run()),
         Decision::ScopeRegistry => std::process::exit(scope_registry::run()),
+        Decision::Seam => std::process::exit(seam::run()),
         Decision::Docs { check } => std::process::exit(docs::run(check)),
         Decision::Unsupported(message) => {
             eprintln!("error: {message}\n{USAGE}");
