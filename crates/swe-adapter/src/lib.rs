@@ -2,6 +2,7 @@
 
 pub mod cargo_test;
 pub mod gitleaks;
+pub mod java_toolchain;
 pub mod python;
 pub mod ruff;
 pub mod ruff_format;
