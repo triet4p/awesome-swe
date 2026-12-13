@@ -397,9 +397,11 @@ Opening the seam beyond the seam recorded at the manifest base
 (a new `allow` or `exclude` glob no baseline glob covers, or a
 baseline `deny` glob dropped) is a widening: it takes effect
 only when the approved manifest carries a reasoned `extension`
-record, and a granted widening is recorded as the `seam-widened`
-counter. Tightening the seam needs no reason. A reason recorded
-only in the candidate grants nothing.
+record whose own paths cover that opening, and a granted
+widening is recorded as the `seam-widened` counter. An extension
+for other paths grants nothing; tightening the seam needs no
+reason, and a reason recorded only in the candidate grants
+nothing.
 
 `aw-swe scope seam derive --uc <slug> --from <base>..<head>`
 drafts a seam from an exact two-dot reference diff: directories
@@ -638,8 +640,9 @@ stays an uncommitted worktree file), the seam leg over
 independent candidate heads (inside and outside the seam, deny
 inside allow, excluded paths, both ends of renames and copies,
 a self-widening candidate seam, a declared `uc` with no seam,
-and no `uc` at all), widening granted only with a reasoned
-extension in the approved manifest, and two-language
+and no `uc` at all), widening granted only by a reasoned
+extension in the approved manifest covering those paths, and
+two-language
 `doctor --coverage` over the shared floor base with each
 language on its own workflow path (a clean pair covers all six
 rows; one broken axis gaps only its own language and exits

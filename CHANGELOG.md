@@ -248,9 +248,10 @@
   required seam run is incomplete (`no-seam`, exit `2`) rather
   than a pass. Opening the approved seam beyond the seam at the
   manifest base takes a reasoned extension in the approved
-  manifest and is recorded as the `seam-widened` counter;
-  tightening needs no reason, and a candidate's own seam copy
-  grants nothing. `aw-swe scope seam derive --uc <slug> --from
+  manifest whose own paths cover the opening, and a granted
+  opening is recorded as the `seam-widened` counter; an
+  extension for other paths grants nothing, tightening needs
+  no reason, and a candidate's own seam copy grants nothing. `aw-swe scope seam derive --uc <slug> --from
   <base>..<head>` drafts a seam from a reference diff (fewer
   than three files in a directory stay exact, three or more
   collapse to `dir/**`, endpoint OIDs recorded as
