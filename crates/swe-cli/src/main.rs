@@ -83,8 +83,8 @@ doctor:
   --exceptions-ref <ref>    Commit supplying the exceptions snapshot; resolved once
                             and read from that commit, never the worktree or HEAD.
   --json                    Print diagnostics and fixture replays as JSON.
-  --coverage                Evaluate Python coverage over one pair instead of
-                            replaying fixtures. Requires --changed.
+  --coverage                Evaluate declared floor coverage over one pair
+                            instead of replaying fixtures. Requires --changed.
   --changed <base>          Base rev for --coverage; bindings are read there.
   --head <head>             Head rev for --coverage (default HEAD).
 
@@ -102,7 +102,7 @@ Exit codes:
                         complete or an exceptions snapshot could not be
                         resolved/read; 2 takes precedence over 1. Usage
                         errors (including an unpaired exceptions flag) exit 2.
-                        With --coverage: 0 every Python axis covered, 1
+                        With --coverage: 0 every declared axis covered, 1
                         catalog lint errors, 2 any axis gap or an
                         incomplete mandatory session; 2 takes precedence.
 ";

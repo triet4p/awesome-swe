@@ -250,6 +250,32 @@ covered (`targets`), with gaps under `unsupported`. A declared but
 malformed or unloadable floor binding (policy shape, pin lock, or
 workflow read) is incomplete (`2`) with the reason recorded.
 
+A `[rust_floor]` subsection in the base `.swe/policy.toml` opts the
+same protected check into the Rust floor, independently of the
+Python floor: graph roots for the declared Rust module graph, one
+workflow/job/step stage, an explicit Cargo feature list (empty
+means Cargo's defaults), and an optional target triple, bound at
+the base only together with the base `rust-toolchain.toml` pin.
+With the floor bound, the verdict merges one required run per
+leg — the pinned toolchain (`CFG-002`), `cargo metadata` over the
+declared profile, read-only `cargo fmt --check` drift, Clippy and
+rustc diagnostics (only error-level diagnostics block), Cargo test
+collection over the declared features (`TST-006`, where a
+completed zero is a finding, never an incomplete run), new import
+cycles over the declared graph (`DEP-001`, judged from the
+declared module graph, not the Cargo package graph), broad Rust
+suppressions on changed lines (`SUP-001`), and the stage-to-CI
+mapping against the base workflow. Native commands run offline
+over a snapshot materialized from the head commit, never the
+worktree, and only on this protected path; format drift, a
+blocking diagnostic, a measured zero, a new cycle, or a broad
+suppression blocks (`1`), while a metadata failure, a pin or
+missing-component problem, or an unreadable required collection
+is incomplete (`2`) with measured findings kept. A base that
+declares no `[rust_floor]` gets no Rust legs — Rust files in the
+diff never enable the floor by themselves, and a head-side
+declaration is only a `CFG-001` policy change.
+
 A `[edge_policy]` subsection in the base `.swe/policy.toml` opts the
 same protected check into declared-edge topology (`DEP-002`,
 `rules/DEP-002.toml`): `[edge_policy.python]` (with an `import_root`)
@@ -338,7 +364,7 @@ Exit statuses:
 
 ## Command-line binary (`aw-swe doctor`)
 
-Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`), and the opt-in schema-description record `DOC-005` — fourteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner or judges registered schemas. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per Python floor axis (`DEP-001`, `TST-006`, `SUP-003`): bindings are read at the base, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
+Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`), and the opt-in schema-description record `DOC-005` — fourteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner or judges registered schemas. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per declared floor axis per language (`DEP-001`, `TST-006`, `SUP-003` for Python; `DEP-001`, `TST-006`, `SUP-001` for Rust): bindings are read at the base, a language the base does not declare contributes no rows, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
 
 The pin rule's red fixture replay needs one more prerequisite: a
 real wrong-version Ruff supplied through the
@@ -517,6 +543,33 @@ above or of the hosted gate job below.
 
 ```powershell
 cargo xtask release-check python-floor
+```
+
+`cargo xtask release-check rust-floor` runs the standalone Rust
+floor suite. It builds `aw-swe` once from this checkout and runs
+it in `--protected-inputs` mode and through `doctor --coverage`
+over real fixture commits whose base declares both floors, each
+language on its own workflow path: the tracked
+`fixtures/rust-floor/` package proves the import-cycle,
+zero-collection and stage-mapping, broad-suppression, format,
+Clippy, metadata, and toolchain-pin legs, a head-side declaration
+gaining no Rust legs, and the two-language doctor matrix with
+per-language gap controls. It needs everything the Python floor
+suite needs (Git, the pinned Ruff first on `PATH`, a wrong-version
+Ruff through `AW_SWE_TEST_WRONG_RUFF`, the pinned Pyright on
+`PATH`, and the pinned pytest interpreter named absolutely
+through `AW_SWE_PYTHON`) plus the Rust toolchain pinned by this
+checkout's `rust-toolchain.toml` installed with its rustfmt and
+Clippy components; it never downloads tools. It exits with
+code `0` only when every case ran and matched its expected exit
+and JSON evidence, with code `1` when evidence mismatched, and
+with code `2` when a case could not be built or run at all,
+including an unresolvable pinned toolchain. It is a standalone
+suite: it is not part of the `r2` aggregate above or of the
+hosted gate job below.
+
+```powershell
+cargo xtask release-check rust-floor
 ```
 
 `cargo xtask release-check change-hygiene` runs the standalone
@@ -706,7 +759,7 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check schema-description`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.

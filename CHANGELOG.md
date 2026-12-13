@@ -205,3 +205,32 @@
   R1.S5 the job is enabled as a required status check on `main`:
   pull requests cannot merge while it is failing or pending. The
   requirement covers only this job's verdict, not protected inputs.
+- Added the opt-in Rust floor inside protected-inputs mode: a
+  `[rust_floor]` declaration in the base `.swe/policy.toml`, bound
+  together with the base `rust-toolchain.toml` pin, adds required
+  toolchain, metadata, format, Clippy, Cargo test collection,
+  declared-graph import-cycle (`DEP-001`), and broad-suppression
+  (`SUP-001`) legs to the one merged verdict, with the declared
+  feature profile and stage mapping read at the base only. Format
+  drift, a blocking diagnostic, a measured zero collection, a new
+  cycle, or a broad suppression exits `1`; a metadata failure, a
+  pin or missing-component problem, or an unreadable required
+  collection exits `2` without hiding measured findings. A base
+  that declares no `[rust_floor]` gets no Rust legs, and
+  `aw-swe doctor --coverage` now reports one row per declared
+  language under the shared rule ids: a missing Rust binding,
+  extraction, or run gaps only the Rust rows (doctor exit `2`),
+  never borrowed from a passing Python row or native tool.
+- Added `cargo xtask release-check rust-floor`, a standalone
+  suite that builds `aw-swe` and runs it in protected-inputs
+  mode and through `doctor --coverage` over real fixture commits
+  whose base declares both floors, each language on its own
+  workflow path. The tracked `fixtures/rust-floor/` package
+  proves the cycle, collection, mapping, suppression, format,
+  Clippy, metadata, and pin legs against base-bound declarations
+  and pins, a head-side declaration gaining no Rust legs, and the
+  two-language doctor matrix. It needs the Python floor suite's
+  tools plus the Rust toolchain pinned by this checkout's
+  `rust-toolchain.toml` with its rustfmt and Clippy components;
+  an unresolvable pinned toolchain fails the suite preflight
+  (exit `2`) instead of skipping cases.
