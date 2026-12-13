@@ -271,7 +271,14 @@ worktree, and only on this protected path; format drift, a
 blocking diagnostic, a measured zero, a new cycle, or a broad
 suppression blocks (`1`), while a metadata failure, a pin or
 missing-component problem, or an unreadable required collection
-is incomplete (`2`) with measured findings kept. A base that
+is incomplete (`2`) with measured findings kept. Cargo test
+collection requires that single-root scope: it runs only when
+the collected package is the sole workspace member and its
+manifest is `Cargo.toml` at the repository root. A
+multi-package workspace, or any other layout without that
+single root package, reports the collection leg as a
+required-incomplete gap (incomplete, `2`) — never a pass —
+while other measured findings stay in the report. A base that
 declares no `[rust_floor]` gets no Rust legs — Rust files in the
 diff never enable the floor by themselves, and a head-side
 declaration is only a `CFG-001` policy change.

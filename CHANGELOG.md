@@ -215,7 +215,12 @@
   drift, a blocking diagnostic, a measured zero collection, a new
   cycle, or a broad suppression exits `1`; a metadata failure, a
   pin or missing-component problem, or an unreadable required
-  collection exits `2` without hiding measured findings. A base
+  collection exits `2` without hiding measured findings. Cargo
+  test collection requires a single package at the repository
+  root: the collected package must be the sole workspace member
+  with its manifest at the root `Cargo.toml`; a multi-package
+  workspace reports the collection as a required-incomplete
+  gap (exit `2`), never a pass. A base
   that declares no `[rust_floor]` gets no Rust legs, and
   `aw-swe doctor --coverage` now reports one row per declared
   language under the shared rule ids: a missing Rust binding,
