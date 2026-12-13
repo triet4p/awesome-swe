@@ -21,6 +21,7 @@ pub mod protected_review;
 pub mod python_coverage;
 pub mod python_floor;
 pub mod registry;
+pub mod rust_floor;
 pub mod schema_description;
 pub mod scope;
 

@@ -14,3 +14,4 @@ swe-context = { path = "../swe-context" }
 swe-model = { path = "../swe-model" }
 swe-policy = { path = "../swe-policy" }
 swe-registry = { path = "../swe-registry" }
+serde_yaml_ng = "0.10"

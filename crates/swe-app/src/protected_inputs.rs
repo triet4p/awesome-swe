@@ -26,7 +26,7 @@ use swe_policy::protected_inputs as selector;
 use crate::protected_review::{ReviewOutcome, evaluate_review_record};
 use crate::{
     CheckOutcome, ScopeParts, base_bindings, change_hygiene, edge_policy, file_budget,
-    python_floor, schema_description, scope,
+    python_floor, rust_floor, schema_description, scope,
 };
 
 /// Rule identifier stamped on protected-input findings.
@@ -431,6 +431,16 @@ pub fn check_protected(
             python_floor::apply_floor(outcome.report, parts, captured.as_ref(), &changed)
         }
     };
+    let rust_gate = rust_floor::load_gate(cwd, &base_oid);
+    outcome.report = rust_floor::apply_rust_floor(
+        outcome.report,
+        &rust_gate,
+        cwd,
+        &base_oid,
+        &head_oid,
+        &changeset,
+        &diff,
+    );
     outcome.report =
         edge_policy::apply_edge(outcome.report, &edge_gate, cwd, &head_oid, shared_head_ref);
     let hygiene_gate = change_hygiene::load_gate(cwd, &base_oid);
