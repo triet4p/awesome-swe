@@ -1,0 +1,200 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PluginResult",
+  "description": "Plugin-to-host result, one JSON object on stdout. A result with only warnings is accepted; any error rejects it whole.",
+  "type": "object",
+  "required": [
+    "findings",
+    "runs"
+  ],
+  "properties": {
+    "findings": {
+      "description": "Findings for declared rules only.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PluginFinding"
+      }
+    },
+    "runs": {
+      "description": "One run record per attempted rule.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PluginRun"
+      }
+    }
+  },
+  "definitions": {
+    "PluginEvidence": {
+      "description": "Evidence carried by a finding, as measured and expected text.",
+      "type": "object",
+      "required": [
+        "expected",
+        "observed"
+      ],
+      "properties": {
+        "expected": {
+          "type": "string"
+        },
+        "observed": {
+          "type": "string"
+        }
+      }
+    },
+    "PluginFinding": {
+      "description": "One plugin finding. The plugin proposes severity; the host overrides it from the rule record and policy, and fills in every policy-owned field itself.",
+      "type": "object",
+      "required": [
+        "evidence",
+        "locations",
+        "message",
+        "remediation",
+        "rule",
+        "severity"
+      ],
+      "properties": {
+        "evidence": {
+          "description": "Measured versus expected, as evidence.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/PluginEvidence"
+            }
+          ]
+        },
+        "locations": {
+          "description": "Places the finding was measured.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PluginLocation"
+          }
+        },
+        "message": {
+          "description": "What is wrong, in one message.",
+          "type": "string"
+        },
+        "remediation": {
+          "description": "How to fix it and how to re-check.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/PluginRemediation"
+            }
+          ]
+        },
+        "rule": {
+          "description": "Namespaced rule id, `local/<plugin>/<id>`.",
+          "type": "string"
+        },
+        "severity": {
+          "description": "Proposed severity; advisory in the model never blocks.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/PluginSeverity"
+            }
+          ]
+        }
+      }
+    },
+    "PluginLocation": {
+      "description": "One measured place of a finding.",
+      "type": "object",
+      "required": [
+        "path",
+        "role",
+        "span"
+      ],
+      "properties": {
+        "path": {
+          "description": "Repository-relative path with `/` separators.",
+          "type": "string"
+        },
+        "role": {
+          "description": "Anchor role of this location, for example `primary`.",
+          "type": "string"
+        },
+        "span": {
+          "description": "Inclusive 1-based line span `[first, last]`.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "maxItems": 2,
+          "minItems": 2
+        }
+      }
+    },
+    "PluginRemediation": {
+      "description": "Remediation carried by a finding.",
+      "type": "object",
+      "required": [
+        "action",
+        "verify"
+      ],
+      "properties": {
+        "action": {
+          "description": "What to change.",
+          "type": "string"
+        },
+        "verify": {
+          "description": "How to verify the change.",
+          "type": "string"
+        }
+      }
+    },
+    "PluginRun": {
+      "description": "One attempted rule run. A bound rule with no valid run is the host's `required-run-missing` case, not a silent pass.",
+      "type": "object",
+      "required": [
+        "covered",
+        "rule",
+        "status"
+      ],
+      "properties": {
+        "covered": {
+          "description": "Repository-relative paths actually covered.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "description": "Why a non-completed run ended that way; null when completed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rule": {
+          "description": "Namespaced rule id, `local/<plugin>/<id>`.",
+          "type": "string"
+        },
+        "status": {
+          "description": "How the run ended.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/PluginRunStatus"
+            }
+          ]
+        }
+      }
+    },
+    "PluginRunStatus": {
+      "description": "Outcome of one plugin rule run.",
+      "type": "string",
+      "enum": [
+        "completed",
+        "skipped",
+        "timeout"
+      ]
+    },
+    "PluginSeverity": {
+      "description": "Severity proposed by the plugin. The host remains free to override it, so a low proposal cannot lower a blocking rule.",
+      "type": "string",
+      "enum": [
+        "error",
+        "warning",
+        "advisory"
+      ]
+    }
+  }
+}

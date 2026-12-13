@@ -1,0 +1,144 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PluginContext",
+  "description": "Host-to-plugin context, one JSON object on stdin. Unknown fields are ignored so a newer host can add context fields an older template does not read yet.",
+  "type": "object",
+  "required": [
+    "base",
+    "changed",
+    "files",
+    "policy",
+    "protocol",
+    "repo"
+  ],
+  "properties": {
+    "base": {
+      "description": "Base commit the changed set is measured from.",
+      "type": "string"
+    },
+    "changed": {
+      "description": "Changed paths between base and head, rename-aware.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ChangedFile"
+      }
+    },
+    "files": {
+      "description": "Index of paths matching the plugin `applies` patterns.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/PluginFileInfo"
+      }
+    },
+    "policy": {
+      "description": "Host policy view offered to the plugin.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/PluginPolicy"
+        }
+      ]
+    },
+    "protocol": {
+      "description": "Protocol major; the host writes the current one.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "repo": {
+      "description": "Absolute path of the repository the plugin reads.",
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "ChangedFile": {
+      "description": "One changed path in the context. `old_path` is present exactly for renames and copies.",
+      "type": "object",
+      "required": [
+        "path",
+        "status"
+      ],
+      "properties": {
+        "old_path": {
+          "description": "Repository-relative path at base, for renames/copies.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Repository-relative path at head (source for deletions).",
+          "type": "string"
+        },
+        "status": {
+          "description": "Git name-status letter for this change.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ChangedStatus"
+            }
+          ]
+        }
+      }
+    },
+    "ChangedStatus": {
+      "description": "Git name-status letter of one changed path.",
+      "type": "string",
+      "enum": [
+        "A",
+        "C",
+        "D",
+        "M",
+        "R",
+        "T",
+        "U"
+      ]
+    },
+    "PluginFileInfo": {
+      "description": "Index entry for one offered path. The plugin still reads file contents itself; this is the cheap map of what was offered.",
+      "type": "object",
+      "required": [
+        "hash",
+        "imports",
+        "lang",
+        "size"
+      ],
+      "properties": {
+        "hash": {
+          "description": "Content hash, host-computed.",
+          "type": "string"
+        },
+        "imports": {
+          "description": "Import/module names detected in the file.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lang": {
+          "description": "Detected language name, for example `python`.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Content size in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      }
+    },
+    "PluginPolicy": {
+      "description": "Host policy offered to the plugin. Bindings map a rule id to the gate that binds it; gate vocabularies stay host-owned.",
+      "type": "object",
+      "required": [
+        "bindings"
+      ],
+      "properties": {
+        "bindings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
