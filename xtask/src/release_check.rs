@@ -1,15 +1,19 @@
-//! Aggregate release-check suite.
+//! Aggregate release-check suites.
 //!
-//! Runs the pilot, scope-registry, pilot-policy, protected-inputs,
-//! python-floor, edge-policy, change-hygiene, and
-//! schema-description case groups in that order, each exactly
-//! once, over one shared setup: tools are resolved, probed, and
-//! validated once at aggregate preflight, `aw-swe` is built once
-//! through the shared harness, and each group gets its own scratch
-//! namespace under one aggregate scratch root. Groups are called
-//! through their prepared entries only; this coordinator never
-//! chains a standalone suite, invokes nested Cargo, or runs
-//! candidate code.
+//! The eight-group aggregate runs the pilot, scope-registry,
+//! pilot-policy, protected-inputs, python-floor, edge-policy,
+//! change-hygiene, and schema-description case groups in that
+//! order. The ten-group aggregate runs those eight groups in the
+//! same order, then the rust-floor and seam groups. Each group
+//! runs exactly once over one shared setup: tools are resolved,
+//! probed, and validated once at aggregate preflight (the
+//! ten-group aggregate also validates the pinned Rust toolchain
+//! there), `aw-swe` is built once through the shared harness,
+//! and each group gets its own scratch namespace under one
+//! aggregate scratch root. Groups are called through their
+//! prepared entries only; this coordinator never chains a
+//! standalone suite, invokes nested Cargo, or runs candidate
+//! code.
 //!
 //! Exit codes: 0 only when every group executed and every case
 //! matched its expected evidence; 1 when a group ran but evidence
@@ -28,47 +32,67 @@ use crate::python_floor::{checked_gitleaks, checked_pyright, checked_python};
 use crate::release_support::{
     ScratchGuard, Suite, build_aw_swe, checked_tools, services_for, unique_scratch_root,
 };
+use crate::rust_floor::checked_rust_toolchain;
 use crate::{
-    change_hygiene, edge_policy, pilot, pilot_policy, protected_inputs, python_floor,
-    schema_description, scope_registry,
+    change_hygiene, edge_policy, pilot, pilot_policy, protected_inputs, python_floor, rust_floor,
+    schema_description, scope_registry, seam,
 };
 
-/// Run all eight case groups once; see the module docs for exits.
+/// Run the eight case groups once; see the module docs for exits.
 pub fn run() -> i32 {
+    run_aggregate(false)
+}
+
+/// Run all ten case groups once; see the module docs for exits.
+pub fn run_r3() -> i32 {
+    run_aggregate(true)
+}
+
+fn run_aggregate(include_rust_groups: bool) -> i32 {
+    let aggregate = if include_rust_groups { "r3" } else { "r2" };
     let root = docs::workspace_root();
     let tools = match checked_tools(true) {
         Ok(tools) => tools,
         Err(err) => {
-            eprintln!("r2: infrastructure failure: {err}");
+            eprintln!("{aggregate}: infrastructure failure: {err}");
             return 2;
         }
     };
     let pyright_exe = match checked_pyright() {
         Ok(exe) => exe,
         Err(err) => {
-            eprintln!("r2: infrastructure failure: {err}");
+            eprintln!("{aggregate}: infrastructure failure: {err}");
             return 2;
         }
     };
     let python_exe = match checked_python() {
         Ok(exe) => exe,
         Err(err) => {
-            eprintln!("r2: infrastructure failure: {err}");
+            eprintln!("{aggregate}: infrastructure failure: {err}");
             return 2;
         }
     };
     let gitleaks_exe = match checked_gitleaks() {
         Ok(exe) => exe,
         Err(err) => {
-            eprintln!("r2: infrastructure failure: {err}");
+            eprintln!("{aggregate}: infrastructure failure: {err}");
             return 2;
         }
     };
+    if include_rust_groups {
+        match checked_rust_toolchain(&root) {
+            Ok(_) => {}
+            Err(err) => {
+                eprintln!("{aggregate}: infrastructure failure: {err}");
+                return 2;
+            }
+        }
+    }
     let wrong_ruff = match tools.wrong_ruff_exe.clone() {
         Some(exe) => exe,
         None => {
             eprintln!(
-                "r2: infrastructure failure: wrong-version Ruff was not validated during preflight"
+                "{aggregate}: infrastructure failure: wrong-version Ruff was not validated during preflight"
             );
             return 2;
         }
@@ -76,20 +100,20 @@ pub fn run() -> i32 {
     let aw_exe = match build_aw_swe(&root) {
         Ok(exe) => exe,
         Err(err) => {
-            eprintln!("r2: infrastructure failure: {err}");
+            eprintln!("{aggregate}: infrastructure failure: {err}");
             return 2;
         }
     };
-    let scratch_root = match unique_scratch_root("r2") {
+    let scratch_root = match unique_scratch_root(aggregate) {
         Ok(dir) => dir,
         Err(err) => {
-            eprintln!("r2: infrastructure failure: {err}");
+            eprintln!("{aggregate}: infrastructure failure: {err}");
             return 2;
         }
     };
     let _guard = ScratchGuard::new(scratch_root.clone());
     if let Err(err) = fs::create_dir_all(&scratch_root) {
-        eprintln!("r2: infrastructure failure: could not create scratch dir: {err}");
+        eprintln!("{aggregate}: infrastructure failure: could not create scratch dir: {err}");
         return 2;
     }
 
@@ -101,6 +125,7 @@ pub fn run() -> i32 {
     // not be built or run is infrastructure (exit 2 below), while
     // a returned failure list is evidence mismatch (exit 1).
     record_pilot(
+        aggregate,
         "pilot",
         namespace(&scratch_root, "pilot").and_then(|dir| {
             pilot::run_prepared(&aw_exe, &tools.git_exe, &tools.pinned_ruff_exe, &dir)
@@ -111,6 +136,7 @@ pub fn run() -> i32 {
 
     // Scope-registry group, over the same built artifact and tools.
     record_suite(
+        aggregate,
         "scope-registry",
         namespace(&scratch_root, "scope-registry").and_then(|dir| {
             let services = services_for(
@@ -128,6 +154,7 @@ pub fn run() -> i32 {
 
     // Pilot-policy group, over the same built artifact and tools.
     record_suite(
+        aggregate,
         "pilot-policy",
         namespace(&scratch_root, "pilot-policy").and_then(|dir| {
             let services = services_for(
@@ -145,6 +172,7 @@ pub fn run() -> i32 {
 
     // Protected-inputs group, over the same built artifact and tools.
     record_suite(
+        aggregate,
         "protected-inputs",
         namespace(&scratch_root, "protected-inputs").and_then(|dir| {
             let services = services_for(
@@ -163,6 +191,7 @@ pub fn run() -> i32 {
     // Python-floor group: the shared services carry the floor
     // tool paths validated during aggregate preflight.
     record_suite(
+        aggregate,
         "python-floor",
         namespace(&scratch_root, "python-floor").and_then(|dir| {
             let mut services = services_for(
@@ -183,6 +212,7 @@ pub fn run() -> i32 {
     // Edge-policy group: same shared floor fields as its
     // standalone caller supplies.
     record_suite(
+        aggregate,
         "edge-policy",
         namespace(&scratch_root, "edge-policy").and_then(|dir| {
             let mut services = services_for(
@@ -203,6 +233,7 @@ pub fn run() -> i32 {
     // Change-hygiene group: the validated paths are handed over
     // explicitly, as its standalone caller supplies them.
     record_suite(
+        aggregate,
         "change-hygiene",
         namespace(&scratch_root, "change-hygiene").and_then(|dir| {
             let services = services_for(
@@ -220,6 +251,7 @@ pub fn run() -> i32 {
 
     // Schema-description group: the same explicit validated paths.
     record_suite(
+        aggregate,
         "schema-description",
         namespace(&scratch_root, "schema-description").and_then(|dir| {
             let services = services_for(
@@ -235,26 +267,87 @@ pub fn run() -> i32 {
         &mut mismatches,
     );
 
+    if include_rust_groups {
+        // Rust-floor group: same shared floor fields as its
+        // standalone caller supplies.
+        record_suite(
+            aggregate,
+            "rust-floor",
+            namespace(&scratch_root, "rust-floor").and_then(|dir| {
+                let mut services = services_for(
+                    root.clone(),
+                    aw_exe.clone(),
+                    &tools,
+                    wrong_ruff.clone(),
+                    dir,
+                );
+                services.pyright_exe = Some(pyright_exe.clone());
+                services.python_exe = Some(python_exe.clone());
+                rust_floor::run_prepared(&services)
+            }),
+            &mut infrastructure,
+            &mut mismatches,
+        );
+
+        // Seam group: same shared floor fields as its standalone
+        // caller supplies.
+        record_suite(
+            aggregate,
+            "seam",
+            namespace(&scratch_root, "seam").and_then(|dir| {
+                let mut services = services_for(
+                    root.clone(),
+                    aw_exe.clone(),
+                    &tools,
+                    wrong_ruff.clone(),
+                    dir,
+                );
+                services.pyright_exe = Some(pyright_exe.clone());
+                services.python_exe = Some(python_exe.clone());
+                seam::run_prepared(&services)
+            }),
+            &mut infrastructure,
+            &mut mismatches,
+        );
+    }
+
     if !infrastructure.is_empty() {
         eprintln!(
-            "r2: infrastructure failure: {} case group(s) could not be built or run",
+            "{aggregate}: infrastructure failure: {} case group(s) could not be built or run",
             infrastructure.len()
         );
         return 2;
     }
     if !mismatches.is_empty() {
-        eprintln!(
-            "r2: {} evidence mismatch(es) across the pilot, scope-registry, pilot-policy, \
-             protected-inputs, python-floor, edge-policy, change-hygiene, and \
-             schema-description groups",
-            mismatches.len()
-        );
+        if include_rust_groups {
+            eprintln!(
+                "{aggregate}: {} evidence mismatch(es) across the pilot, scope-registry, \
+                 pilot-policy, protected-inputs, python-floor, edge-policy, change-hygiene, \
+                 schema-description, rust-floor, and seam groups",
+                mismatches.len()
+            );
+        } else {
+            eprintln!(
+                "{aggregate}: {} evidence mismatch(es) across the pilot, scope-registry, pilot-policy, \
+                 protected-inputs, python-floor, edge-policy, change-hygiene, and \
+                 schema-description groups",
+                mismatches.len()
+            );
+        }
         return 1;
     }
-    println!(
-        "r2: ok (pilot, scope-registry, pilot-policy, protected-inputs, python-floor, \
-         edge-policy, change-hygiene, schema-description executed and matched)"
-    );
+    if include_rust_groups {
+        println!(
+            "{aggregate}: ok (pilot, scope-registry, pilot-policy, protected-inputs, \
+             python-floor, edge-policy, change-hygiene, schema-description, rust-floor, \
+             and seam executed and matched)"
+        );
+    } else {
+        println!(
+            "{aggregate}: ok (pilot, scope-registry, pilot-policy, protected-inputs, python-floor, \
+             edge-policy, change-hygiene, schema-description executed and matched)"
+        );
+    }
     0
 }
 
@@ -264,6 +357,7 @@ pub fn run() -> i32 {
 /// with group attribution and collected for the aggregate
 /// verdict; this never stops the remaining groups.
 fn record_suite(
+    aggregate: &str,
     label: &str,
     result: Result<Suite, String>,
     infrastructure: &mut Vec<String>,
@@ -288,7 +382,7 @@ fn record_suite(
             );
         }
         Err(err) => {
-            eprintln!("r2: {label} infrastructure failure: {err}");
+            eprintln!("{aggregate}: {label} infrastructure failure: {err}");
             infrastructure.push(format!("{label}: {err}"));
         }
     }
@@ -297,6 +391,7 @@ fn record_suite(
 /// Record the pilot group, whose prepared entry returns its
 /// failure list directly instead of a suite result.
 fn record_pilot(
+    aggregate: &str,
     label: &str,
     result: Result<Vec<String>, String>,
     infrastructure: &mut Vec<String>,
@@ -314,7 +409,7 @@ fn record_pilot(
             eprintln!("{label}: {} case(s) failed", failures.len());
         }
         Err(err) => {
-            eprintln!("r2: {label} infrastructure failure: {err}");
+            eprintln!("{aggregate}: {label} infrastructure failure: {err}");
             infrastructure.push(format!("{label}: {err}"));
         }
     }

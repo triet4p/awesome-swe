@@ -266,3 +266,14 @@
   language on its own workflow path. It needs the Rust floor
   suite's tools; a missing tool or pinned toolchain fails the
   suite preflight (exit `2`) instead of skipping cases.
+- Added `cargo xtask release-check r3`, the ten-group aggregate
+  that runs the eight `r2` groups in order followed by
+  `rust-floor` and `seam`, each exactly once over one shared
+  preflight, build, and scratch root with a namespace per group
+  and failures attributed to their group. It needs everything
+  `r2` needs plus the pinned Rust toolchain validated at
+  preflight, exits `0` only when every group ran and matched,
+  `1` on evidence mismatch, and `2` on preflight, build, or
+  unbuildable-case failure, with infrastructure failure
+  outranking mismatch. The `r2` aggregate keeps its eight-group
+  scope and does not require the Rust toolchain.
