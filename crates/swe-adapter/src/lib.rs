@@ -5,6 +5,7 @@ pub mod gitleaks;
 pub mod java_classpath;
 pub(crate) mod java_diagnostics;
 pub mod java_native;
+pub mod java_scope;
 pub mod java_test;
 pub(crate) mod java_test_evaluate;
 pub(crate) mod java_test_report;
