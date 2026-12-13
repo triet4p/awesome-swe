@@ -5,10 +5,10 @@ use std::process::ExitCode;
 mod coverage;
 mod plugin;
 mod seam_derive;
+mod skills;
 mod usage;
 
 use usage::USAGE;
-
 #[derive(Debug, PartialEq)]
 enum Command {
     Check(CheckArgs),
@@ -17,9 +17,9 @@ enum Command {
     ScopeSeamDerive(seam_derive::Args),
     Doctor(DoctorArgs),
     PluginTest(plugin::Args),
+    Skills(skills::Args),
     Help,
 }
-
 #[derive(Debug, PartialEq)]
 struct CheckArgs {
     base: String,
@@ -66,18 +66,17 @@ struct DoctorArgs {
 
 fn parse(args: &[OsString]) -> Result<Command, String> {
     let Some(command) = args.first() else {
-        return Err(
-            "missing subcommand; expected `check`, `scope`, `doctor`, or `plugin`".to_string(),
-        );
+        return Err("missing subcommand; expected a command (see --help)".to_string());
     };
     match command.to_str() {
         Some("check") => parse_check(&args[1..]),
         Some("scope") => parse_scope(&args[1..]),
         Some("doctor") => parse_doctor(&args[1..]),
         Some("plugin") => plugin::parse(&args[1..]),
+        Some("skills") => skills::parse(&args[1..]),
         Some("--help") | Some("-h") | Some("help") => Ok(Command::Help),
         _ => Err(format!(
-            "unknown command `{}`; expected `check`, `scope`, `doctor`, or `plugin`",
+            "unknown command `{}`; expected `check`, `scope`, `doctor`, `plugin`, or `skills`",
             command.to_string_lossy()
         )),
     }
@@ -533,6 +532,7 @@ fn main() -> ExitCode {
         Command::ScopeSeamDerive(args) => seam_derive::run(&args),
         Command::Doctor(args) => run_doctor(&args),
         Command::PluginTest(args) => plugin::run(&args),
+        Command::Skills(args) => skills::run(&args),
     }
 }
 

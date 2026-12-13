@@ -16,6 +16,8 @@ Commands:
   aw-swe doctor [--catalog <root>] [--previous-catalog <root>] [--counters <file>]
              [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]
   aw-swe plugin test <dir>
+  aw-swe skills install [--source <dir>]
+  aw-swe skills status
   aw-swe --help
 
 check:
@@ -93,6 +95,26 @@ plugin test:
   fails the test. This is not a sandbox: I/O outside the fixture tree is neither observed nor blocked, and
   the plugin directory itself is never modified.
 
+skills install:
+  Installs a skills bundle into ~/.agents/skills (the home directory is resolved from HOME, then
+  USERPROFILE). Without --source it installs the default bundle embedded in this binary at this
+  binary's version, with no source tree and no network access needed. With --source <dir> it installs
+  only that explicit local directory: <dir> holds a bundle.json naming a version and a list of
+  relative payload paths, plus the listed payload files; every listed path must stay inside the
+  bundle and inside the destination. An explicit source never falls back to the embedded default,
+  and a missing or invalid explicit source fails without installing anything. The install writes the
+  payload files first and then ~/.agents/skills/.aw-swe-skills.json, recording the installed bundle
+  version and the SHA-256 of each installed file; a failed install writes no success marker. Files
+  that are not part of the bundle are left untouched. An explicit source must be a local directory
+  in this build: a URL source is refused with a diagnostic rather than fetched.
+
+skills status:
+  Judges ~/.agents/skills against the ~/.agents/skills/.aw-swe-skills.json marker left by the last install: the marker
+  version is reported and every marker-listed file is rehashed, so each path is reported matched, edited, or missing.
+  Files that are not in the marker are outside the drift scope and are never judged. A missing file is distinct from
+  clean, and a missing or invalid marker is never reported clean. Status never writes, reinstalls, or rewrites the
+  marker, so payload bytes left newer than the marker by an interrupted install report drift for those paths.
+
 Exit codes:
   check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
                         uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
@@ -104,6 +126,13 @@ Exit codes:
                         or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
                         unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
                         axis gap or an incomplete mandatory session; 2 takes precedence.
+  skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
+                        manifest, a bundle path escaping the source or destination, an unresolvable home
+                        directory, or a write failure); a failed install writes no success marker and
+                        never falls back to another source.
+  skills status:          0 clean (every marker-listed file matches), 1 drifted or missing/invalid marker (the check
+                        ran and the reported paths are the finding), 2 usage error or unresolvable home directory.
+                        Status never modifies any file. This 1 is the status command's own code, not a suite code.
   plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
                         run, undeclared or duplicate rule, timeout, nondeterministic result, fixture write, or
                         green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or
