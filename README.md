@@ -183,6 +183,20 @@ unapproved, the finding is an `error` and blocks; approved (below),
 it remains visible as an `advisory` finding and does not itself
 block.
 
+When the base tree declares plugins under `.swe/plugins/<name>/`
+(`plugin.toml`), this mode also runs them: each plugin's manifest,
+rule records, and code are the base bytes, materialized outside
+the candidate tree, and executed under its declared timeout with
+the changed files matching its `applies` patterns. Findings merge
+into the report under `local/<name>/<ID>` rule ids with the
+severity from the base rule record binding — a plugin cannot lower
+its own severity, choose its scope, or report rules it did not
+declare. Invalid output, an undeclared rule, a missing required
+run, or a timeout exits `2` while findings already measured stay
+in the report. Plugin code present only at head or in the
+worktree is never executed, and changing a plugin still reports
+`CFG-001`. With no plugin at the base the check is unchanged.
+
 Pass `--protected-review-stdin` to have the check read one JSON
 review record from standard input. The flag without
 `--protected-inputs` is a usage error (`2`); without the flag,
@@ -368,6 +382,65 @@ Exit statuses:
 - `0` — pass: every required run completed and nothing blocked the change. Advisory findings (such as a `DEP-004` file-budget crossing) may be present and reported; on their own they never block.
 - `1` — blocked: every required run completed, but a non-advisory finding blocks the change (a `SUP-001` finding, a `DOC-005` registered-schema finding, and/or a native Ruff diagnostic such as `F401` or `RUF100`). Any advisory findings present are still reported alongside it.
 - `2` — incomplete: the check could not complete, for example because Ruff is missing or is not `0.11.13`, a ref cannot be resolved, no changed Python files were found, or the snapshot could not be read. The report records the reason and never reports a pass, and incompleteness outranks both blockers and advisory findings (which stay visible in the report). Invalid usage also exits `2`, as described above.
+
+### Plugin author test: `aw-swe plugin test <dir>`
+
+`aw-swe plugin test <dir>` exercises one plugin directory locally,
+for the author of a protocol-1 plugin:
+
+```
+aw-swe plugin test path/to/my-plugin
+```
+
+It runs the code in `<dir>` directly, with your own permissions:
+only ever point it at a directory you trust. That trust is
+explicit and local — the protected check above never executes a
+working-tree plugin, and a directory that passes this test earns
+no trust there until it is committed under `.swe/plugins/` and
+read from the base tree. The test never modifies `<dir>`; the
+plugin and every scenario run from copies in scratch storage.
+
+Scenarios come from the declared rules. A rule record with
+complete `fixtures` paths contributes a green turn (the green
+tree, an empty changed set) and a red turn (the red tree, with
+the green-to-red diff as the changed set); the rule under test
+must not fire on its green tree, while the red tree is a
+changed-set and coverage exercise — the test does not require a
+red finding. A plugin whose rules declare no complete fixtures
+runs one turn over an empty tree. The host offers the files
+matching the manifest `applies` patterns (with language, size,
+hash, and Python imports computed host-side); the context has no
+base/head commits (`base` is empty). Every scenario runs twice
+from a fresh copy and the two results must match (findings and
+runs compared order-insensitively; stderr is log only).
+
+Validation is the same host adjudication the protected check
+uses: malformed output, an undeclared rule, a missing or
+incomplete run, a coverage mismatch, duplicate declared rule
+ids (`plugin-id-collision`), or exceeding the manifest
+`timeout_ms` fails the test, and every declared active rule must
+complete in every turn. The fixture tree is snapshotted around
+each run: any file the plugin creates, modifies, or deletes
+there — a generated cache inside the fixture counts — is
+rejected with a `writes-file` diagnostic. This is not a sandbox:
+I/O anywhere outside the fixture tree is neither observed nor
+blocked, and network access is not restricted. Symlinks and
+other non-regular files inside the plugin or fixture trees are
+rejected, and `.git`/`__pycache__` directories in the plugin
+directory are skipped.
+
+Exit status is `0` when every scenario passes, `1` when the
+plugin fails an author check (invalid or missing output,
+undeclared or duplicate rule, timeout, nondeterminism, fixture
+write, or a green-fixture finding), and `2` when the test itself cannot run
+(usage error, a missing or invalid directory, manifest, rule
+record, or command, an unreadable fixture tree, or a spawn
+failure such as a missing interpreter). The sample plugin is a
+ready-made passing example: `aw-swe plugin test plugins/acme-tools`.
+Version 1 has this one plugin subcommand only — there is no
+`plugin init`, `plugin schema`, `plugin doctor`, or `plugin run`
+yet — and no catalog-wide collision report; duplicate rule
+declarations inside the tested plugin are rejected as above.
 
 ### Scope seam: narrowing a task to its use case (`SCP-004`)
 
@@ -668,6 +741,38 @@ of the hosted gate job below.
 cargo xtask release-check seam
 ```
 
+`cargo xtask release-check plugin-v1` runs the standalone
+plugin-v1 acceptance suite. It builds `aw-swe` once from this
+checkout and judges real Git fixture repositories whose base
+declares the tracked sample plugin under `.swe/plugins/`: the
+project convention over unique, duplicate, registry-only, and
+docs-only heads at the severity bound in the base rule record;
+protected base/head authority (a head that rewrites, deletes, or
+adds plugin inputs still runs the base bytes and reports the
+drift as `CFG-001`, a valid review downgrades only the drift,
+and a head-only plugin never runs); required plugin failures
+(invalid output, timeout, undeclared rule, missing runs, wrong
+protocol, invalid coverage, and colliding declarations each
+exit the child check `2` with their reason, beside a kept
+blocker and a valid sibling); and `aw-swe plugin test` over the
+sample, nondeterministic and fixture-writing scratch plugins,
+and the frozen `template-v1` plugin replayed under the
+protected host. It needs Git, the pinned Ruff first on `PATH`,
+a wrong-version Ruff through `AW_SWE_TEST_WRONG_RUFF`, and a
+provisioned Python interpreter — `AW_SWE_PYTHON` naming an
+absolute interpreter path, or `python` on `PATH` — whose
+directory offers the bare `python` name plugin manifests
+declare. It exits with code `0` only when every case ran and
+matched, `1` on evidence mismatch, and `2` when a case could
+not be built or run at all, including a missing or invalid
+interpreter preflight. It is a standalone suite: it is not part
+of the `r2` or `r3` aggregates above or of the hosted gate job
+below.
+
+```powershell
+cargo xtask release-check plugin-v1
+```
+
 `cargo xtask release-check change-hygiene` runs the standalone
 change-hygiene suite. It builds `aw-swe` once from this checkout
 and runs it in `--protected-inputs` mode (and through
@@ -879,7 +984,7 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SCP-004` (seam narrowing for a declared use case), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.
@@ -887,4 +992,4 @@ outside the candidate.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
 - `skills/` — empty placeholder directory.
-- `plugins/` — empty placeholder directory.
+- `plugins/acme-tools/` — the sample protocol-1 plugin (with the frozen `template-v1/` replay plugin), exercised by `aw-swe plugin test` and committed into fixture repositories under `.swe/plugins/acme-tools/` for protected checks.

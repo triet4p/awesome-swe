@@ -4,6 +4,58 @@
 
 ### Added
 
+- Added `cargo xtask release-check plugin-v1`, the standalone
+  acceptance suite for protocol-1 plugins. It builds `aw-swe`
+  once and judges real fixture repositories whose base declares
+  the sample plugin: unique, duplicate, registry-only, and
+  docs-only convention heads; plugin trees rewritten, deleted,
+  or added at the head while the base bytes still judge;
+  required plugin failures (invalid output, timeout, undeclared
+  rules, missing runs, wrong protocol, invalid coverage, and
+  colliding declarations) exiting the child check `2` with
+  their reason; and `aw-swe plugin test` over the sample, the
+  frozen template replayed under the protected host, and
+  scratch plugins that must be rejected. It needs Git, the
+  pinned Ruff, a wrong-version Ruff for the shared harness, and
+  a provisioned Python interpreter (`AW_SWE_PYTHON` or `python`
+  on `PATH`); a missing or invalid interpreter fails the suite
+  preflight with exit `2`.
+- Added `aw-swe plugin test <dir>`, the author test for protocol-1
+  plugins. It runs the plugin directory you name — trusted local
+  code, executed with your permissions, never modifying that
+  directory — over fixture-local scenarios taken from each rule
+  record's green/red fixtures (or one empty scenario), twice per
+  scenario. Output is judged by the same host rules as the
+  protected check: malformed output, undeclared rules, missing
+  or incomplete runs, coverage mismatches, and timeouts fail;
+  the two runs must agree; the rule under test must not fire on
+  its green tree; and any file the plugin creates, modifies, or
+  deletes inside the fixture tree is rejected. Exit is `0` for a
+  valid plugin, `1` when the plugin fails an author check, and
+  `2` when the test cannot run. This is not a sandbox: only
+  writes inside the fixture tree are observed, and the protected
+  check still runs only plugins read from the base tree.
+- Added plugin execution to `aw-swe check --protected-inputs`: when
+  the base commit declares plugins under `.swe/plugins/<name>/`,
+  the check spawns each one from its base bytes under its declared
+  timeout, offers it the changed files matching its `applies`
+  patterns, and merges its findings into the report under
+  `local/<name>/<ID>` rule ids at the severity bound at the base.
+  Invalid plugin output, undeclared rules, missing required runs,
+  and timeouts make the check exit `2` without hiding findings
+  already measured. Plugin code that exists only at head or in the
+  worktree is never executed, and a check whose base declares no
+  plugin is unchanged.
+- Added the versioned plugin wire contract, protocol major 1: the
+  `plugin.toml` manifest shape and the host-to-plugin context and
+  plugin-to-host result JSON shapes, validated by the host from the
+  same types that generate the published schemas at
+  `schema/context.schema.json` and `schema/result.schema.json`.
+  Unsupported protocol majors are rejected, unknown context fields
+  are ignored for forward compatibility, and unknown result fields
+  warn without hiding required-field errors. The protected check
+  runs plugins trusted from the base, and authors exercise a
+  plugin directory locally with `aw-swe plugin test <dir>`.
 - Added `aw-swe check --changed <base> [--head <head>] [--json]`, which
   checks the Python files changed between two commits. The built-in
   `SUP-001` rule blocks broad suppressions (such as a bare `# noqa`)
