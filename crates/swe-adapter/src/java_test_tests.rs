@@ -671,6 +671,93 @@ fn real_timeout_is_failed_never_zero() {
     );
 }
 
+// Real reactor install: a dependent module resolves its sibling
+// artifact only after the reactor install puts it in the probed
+// local repository.
+struct InstalledGuard(PathBuf);
+
+impl Drop for InstalledGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn reactor_install_lets_dependent_module_resolve_sibling() {
+    let toolchain = verified_toolchain();
+    let installed = toolchain
+        .local_repo()
+        .join("itinstall")
+        .join("core")
+        .join("1.0");
+    let _guard = InstalledGuard(installed.clone());
+    let _ = fs::remove_dir_all(&installed);
+    let mut snapshot = TestSnapshot {
+        root: unique_temp_dir("java-reactor-install"),
+    };
+    snapshot.write(
+        "pom.xml",
+        r#"<project xmlns="http://maven.apache.org/POM/4.0.0">
+<modelVersion>4.0.0</modelVersion>
+<groupId>itinstall</groupId><artifactId>reactor-parent</artifactId><version>1.0</version>
+<packaging>pom</packaging><modules><module>core</module><module>app</module></modules>
+<build><pluginManagement><plugins>
+<plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.0</version><configuration><release>25</release></configuration></plugin>
+<plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version></plugin>
+<plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.6</version></plugin>
+<plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-install-plugin</artifactId><version>3.1.4</version></plugin>
+</plugins></pluginManagement></build></project>"#,
+    );
+    let module = |artifact: &str, deps: &str| {
+        format!(
+            r#"<project xmlns="http://maven.apache.org/POM/4.0.0">
+<modelVersion>4.0.0</modelVersion>
+<parent><groupId>itinstall</groupId><artifactId>reactor-parent</artifactId><version>1.0</version><relativePath>../pom.xml</relativePath></parent>
+<artifactId>{artifact}</artifactId><dependencies>{deps}</dependencies></project>"#
+        )
+    };
+    snapshot.write("core/pom.xml", &module("core", ""));
+    snapshot.write(
+        "core/src/main/java/sample/Core.java",
+        "package sample;\npublic final class Core { public static int value() { return 7; } }\n",
+    );
+    snapshot.write(
+        "app/pom.xml",
+        &module(
+            "app",
+            "<dependency><groupId>itinstall</groupId><artifactId>core</artifactId><version>1.0</version></dependency>\
+             <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.12.2</version><scope>test</scope></dependency>",
+        ),
+    );
+    snapshot.write(
+        "app/src/test/java/sample/AppTest.java",
+        "package sample;\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertEquals;\npublic class AppTest {\n@Test void usesCore() { assertEquals(7, Core.value()); }\n}\n",
+    );
+    assert!(!installed.join("core-1.0.jar").exists());
+    let install = run_reactor_install(
+        &toolchain,
+        &snapshot.root,
+        "",
+        &["app".to_string()],
+        &[],
+        std::time::Duration::from_secs(120),
+    );
+    assert_eq!(
+        install.status,
+        JavaNativeRunStatus::Completed,
+        "{install:?}"
+    );
+    assert!(installed.join("core-1.0.jar").exists(), "{install:?}");
+    let run = run_surefire_collection(
+        &toolchain,
+        &snapshot.root,
+        &request("app", None, &[]),
+        std::time::Duration::from_secs(120),
+    );
+    assert_eq!(run.status, JavaNativeRunStatus::Completed, "{run:?}");
+    assert_eq!(run.total_tests, Some(1), "{run:?}");
+}
+
 static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn unique_temp_dir(label: &str) -> PathBuf {

@@ -30,6 +30,13 @@
 //! they fail a gate is the caller's binding decision, not this
 //! layer's. Nothing here matches workflow text or activates a
 //! rule: stage identity is validated and echoed for the caller.
+//!
+//! [`run_reactor_install`] is the multi-module companion: a
+//! per-module `-f` collection cannot resolve a sibling reactor
+//! artifact that was never installed, so the host first installs
+//! the affected projects and their `-am` upstream closure into
+//! the probed local repository (tests skipped), then measures
+//! each module with the per-module run above.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
