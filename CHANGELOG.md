@@ -4,6 +4,18 @@
 
 ### Added
 
+- Added `cargo xtask release-check r4`, the thirteen-group
+  aggregate that runs the ten `r3` groups in order followed by
+  `plugin-v1`, `skills-install`, and `skills-content`, each
+  exactly once over one shared preflight, build, and scratch
+  root with a namespace per group and failures attributed to
+  their group. It needs everything `r3` needs plus the plugin
+  Python interpreter validated at preflight, exits `0` only
+  when every group ran and matched, `1` on evidence mismatch,
+  and `2` on preflight, build, or unbuildable-case failure,
+  with infrastructure failure outranking mismatch and no group
+  skipped after shared setup. The `r3` aggregate keeps its
+  ten-group scope.
 - Added `cargo xtask release-check skills-content`, the standalone
   acceptance suite for the six skill files the binary installs
   by default. It installs the embedded bundle into an isolated

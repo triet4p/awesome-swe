@@ -4,13 +4,17 @@
 //! pilot-policy, protected-inputs, python-floor, edge-policy,
 //! change-hygiene, and schema-description case groups in that
 //! order. The ten-group aggregate runs those eight groups in the
-//! same order, then the rust-floor and seam groups. Each group
-//! runs exactly once over one shared setup: tools are resolved,
-//! probed, and validated once at aggregate preflight (the
-//! ten-group aggregate also validates the pinned Rust toolchain
-//! there), `aw-swe` is built once through the shared harness,
-//! and each group gets its own scratch namespace under one
-//! aggregate scratch root. Groups are called through their
+//! same order, then the rust-floor and seam groups. The
+//! thirteen-group aggregate runs those ten groups in the same
+//! order, then the plugin-v1, skills-install, and
+//! skills-content groups. Each group runs exactly once over one
+//! shared setup: tools are resolved, probed, and validated once
+//! at aggregate preflight (the ten-group aggregate also
+//! validates the pinned Rust toolchain there, and the
+//! thirteen-group aggregate also validates the plugin Python
+//! interpreter there), `aw-swe` is built once through the shared
+//! harness, and each group gets its own scratch namespace under
+//! one aggregate scratch root. Groups are called through their
 //! prepared entries only; this coordinator never chains a
 //! standalone suite, invokes nested Cargo, or runs candidate
 //! code.
@@ -34,22 +38,33 @@ use crate::release_support::{
 };
 use crate::rust_floor::checked_rust_toolchain;
 use crate::{
-    change_hygiene, edge_policy, pilot, pilot_policy, protected_inputs, python_floor, rust_floor,
-    schema_description, scope_registry, seam,
+    change_hygiene, edge_policy, pilot, pilot_policy, plugin_v1, protected_inputs, python_floor,
+    rust_floor, schema_description, scope_registry, seam, skills_content, skills_install,
 };
 
 /// Run the eight case groups once; see the module docs for exits.
 pub fn run() -> i32 {
-    run_aggregate(false)
+    run_aggregate(false, false)
 }
 
 /// Run all ten case groups once; see the module docs for exits.
 pub fn run_r3() -> i32 {
-    run_aggregate(true)
+    run_aggregate(true, false)
 }
 
-fn run_aggregate(include_rust_groups: bool) -> i32 {
-    let aggregate = if include_rust_groups { "r3" } else { "r2" };
+/// Run all thirteen case groups once; see the module docs for exits.
+pub fn run_r4() -> i32 {
+    run_aggregate(true, true)
+}
+
+fn run_aggregate(include_rust_groups: bool, include_plugin_groups: bool) -> i32 {
+    let aggregate = if include_plugin_groups {
+        "r4"
+    } else if include_rust_groups {
+        "r3"
+    } else {
+        "r2"
+    };
     let root = docs::workspace_root();
     let tools = match checked_tools(true) {
         Ok(tools) => tools,
@@ -88,6 +103,17 @@ fn run_aggregate(include_rust_groups: bool) -> i32 {
             }
         }
     }
+    let plugin_python_exe = if include_plugin_groups {
+        match plugin_v1::checked_plugin_python() {
+            Ok(exe) => Some(exe),
+            Err(err) => {
+                eprintln!("{aggregate}: infrastructure failure: {err}");
+                return 2;
+            }
+        }
+    } else {
+        None
+    };
     let wrong_ruff = match tools.wrong_ruff_exe.clone() {
         Some(exe) => exe,
         None => {
@@ -311,6 +337,49 @@ fn run_aggregate(include_rust_groups: bool) -> i32 {
         );
     }
 
+    if include_plugin_groups {
+        // Plugin-v1 group: the shared services carry the plugin
+        // interpreter validated during aggregate preflight, as
+        // its standalone caller supplies it.
+        record_suite(
+            aggregate,
+            "plugin-v1",
+            namespace(&scratch_root, "plugin-v1").and_then(|dir| {
+                let mut services = services_for(
+                    root.clone(),
+                    aw_exe.clone(),
+                    &tools,
+                    wrong_ruff.clone(),
+                    dir,
+                );
+                services.python_exe = plugin_python_exe.clone();
+                plugin_v1::run_prepared(&services)
+            }),
+            &mut infrastructure,
+            &mut mismatches,
+        );
+
+        // Skills-install group, over the same built artifact.
+        record_suite(
+            aggregate,
+            "skills-install",
+            namespace(&scratch_root, "skills-install")
+                .and_then(|dir| skills_install::run_prepared(&aw_exe, &root, &dir)),
+            &mut infrastructure,
+            &mut mismatches,
+        );
+
+        // Skills-content group, over the same built artifact.
+        record_suite(
+            aggregate,
+            "skills-content",
+            namespace(&scratch_root, "skills-content")
+                .and_then(|dir| skills_content::run_prepared(&aw_exe, &root, &dir)),
+            &mut infrastructure,
+            &mut mismatches,
+        );
+    }
+
     if !infrastructure.is_empty() {
         eprintln!(
             "{aggregate}: infrastructure failure: {} case group(s) could not be built or run",
@@ -318,36 +387,25 @@ fn run_aggregate(include_rust_groups: bool) -> i32 {
         );
         return 2;
     }
+    let group_list = if include_plugin_groups {
+        "pilot, scope-registry, pilot-policy, protected-inputs, python-floor, \
+         edge-policy, change-hygiene, schema-description, rust-floor, seam, \
+         plugin-v1, skills-install, and skills-content"
+    } else if include_rust_groups {
+        "pilot, scope-registry, pilot-policy, protected-inputs, python-floor, \
+         edge-policy, change-hygiene, schema-description, rust-floor, and seam"
+    } else {
+        "pilot, scope-registry, pilot-policy, protected-inputs, python-floor, \
+         edge-policy, change-hygiene, and schema-description"
+    };
     if !mismatches.is_empty() {
-        if include_rust_groups {
-            eprintln!(
-                "{aggregate}: {} evidence mismatch(es) across the pilot, scope-registry, \
-                 pilot-policy, protected-inputs, python-floor, edge-policy, change-hygiene, \
-                 schema-description, rust-floor, and seam groups",
-                mismatches.len()
-            );
-        } else {
-            eprintln!(
-                "{aggregate}: {} evidence mismatch(es) across the pilot, scope-registry, pilot-policy, \
-                 protected-inputs, python-floor, edge-policy, change-hygiene, and \
-                 schema-description groups",
-                mismatches.len()
-            );
-        }
+        eprintln!(
+            "{aggregate}: {} evidence mismatch(es) across the {group_list} groups",
+            mismatches.len()
+        );
         return 1;
     }
-    if include_rust_groups {
-        println!(
-            "{aggregate}: ok (pilot, scope-registry, pilot-policy, protected-inputs, \
-             python-floor, edge-policy, change-hygiene, schema-description, rust-floor, \
-             and seam executed and matched)"
-        );
-    } else {
-        println!(
-            "{aggregate}: ok (pilot, scope-registry, pilot-policy, protected-inputs, python-floor, \
-             edge-policy, change-hygiene, schema-description executed and matched)"
-        );
-    }
+    println!("{aggregate}: ok ({group_list} executed and matched)");
     0
 }
 
