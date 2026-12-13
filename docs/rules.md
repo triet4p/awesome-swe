@@ -307,6 +307,36 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 - converting added text to a binary form so no text lines are counted
 - lowering the thresholds in the head policy or rule record instead of the base, where the binding is read
 
+## SCP-004
+
+| Field | Value |
+| --- | --- |
+| Version | 1 |
+| Kind | hard |
+| Claim | When the approved scope manifest declares a uc, every path changed between the approved base and head (both ends of a rename or copy, deletions included) must lie inside that use case's approved seam: a path matching an exclude glob is not judged by the seam, a path matching a deny glob always blocks, and any other path matching no allow glob blocks |
+| Trigger | git |
+| Applies (include) | \*\* |
+| Applies (exclude) | — |
+| Verifier | check:scope/seam |
+| Predicate | the changed-path set shared with the scope check (both ends of a rename or copy, deletions included) is judged against the approved seam for the manifest's uc read at the approved scope ref: exclude removes a path from the seam check only, deny wins over allow, and a path matching no allow glob blocks; one finding per blocked path naming the path and the seam file; no uc means no seam leg, and a uc with an unreadable or missing seam is a failed required run (exit 2), never a pass |
+| Gate | CI |
+| Required | yes |
+| Severity | error |
+| Precedence | floor |
+| Verdict | code |
+| Status | active |
+| Owner | aw-swe |
+| Fixtures (red) | fixtures/SCP-004/red |
+| Fixtures (green) | fixtures/SCP-004/green |
+| Counters | — |
+
+### Bypass
+
+- editing the candidate copy of the seam to widen allow (authority comes from the approved snapshot, never the head or worktree)
+- declaring a uc without an approved seam and treating the skipped leg as a pass
+- hiding a path behind an exclude glob the approved seam does not declare, or behind a generated-looking name
+- renaming a path so only one end of the rename is judged
+
 ## SUP-001
 
 | Field | Value |

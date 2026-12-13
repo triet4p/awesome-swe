@@ -65,6 +65,11 @@ pub const VERIFIER_TRACKED_PATHS: &str = "check:change/tracked-paths";
 /// the full profile only; activation stays with the base opt-in
 /// declaration, so the legacy profile neither routes nor replays it.
 pub const VERIFIER_SCHEMA_DESCRIPTION: &str = "check:schema/description";
+/// Built-in use-case seam routing key, bound by the full profile
+/// only; activation stays with the `uc` declaration in the approved
+/// scope manifest, so the legacy profile neither routes nor replays
+/// it and a manifest without a `uc` runs no seam leg at all.
+pub const VERIFIER_SEAM: &str = "check:scope/seam";
 /// Verifiers routed by the default doctor profile.
 pub const KNOWN_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
@@ -92,7 +97,8 @@ pub const HYGIENE_VERIFIERS: &[&str] = &[
 ];
 /// Every verifier the shipped binary can run: the legacy five, the
 /// three Python floor axes, the declared-edge topology check, the
-/// four change-hygiene axes, and the opt-in schema-description check.
+/// four change-hygiene axes, the opt-in schema-description check,
+/// and the opt-in use-case seam check.
 pub const ALL_VERIFIERS: &[&str] = &[
     VERIFIER_SUPPRESSION,
     VERIFIER_SCOPE,
@@ -108,6 +114,7 @@ pub const ALL_VERIFIERS: &[&str] = &[
     VERIFIER_SECRET_SCAN,
     VERIFIER_TRACKED_PATHS,
     VERIFIER_SCHEMA_DESCRIPTION,
+    VERIFIER_SEAM,
 ];
 
 /// Which catalog records a doctor invocation judges. The default
@@ -121,7 +128,7 @@ pub enum DoctorProfile {
     #[default]
     Legacy,
     /// Every record: legacy, Python floor, edge policy, change
-    /// hygiene, and schema description alike.
+    /// hygiene, schema description, and seam alike.
     Full,
 }
 
@@ -529,7 +536,7 @@ mod profile_tests {
                 .contains(&VERIFIER_EDGE_POLICY)
         );
         assert_eq!(KNOWN_VERIFIERS.len(), 5);
-        assert_eq!(ALL_VERIFIERS.len(), 14);
+        assert_eq!(ALL_VERIFIERS.len(), 15);
         let schema = parse_record(
             "DOC-005.toml",
             &record_text("DOC-005", VERIFIER_SCHEMA_DESCRIPTION),
@@ -555,6 +562,29 @@ mod profile_tests {
                 .known_verifiers()
                 .contains(&VERIFIER_SCHEMA_DESCRIPTION),
             "legacy profile does not list {VERIFIER_SCHEMA_DESCRIPTION}"
+        );
+        let seam = parse_record("SCP-004.toml", &record_text("SCP-004", VERIFIER_SEAM))
+            .record
+            .expect("seam record parses");
+        assert!(
+            !DoctorProfile::Legacy.includes(&seam),
+            "legacy profile must not receive the SCP-004 record"
+        );
+        assert!(
+            DoctorProfile::Full.includes(&seam),
+            "full profile must route the SCP-004 record"
+        );
+        assert!(
+            DoctorProfile::Full
+                .known_verifiers()
+                .contains(&VERIFIER_SEAM),
+            "full profile lists {VERIFIER_SEAM}"
+        );
+        assert!(
+            !DoctorProfile::Legacy
+                .known_verifiers()
+                .contains(&VERIFIER_SEAM),
+            "legacy profile does not list {VERIFIER_SEAM}"
         );
         assert_eq!(PYTHON_VERIFIERS.len(), 3);
         assert_eq!(HYGIENE_VERIFIERS.len(), 4);
@@ -603,15 +633,16 @@ mod profile_tests {
             source("HYG-002", VERIFIER_SECRET_SCAN),
             source("HYG-004", VERIFIER_TRACKED_PATHS),
             source("DOC-005", VERIFIER_SCHEMA_DESCRIPTION),
+            source("SCP-004", VERIFIER_SEAM),
         ];
         let options = DoctorProfile::Full.doctor_options();
         let report = lint_catalog_sources(&sources, &options);
         assert!(
             !report.has_errors(),
-            "full profile lint of fourteen bound records: {:?}",
+            "full profile lint of fifteen bound records: {:?}",
             report.diagnostics
         );
-        // The same fourteen under the legacy profile are not judged as
+        // The same fifteen under the legacy profile are not judged as
         // python-floor, edge-policy, or hygiene records: only the five
         // legacy bindings lint, so the legacy replay never receives
         // DEP-002 or any hygiene record.
@@ -639,6 +670,12 @@ mod profile_tests {
         assert!(report.diagnostics.iter().any(|d| {
             d.code == "orphan-check" && d.path.as_deref() == Some(VERIFIER_SCHEMA_DESCRIPTION)
         }));
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| { d.code == "orphan-check" && d.path.as_deref() == Some(VERIFIER_SEAM) })
+        );
         for verifier in HYGIENE_VERIFIERS {
             assert!(
                 report
