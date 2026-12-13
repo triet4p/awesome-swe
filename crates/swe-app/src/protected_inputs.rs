@@ -192,8 +192,8 @@ fn merge(
     }
     if let Some(parts) = &scope_extra {
         findings.extend(parts.findings.iter().cloned());
-        runs.push(parts.run.clone());
-        counters.extend(parts.counter.iter().cloned());
+        runs.extend(parts.runs());
+        counters.extend(parts.counters());
         warnings.extend(parts.warnings.iter().cloned());
         if let Some(reason) = &parts.reason {
             reason_parts.push(reason.clone());

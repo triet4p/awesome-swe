@@ -11,9 +11,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use swe_context::git::{repo_root, resolve_commit};
 use swe_context::scope_diff::{ScopeDiffError, collect as scope_collect};
+use swe_model::counters::RuleCounters;
+use swe_model::{Finding, Run, RunStatus};
 use swe_policy::scope::{
-    IncompleteReason, ScopeCheck, ScopeFinding, ScopeManifest, ScopeVerdict, evaluate,
-    plan_section_hash, write_manifest_new,
+    FindingKind, IncompleteReason, ScopeCheck, ScopeFinding, ScopeManifest, ScopeVerdict, evaluate,
+    plan_section_hash, validate_posix_path, write_manifest_new,
+};
+use swe_registry::VERIFIER_SCOPE;
+
+use crate::BindingInfo;
+use crate::counter_row;
+use crate::seam_check::{
+    SEAM_COUNTER_VERSION, SEAM_RULE_ID, SEAM_WIDENED_COUNTER_ID, SeamOutcome, evaluate_seam_leg,
 };
 
 /// A requested scope evaluation: the task whose manifest is read at
@@ -26,8 +35,15 @@ pub struct ScopeRequest<'a> {
 
 /// Result of evaluating scope against an approved manifest.
 /// `incomplete_code` is the stable machine-readable reason
-/// (`no-scope`, `bad-base`, `stale`, `invalid-manifest`, `no-seam`,
-/// `unsupported-seam`, ...) when the evaluation did not complete.
+/// (`no-scope`, `bad-base`, `stale`, `invalid-manifest`,
+/// `invalid-input`, `no-seam`, `invalid-seam`, `seam-same-ref`,
+/// ...) when the evaluation did not complete. When the approved
+/// manifest declares a `uc`, `seam_uc` names it and `seam_findings`
+/// holds the trusted-seam leg over the same changed paths; both
+/// stay empty when no `uc` applies. `seam_widened` is true only
+/// for an approved seam widening granted by a reasoned extension.
+/// An incomplete scope evaluation dominates the seam leg: callers
+/// surface no seam findings while `incomplete_code` is set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScopeRunOutcome {
     pub task: String,
@@ -39,6 +55,9 @@ pub struct ScopeRunOutcome {
     pub base_oid: Option<String>,
     pub head_oid: Option<String>,
     pub changed_paths: Vec<String>,
+    pub seam_uc: Option<String>,
+    pub seam_findings: Vec<swe_check::seam::SeamFinding>,
+    pub seam_widened: bool,
 }
 
 impl ScopeRunOutcome {
@@ -59,6 +78,9 @@ impl ScopeRunOutcome {
             base_oid,
             head_oid,
             changed_paths: Vec::new(),
+            seam_uc: None,
+            seam_findings: Vec::new(),
+            seam_widened: false,
         }
     }
 }
@@ -279,11 +301,11 @@ pub fn evaluate_scope(
     };
 
     let current_plan = show_text(&root, &head_oid, &manifest.plan);
-    let seam_present = manifest
-        .uc
-        .as_ref()
-        .is_some_and(|uc| show_bytes(&root, &head_oid, &format!(".swe/seams/{uc}.toml")).is_some());
-    let uc_slug = manifest.uc.clone();
+    // One collected diff feeds both legs: the seam predicate runs
+    // over the same changed paths, with the seam read at the
+    // approved scope commit only (never at head or the worktree).
+    let seam_outcome = evaluate_seam_leg(&root, &scope_oid, &head_oid, &manifest, &changed_paths);
+    let seam_checked = matches!(seam_outcome, SeamOutcome::Ran { .. });
 
     let path_refs: Vec<&str> = changed_paths.iter().map(String::as_str).collect();
     let outcome = evaluate(ScopeCheck {
@@ -291,33 +313,42 @@ pub fn evaluate_scope(
         resolved_base: resolved_for_evaluate.as_deref(),
         current_plan: current_plan.as_deref(),
         changed_paths: &path_refs,
-        // This build never runs a seam predicate: a present seam is
-        // reported as unsupported below instead of passing unchecked.
-        seam_checked: false,
+        seam_checked,
     });
 
     let (incomplete_code, detail) = match outcome.incomplete {
         None => (None, String::new()),
         Some(IncompleteReason::NoSeam) => {
-            if seam_present {
-                (
-                    Some("unsupported-seam".to_string()),
-                    format!(
-                        "uc {:?} names a seam that is present, but the seam predicate is not run by this build; scope cannot pass",
-                        uc_slug.as_deref().unwrap_or_default()
+            // An invalid changed path is a scope-side incompleteness
+            // and dominates the seam code; otherwise the seam leg's
+            // own reason (`no-seam`, `invalid-seam`, ...) stands.
+            match changed_paths
+                .iter()
+                .find_map(|path| validate_posix_path(path).err().map(|e| (path, e)))
+            {
+                Some((path, err)) => (
+                    Some("invalid-input".to_string()),
+                    format!("invalid changed path {path:?}: {err}"),
+                ),
+                None => match &seam_outcome {
+                    SeamOutcome::Incomplete { code, detail } => {
+                        (Some((*code).to_string()), detail.clone())
+                    }
+                    _ => (
+                        Some("no-seam".to_string()),
+                        outcome.detail.clone().unwrap_or_default(),
                     ),
-                )
-            } else {
-                (
-                    Some("no-seam".to_string()),
-                    outcome.detail.clone().unwrap_or_default(),
-                )
+                },
             }
         }
         Some(reason) => (
             Some(reason.code().to_string()),
             outcome.detail.clone().unwrap_or_default(),
         ),
+    };
+    let (seam_findings, seam_widened) = match &seam_outcome {
+        SeamOutcome::Ran { findings, widened } => (findings.clone(), *widened),
+        _ => (Vec::new(), false),
     };
 
     ScopeRunOutcome {
@@ -330,6 +361,232 @@ pub fn evaluate_scope(
         base_oid: base_report,
         head_oid: Some(head_oid),
         changed_paths,
+        seam_uc: manifest.uc.clone(),
+        seam_findings,
+        seam_widened,
+    }
+}
+
+/// One scope evaluation mapped into report vocabulary. When the
+/// approved manifest declares a `uc`, the trusted seam leg joins
+/// the same parts as its own required run and counter; with no
+/// `uc` there is no seam leg. An incomplete evaluation (scope or
+/// seam) forces verdict 2 and suppresses findings from both legs.
+#[derive(Debug, Clone)]
+pub(crate) struct ScopeParts {
+    pub(crate) findings: Vec<Finding>,
+    pub(crate) run: Run,
+    pub(crate) seam: Option<SeamParts>,
+    pub(crate) reason: Option<String>,
+    pub(crate) counter: Option<RuleCounters>,
+    pub(crate) warnings: Vec<String>,
+}
+
+impl ScopeParts {
+    /// Scope run followed by the seam run, when a seam leg applies.
+    pub(crate) fn runs(&self) -> Vec<Run> {
+        std::iter::once(self.run.clone())
+            .chain(self.seam.iter().map(|seam| seam.run.clone()))
+            .collect()
+    }
+
+    /// Scope counter followed by the seam counter and, for a
+    /// granted widening, the `seam-widened` counter row.
+    pub(crate) fn counters(&self) -> Vec<RuleCounters> {
+        self.counter
+            .iter()
+            .chain(self.seam.iter().map(|seam| &seam.counter))
+            .chain(
+                self.seam
+                    .iter()
+                    .flat_map(|seam| seam.widened_counter.iter()),
+            )
+            .cloned()
+            .collect()
+    }
+}
+
+/// The seam leg mapped into report vocabulary: its required run
+/// and counter, plus its findings (empty while incomplete) and,
+/// for a granted widening, the `seam-widened` counter row.
+#[derive(Debug, Clone)]
+pub(crate) struct SeamParts {
+    pub(crate) run: Run,
+    pub(crate) counter: RuleCounters,
+    pub(crate) widened_counter: Option<RuleCounters>,
+}
+
+/// Result of mapping the seam leg for one scope evaluation.
+pub(crate) struct SeamLegParts {
+    pub(crate) findings: Vec<Finding>,
+    pub(crate) parts: Option<SeamParts>,
+    /// True only for a granted widening on a complete evaluation.
+    pub(crate) widened: bool,
+}
+
+/// Map the seam leg of `eval` into report vocabulary. No leg at
+/// all when the manifest declares no `uc`; while `incomplete`
+/// (scope- or seam-side) the run fails with the dominating
+/// `code`/`detail` and no findings surface.
+fn seam_leg_parts(
+    eval: &ScopeRunOutcome,
+    incomplete: bool,
+    code: &str,
+    detail: &str,
+) -> SeamLegParts {
+    let Some(uc) = &eval.seam_uc else {
+        return SeamLegParts {
+            findings: Vec::new(),
+            parts: None,
+            widened: false,
+        };
+    };
+    let findings = if incomplete {
+        Vec::new()
+    } else {
+        let seam_path = swe_model::seam::Seam::seam_path(uc);
+        eval.seam_findings
+            .iter()
+            .map(|finding| Finding {
+                rule_id: finding.rule_id.clone(),
+                severity: finding.severity.clone(),
+                path: finding.path.clone(),
+                line: 1,
+                column: 1,
+                message: format!("{} (seam {seam_path}, uc {uc})", finding.message),
+            })
+            .collect()
+    };
+    let run = Run {
+        tool: format!("seam:{uc}"),
+        required: true,
+        status: if incomplete {
+            RunStatus::Failed
+        } else {
+            RunStatus::Completed
+        },
+        rules: vec![SEAM_RULE_ID.to_string()],
+        targets: eval.changed_paths.clone(),
+        requested: Vec::new(),
+        unsupported: Vec::new(),
+        version: None,
+        native_exit: None,
+        reason: incomplete.then(|| format!("{code}: {detail}")),
+    };
+    let mut counter = RuleCounters::new(
+        SEAM_RULE_ID.to_string(),
+        crate::COUNTER_PROJECT,
+        SEAM_COUNTER_VERSION.to_string(),
+    );
+    counter.applicable = 1;
+    counter.executed = if incomplete { 0 } else { 1 };
+    counter.fired = if incomplete {
+        0
+    } else {
+        eval.seam_findings.len() as u64
+    };
+    let widened = !incomplete && eval.seam_widened;
+    let widened_counter = widened.then(|| {
+        let mut row = RuleCounters::new(
+            SEAM_WIDENED_COUNTER_ID.to_string(),
+            crate::COUNTER_PROJECT,
+            SEAM_COUNTER_VERSION.to_string(),
+        );
+        row.applicable = 1;
+        row.executed = 1;
+        row.fired = 1;
+        row
+    });
+    SeamLegParts {
+        findings,
+        parts: Some(SeamParts {
+            run,
+            counter,
+            widened_counter,
+        }),
+        widened,
+    }
+}
+
+/// Map one scope evaluation into report parts. `binding` is the
+/// resolved catalog binding for the scope rule; without one the
+/// evaluation is incomplete (`unbound`) even when it completed.
+pub(crate) fn scope_parts(eval: &ScopeRunOutcome, binding: Option<&BindingInfo>) -> ScopeParts {
+    let unbound = binding.is_none();
+    let incomplete = unbound || eval.incomplete_code.is_some();
+    let code: &str = if unbound {
+        "unbound"
+    } else {
+        eval.incomplete_code.as_deref().unwrap_or_default()
+    };
+    let detail: String = if unbound {
+        format!("no active catalog binding for {VERIFIER_SCOPE} resolves")
+    } else {
+        eval.detail.clone()
+    };
+    let fired = if incomplete {
+        0
+    } else {
+        eval.findings.len() as u64
+    };
+    let mut findings: Vec<Finding> = if incomplete {
+        Vec::new()
+    } else {
+        let info = binding.expect("bound when complete");
+        eval.findings
+            .iter()
+            .map(|finding| Finding {
+                rule_id: info.rule_id.clone(),
+                severity: info.severity.clone(),
+                path: finding.path.clone(),
+                line: 1,
+                column: 1,
+                message: match finding.kind {
+                    FindingKind::OutsideScope => format!(
+                        "outside-scope: path {:?} is not covered by the approved scope \
+                         for task {}; revert it or extend the approved manifest",
+                        finding.path, eval.task
+                    ),
+                    FindingKind::ForbiddenPath => format!(
+                        "forbidden-path: path {:?} is forbidden by the approved scope \
+                         for task {}",
+                        finding.path, eval.task
+                    ),
+                },
+            })
+            .collect()
+    };
+    let seam_leg = seam_leg_parts(eval, incomplete, code, &detail);
+    findings.extend(seam_leg.findings);
+    let run = Run {
+        tool: format!("scope:{}", eval.task),
+        required: true,
+        status: if incomplete {
+            RunStatus::Failed
+        } else {
+            RunStatus::Completed
+        },
+        rules: binding
+            .map(|info| vec![info.rule_id.clone()])
+            .unwrap_or_default(),
+        targets: eval.changed_paths.clone(),
+        requested: Vec::new(),
+        unsupported: Vec::new(),
+        version: None,
+        native_exit: None,
+        reason: incomplete.then(|| format!("{code}: {detail}")),
+    };
+    let mut warnings = eval.warnings.clone();
+    if seam_leg.widened {
+        warnings.push("seam-widened".to_string());
+    }
+    ScopeParts {
+        findings,
+        run,
+        seam: seam_leg.parts,
+        reason: incomplete.then(|| format!("scope:{} incomplete ({code}): {detail}", eval.task)),
+        counter: binding.map(|info| counter_row(info, 1, if incomplete { 0 } else { 1 }, fired)),
+        warnings,
     }
 }
 
@@ -360,7 +617,7 @@ fn git_bytes(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
-fn show_bytes(root: &Path, commit: &str, path: &str) -> Option<Vec<u8>> {
+pub(crate) fn show_bytes(root: &Path, commit: &str, path: &str) -> Option<Vec<u8>> {
     git_bytes(root, &["show", &format!("{commit}:{path}")]).ok()
 }
 

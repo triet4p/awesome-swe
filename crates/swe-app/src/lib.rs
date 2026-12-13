@@ -25,6 +25,10 @@ pub mod registry;
 pub mod rust_floor;
 pub mod schema_description;
 pub mod scope;
+pub mod seam_check;
+pub mod seam_derive;
+
+pub(crate) use scope::{ScopeParts, scope_parts};
 
 use std::path::{Path, PathBuf};
 
@@ -33,7 +37,6 @@ use swe_check::suppression::{self, ChangedLineRange, SuppressionBinding};
 use swe_context::git::{self, ChangedPythonFile};
 use swe_model::counters::RuleCounters;
 use swe_model::{Finding, Report, Run, RunStatus};
-use swe_policy::scope::FindingKind;
 use swe_registry::{
     RuleRecord, Status, VERIFIER_BUDGET, VERIFIER_PIN, VERIFIER_SCOPE, VERIFIER_SUPPRESSION,
     embedded_catalog, parse_record,
@@ -96,88 +99,6 @@ fn counter_row(binding: &BindingInfo, applicable: u64, executed: u64, fired: u64
     row.executed = executed;
     row.fired = fired;
     row
-}
-
-/// One scope evaluation mapped into report vocabulary.
-#[derive(Debug, Clone)]
-struct ScopeParts {
-    findings: Vec<Finding>,
-    run: Run,
-    reason: Option<String>,
-    counter: Option<RuleCounters>,
-    warnings: Vec<String>,
-}
-
-fn scope_parts(eval: &scope::ScopeRunOutcome, binding: Option<&BindingInfo>) -> ScopeParts {
-    let unbound = binding.is_none();
-    let incomplete = unbound || eval.incomplete_code.is_some();
-    let code: &str = if unbound {
-        "unbound"
-    } else {
-        eval.incomplete_code.as_deref().unwrap_or_default()
-    };
-    let detail: String = if unbound {
-        format!("no active catalog binding for {VERIFIER_SCOPE} resolves")
-    } else {
-        eval.detail.clone()
-    };
-    let fired = if incomplete {
-        0
-    } else {
-        eval.findings.len() as u64
-    };
-    let findings: Vec<Finding> = if incomplete {
-        Vec::new()
-    } else {
-        let info = binding.expect("bound when complete");
-        eval.findings
-            .iter()
-            .map(|finding| Finding {
-                rule_id: info.rule_id.clone(),
-                severity: info.severity.clone(),
-                path: finding.path.clone(),
-                line: 1,
-                column: 1,
-                message: match finding.kind {
-                    FindingKind::OutsideScope => format!(
-                        "outside-scope: path {:?} is not covered by the approved scope \
-                         for task {}; revert it or extend the approved manifest",
-                        finding.path, eval.task
-                    ),
-                    FindingKind::ForbiddenPath => format!(
-                        "forbidden-path: path {:?} is forbidden by the approved scope \
-                         for task {}",
-                        finding.path, eval.task
-                    ),
-                },
-            })
-            .collect()
-    };
-    let run = Run {
-        tool: format!("scope:{}", eval.task),
-        required: true,
-        status: if incomplete {
-            RunStatus::Failed
-        } else {
-            RunStatus::Completed
-        },
-        rules: binding
-            .map(|info| vec![info.rule_id.clone()])
-            .unwrap_or_default(),
-        targets: eval.changed_paths.clone(),
-        requested: Vec::new(),
-        unsupported: Vec::new(),
-        version: None,
-        native_exit: None,
-        reason: incomplete.then(|| format!("{code}: {detail}")),
-    };
-    ScopeParts {
-        findings,
-        run,
-        reason: incomplete.then(|| format!("scope:{} incomplete ({code}): {detail}", eval.task)),
-        counter: binding.map(|info| counter_row(info, 1, if incomplete { 0 } else { 1 }, fired)),
-        warnings: eval.warnings.clone(),
-    }
 }
 
 /// Check the tree-to-tree change `base`..`head` in the repository
@@ -255,10 +176,10 @@ pub fn scope_check(cwd: &Path, task: &str, scope_ref: &str, head: Option<&str>) 
             eval.base_oid.clone(),
             eval.head_oid.clone(),
             parts.findings.clone(),
-            vec![parts.run.clone()],
+            parts.runs(),
             parts.reason.clone(),
         ),
-        counters: parts.counter.iter().cloned().collect(),
+        counters: parts.counters(),
         warnings: parts.warnings.clone(),
     }
 }
@@ -390,10 +311,10 @@ where
                         eval.base_oid.clone(),
                         eval.head_oid.clone(),
                         parts.findings.clone(),
-                        vec![parts.run.clone()],
+                        parts.runs(),
                         Some(reason),
                     ),
-                    counters: parts.counter.iter().cloned().collect(),
+                    counters: parts.counters(),
                     warnings: parts.warnings.clone(),
                 },
                 _ => CheckOutcome {
@@ -457,10 +378,10 @@ where
                     base,
                     head,
                     parts.findings.clone(),
-                    vec![parts.run.clone()],
+                    parts.runs(),
                     parts.reason.clone(),
                 ),
-                counters: parts.counter.iter().cloned().collect(),
+                counters: parts.counters(),
                 warnings: parts.warnings.clone(),
             };
         }
@@ -532,7 +453,7 @@ where
         ));
     }
     if let Some(parts) = &scope_parts {
-        runs.push(parts.run.clone());
+        runs.extend(parts.runs());
         if let Some(reason) = &parts.reason {
             reason_parts.push(reason.clone());
         }
@@ -552,7 +473,7 @@ where
         counters.push(counter_row(info, 1, executed, fired));
     }
     if let Some(parts) = &scope_parts {
-        counters.extend(parts.counter.iter().cloned());
+        counters.extend(parts.counters());
     }
     let mut warnings: Vec<String> = scope_parts
         .as_ref()
@@ -1058,6 +979,9 @@ mod tests {
             base_oid: Some(BASE_OID.to_string()),
             head_oid: Some(HEAD_OID.to_string()),
             changed_paths: vec!["sample.py".to_string()],
+            seam_uc: None,
+            seam_findings: Vec::new(),
+            seam_widened: false,
         };
         let parts = scope_parts(&eval, Some(&scope_binding()));
         let capture = RunCapture::default();
@@ -1131,6 +1055,9 @@ mod tests {
             base_oid: Some(BASE_OID.to_string()),
             head_oid: Some(HEAD_OID.to_string()),
             changed_paths: vec!["notes.md".to_string()],
+            seam_uc: None,
+            seam_findings: Vec::new(),
+            seam_widened: false,
         };
         let parts = scope_parts(&eval, Some(&scope_binding()));
         let capture = RunCapture::default();

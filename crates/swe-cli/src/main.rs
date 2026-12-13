@@ -3,6 +3,7 @@ use std::io::Read as _;
 use std::path::Path;
 use std::process::ExitCode;
 mod coverage;
+mod seam_derive;
 
 const USAGE: &str = "\
 Usage: aw-swe <command> [options]
@@ -14,42 +15,33 @@ Commands:
   aw-swe scope init --task <id> --base <ref> --plan <path> --section <heading>
              --allow <glob>... --forbid <glob>... [--criterion <id>...] [--uc <slug>]
   aw-swe scope check --task <id> --scope-ref <approved-oid> [--head <head>] [--json]
-  aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>]
-             [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>]
-             [--coverage --changed <base> [--head <head>]] [--json]
+  aw-swe scope seam derive --uc <slug> --from <base>..<head>
+  aw-swe doctor [--catalog <root>] [--previous-catalog <root>] [--counters <file>]
+             [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]
   aw-swe --help
 
 check:
   --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
   --head <head>             Head rev to check.
   --scope-task <task>       Approved scope task id. Must be given together with --scope-ref.
-  --scope-ref <oid>         Approved manifest commit OID supplied by the caller; the
-                            manifest is read at that commit, never from the candidate.
-                            The resolved --changed base must match the manifest base,
-                            otherwise the check is incomplete (exit 2).
-  --protected-inputs      Judge the exact full base/head commit pair: bindings
-                            and the Ruff pin are read at the base, the checks run
-                            over the head snapshot, and each changed protected
-                            input is a CFG-001 finding. Requires --head, and both
-                            --changed and --head must be full commit OIDs (40 or
-                            64 hex digits); refs and short forms are not accepted.
-                            Without this flag, check behaves exactly as before.
-  --protected-review-stdin Read one JSON review record from stdin. Requires
-                            --protected-inputs; given alone it is a usage error.
-                            An approved protected change stays visible as an
-                            advisory CFG-001 finding and never waives other
-                            findings; unreadable review bytes exit 2.
+  --scope-ref <oid>         Approved manifest commit OID supplied by the caller; the manifest is read at that commit, never from the
+                            candidate. The resolved --changed base must match the manifest base, otherwise incomplete (exit 2).
+  --protected-inputs      Judge the exact full base/head commit pair: bindings and the Ruff pin are read at the base, the checks
+                            run over the head snapshot, and each changed protected input is a CFG-001 finding. Requires --head,
+                            and both --changed and --head must be full commit OIDs (40 or 64 hex digits); refs and short forms are
+                            not accepted. Without this flag, check behaves exactly as before.
+  --protected-review-stdin Read one JSON review record from stdin. Requires --protected-inputs; given alone it is a usage error. An
+                            approved protected change stays visible as an advisory CFG-001 finding and never waives other findings;
+                            unreadable review bytes exit 2.
   --json                    Print the report as JSON (including per-rule counters).
 
 scope init:
-  Creates .swe/scope/<task>.toml in the worktree and never overwrites an
-  existing manifest (a repeated call exits 2). Commit the result to create
-  the approved ref that later checks are judged against.
+  Creates .swe/scope/<task>.toml in the worktree and never overwrites an existing manifest (a repeated call exits 2). Commit the
+  result to create the approved ref that later checks are judged against.
   --task <id>               Scope task id (one safe ASCII component).
   --base <ref>              Base rev; resolved to a full commit OID and stored.
   --plan <path>             Repository-relative plan path, read at the base.
-  --section <heading>       The unique plan heading whose bytes are hashed into
-                            the manifest (plan_hash); later edits make scope stale.
+  --section <heading>       The unique plan heading whose bytes are hashed into the manifest (plan_hash); later edits make scope stale.
   --allow <glob>...         Repeatable. Each glob must match a path existing at base.
                             The literal manifest path is added automatically.
   --forbid <glob>...        Repeatable, at least one required. Each glob must
@@ -64,22 +56,27 @@ scope check:
   --json                    Print the report as JSON (including per-rule counters).
   Standalone scope check never runs Ruff.
 
+scope seam derive:
+  Derives a seam draft from the exact two-dot --from range into
+  .swe/seams/<uc>.toml (created new, never overwritten): fewer than three
+  files in a directory stay exact, three or more collapse to dir/**, and
+  derived_from records the endpoint OIDs. It grants no approval: tighten
+  and commit it before it can be read as an approved seam.
+  --uc <slug>               Use-case slug the draft seam belongs to.
+  --from <base>..<head>     Exact two-dot range, e.g. main..HEAD.
+
 doctor:
-  Lints a catalog snapshot (default: the current directory as product root,
-  holding rules/ and fixtures/), replays every active rule's red/green
-  fixtures through the same bindings as check, and reports diagnostics.
-  The default profile judges only the default-verifier records and never
-  acquires Python floor tools. The snapshot is only read, never modified.
+  Lints a catalog snapshot (default: the current directory as product root, holding rules/ and fixtures/), replays every active rule's
+  red/green fixtures through the same bindings as check, and reports diagnostics. The default profile judges only the default-verifier
+  records and never acquires Python floor tools. The snapshot is only read, never modified.
   --catalog <root>          Product root to lint and replay (default: current directory).
   --previous-catalog <root> Previous product root; lifecycle transitions from
                             it to the current catalog are validated.
-  --counters <file>         JSON array of evaluations
-                            ({rule_id, project, rule_version, outcome}) used
-                            only as retirement evidence for transitions.
-  --exceptions <file>       Grant records at this snapshot-relative path (canonical:
-                            .swe/exceptions.toml), validated as data only. Must be
-                            given together with --exceptions-ref; a valid grant is
-                            a grant-data-valid note and never accepts or applies it.
+  --counters <file>         JSON array of evaluations ({rule_id, project, rule_version, outcome}) used only as retirement evidence for
+                            transitions.
+  --exceptions <file>       Grant records at this snapshot-relative path (canonical: .swe/exceptions.toml), validated as data only. Must
+                            be given together with --exceptions-ref; a valid grant is a grant-data-valid note and never accepts or
+                            applies it.
   --exceptions-ref <ref>    Commit supplying the exceptions snapshot; resolved once
                             and read from that commit, never the worktree or HEAD.
   --json                    Print diagnostics and fixture replays as JSON.
@@ -89,22 +86,16 @@ doctor:
   --head <head>             Head rev for --coverage (default HEAD).
 
 Exit codes:
-  check / scope check:  0 pass, 1 a required run completed with blocking
-                        findings, 2 incomplete (missing/bad/stale/invalid
-                        scope, uncompleted required run, unreadable protected
-                        review record, or usage error). An incomplete scope
-                        outranks blockers (exit 2) but suppression findings
-                        and runs are still reported.
-  scope init:           0 created, 2 not created (usage error, extraction or
-                        validation failure, or the manifest already exists).
-  doctor:               0 only notes/warnings, 1 lint, fixture, transition,
-                        or grant errors, 2 a required replay could not
-                        complete or an exceptions snapshot could not be
-                        resolved/read; 2 takes precedence over 1. Usage
-                        errors (including an unpaired exceptions flag) exit 2.
-                        With --coverage: 0 every declared axis covered, 1
-                        catalog lint errors, 2 any axis gap or an
-                        incomplete mandatory session; 2 takes precedence.
+  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
+                        uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
+                        blockers (exit 2) but suppression findings and runs are still reported.
+  scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
+  scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
+                        empty range, or seam file already exists).
+  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
+                        or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
+                        unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
+                        axis gap or an incomplete mandatory session; 2 takes precedence.
 ";
 
 #[derive(Debug, PartialEq)]
@@ -112,6 +103,7 @@ enum Command {
     Check(CheckArgs),
     ScopeInit(ScopeInitArgs),
     ScopeCheck(ScopeCheckArgs),
+    ScopeSeamDerive(seam_derive::Args),
     Doctor(DoctorArgs),
     Help,
 }
@@ -283,14 +275,20 @@ fn parse_check(args: &[OsString]) -> Result<Command, String> {
 
 fn parse_scope(args: &[OsString]) -> Result<Command, String> {
     let Some(subcommand) = args.first() else {
-        return Err("missing scope subcommand; expected `init` or `check`".to_string());
+        return Err("missing scope subcommand; expected `init`, `check`, or `seam`".to_string());
     };
+    let seam_help = matches!(
+        args.get(1).and_then(|a| a.to_str()),
+        Some("--help" | "-h" | "help")
+    );
     match subcommand.to_str() {
         Some("init") => parse_scope_init(&args[1..]),
         Some("check") => parse_scope_check(&args[1..]),
+        Some("seam") if seam_help => Ok(Command::Help),
+        Some("seam") => seam_derive::parse(&args[1..]).map(Command::ScopeSeamDerive),
         Some("--help") | Some("-h") | Some("help") => Ok(Command::Help),
         _ => Err(format!(
-            "unknown scope subcommand `{}`; expected `init` or `check`",
+            "unknown scope subcommand `{}`; expected `init`, `check`, or `seam`",
             subcommand.to_string_lossy()
         )),
     }
@@ -617,6 +615,7 @@ fn main() -> ExitCode {
             print_outcome(&outcome, args.json)
         }
         Command::ScopeInit(args) => init_scope(&args),
+        Command::ScopeSeamDerive(args) => seam_derive::run(&args),
         Command::Doctor(args) => run_doctor(&args),
     }
 }
@@ -1149,6 +1148,7 @@ mod tests {
     fn help_is_a_command() {
         assert_eq!(parse(&args(&["--help"])), Ok(Command::Help));
         assert!(USAGE.contains("scope init"));
+        assert!(USAGE.contains("scope seam derive"));
         assert!(USAGE.contains("--scope-ref"));
         assert!(USAGE.contains("--plan <path>"));
         assert!(USAGE.contains("Exit codes"));
