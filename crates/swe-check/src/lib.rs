@@ -6,5 +6,6 @@ pub mod tracked_paths;
 pub mod edge_policy;
 pub mod file_budget;
 pub mod import_cycles;
+pub mod rust_suppression;
 pub mod schema_description;
 pub mod suppression;

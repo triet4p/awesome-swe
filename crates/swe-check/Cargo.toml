@@ -9,3 +9,5 @@ publish.workspace = true
 rustpython-parser = { version = "0.4.0", features = ["full-lexer"] }
 serde = "1"
 serde_json = "1"
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", features = ["full", "visit"] }
