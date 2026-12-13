@@ -4,6 +4,8 @@ mod docs;
 mod doctor_cases;
 mod edge_policy;
 mod edge_policy_cases;
+mod java_floor;
+mod java_floor_cases;
 mod pilot;
 mod pilot_policy;
 mod pilot_policy_cases;
@@ -29,12 +31,13 @@ mod skills_content;
 mod skills_install;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check edge-policy\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]";
 
 enum Decision {
     Help,
     ChangeHygiene,
     EdgePolicy,
+    JavaFloor,
     Pilot,
     PilotPolicy,
     PluginV1,
@@ -60,6 +63,7 @@ fn decide(args: &[OsString]) -> Decision {
         [] | [Some("--help")] => Decision::Help,
         [Some("release-check"), Some("change-hygiene")] => Decision::ChangeHygiene,
         [Some("release-check"), Some("edge-policy")] => Decision::EdgePolicy,
+        [Some("release-check"), Some("java-floor")] => Decision::JavaFloor,
         [Some("release-check"), Some("pilot")] => Decision::Pilot,
         [Some("release-check"), Some("pilot-policy")] => Decision::PilotPolicy,
         [Some("release-check"), Some("plugin-v1")] => Decision::PluginV1,
@@ -82,11 +86,12 @@ fn decide(args: &[OsString]) -> Decision {
             extra.unwrap_or("invalid UTF-8 argument")
         )),
         [Some("release-check")] => Decision::Unsupported(
-            "missing suite; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, or `skills-install`"
+            "missing suite; expected `change-hygiene`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, or `skills-install`"
                 .to_string(),
         ),
         [Some("release-check"), Some("change-hygiene"), extra, ..]
         | [Some("release-check"), Some("edge-policy"), extra, ..]
+        | [Some("release-check"), Some("java-floor"), extra, ..]
         | [Some("release-check"), Some("pilot"), extra, ..]
         | [Some("release-check"), Some("pilot-policy"), extra, ..]
         | [Some("release-check"), Some("plugin-v1"), extra, ..]
@@ -108,7 +113,7 @@ fn decide(args: &[OsString]) -> Decision {
             ))
         }
         [Some("release-check"), Some(suite)] => Decision::Unsupported(format!(
-            "unknown suite `{suite}`; expected `change-hygiene`, `edge-policy`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, or `skills-install`"
+            "unknown suite `{suite}`; expected `change-hygiene`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, or `skills-install`"
         )),
         [Some("release-check"), None, ..] => {
             Decision::Unsupported("invalid suite argument".to_string())
@@ -137,6 +142,7 @@ fn main() {
         Decision::Help => println!("{USAGE}"),
         Decision::ChangeHygiene => std::process::exit(change_hygiene::run()),
         Decision::EdgePolicy => std::process::exit(edge_policy::run()),
+        Decision::JavaFloor => std::process::exit(java_floor::run()),
         Decision::Pilot => std::process::exit(pilot::run()),
         Decision::PilotPolicy => std::process::exit(pilot_policy::run()),
         Decision::PluginV1 => std::process::exit(plugin_v1::run()),
