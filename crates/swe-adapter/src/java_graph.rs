@@ -325,6 +325,7 @@ fn collect_under(
         }
         if file_type.is_dir() {
             collect_under(snapshot_root, &path, out, found)?;
+        } else if file_type.is_file() && path.extension().is_some_and(|ext| ext == "java") {
             *found += 1;
             out.insert(relative_posix(snapshot_root, &path), path);
         }
@@ -357,6 +358,11 @@ fn collect_java_files(
         collect_under(snapshot_root, &dir, &mut out, &mut found)?;
         if found == 0 {
             return Err(JavaGraphError::Unreadable {
+                path: if root.is_empty() {
+                    ".".to_string()
+                } else {
+                    root.clone()
+                },
                 reason: "declared source root contains no Java sources".to_string(),
             });
         }
@@ -482,6 +488,13 @@ pub fn extract_graph(
 
     let mut candidates: Vec<JavaGraphEdge> = Vec::new();
     let push_edge = |candidates: &mut Vec<JavaGraphEdge>,
+                     file: &RawFile,
+                     target_package: &str,
+                     path: &str,
+                     line: u32,
+                     column: u32,
+                     end_line: u32,
+                     end_column: u32| {
         let (Some(from), Some(to)) = (
             package_slices.get(&file.package),
             package_slices.get(target_package),
