@@ -1,5 +1,6 @@
 //! Native tool probing, argv construction, and output parsing for the workspace.
 
+pub mod cargo_test;
 pub mod gitleaks;
 pub mod python;
 pub mod ruff;
