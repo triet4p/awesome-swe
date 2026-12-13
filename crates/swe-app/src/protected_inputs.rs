@@ -23,6 +23,11 @@ use swe_context::scope_diff;
 use swe_model::Report;
 use swe_policy::protected_inputs as selector;
 
+pub mod plugin_bundle;
+pub mod plugin_lifecycle;
+pub mod plugin_spawn;
+pub mod plugin_test;
+
 use crate::protected_review::{CfgParts, cfg_parts};
 use crate::{
     CheckOutcome, ScopeParts, base_bindings, change_hygiene, edge_policy, file_budget,
@@ -358,6 +363,12 @@ pub fn check_protected(
     let schema_gate = schema_description::load_gate(cwd, &base_oid);
     outcome.report =
         schema_description::apply_schema_description(outcome.report, &schema_gate, cwd, &head_oid);
+    let plugins = plugin_lifecycle::run_plugins(cwd, &base_oid, &head_oid, &diff);
+    outcome.counters.extend(plugins.counters);
+    outcome.warnings.extend(plugins.warnings);
+    outcome.report = outcome
+        .report
+        .merge_parts(plugins.findings, plugins.runs, &plugins.reasons);
     outcome
 }
 
