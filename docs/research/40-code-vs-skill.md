@@ -58,8 +58,8 @@ description: <trigger cụ thể: khi nào dùng>
 và thân ≤ 60 dòng, gồm:
 1. Khi nào (trigger, không phải mô tả chung).
 2. Bảng quyết định (nếu có) — dạng `tình huống | hành động | kiểm chứng`.
-3. Lệnh verify cuối: `aw-swe check --changed`.
-4. Link tới `aw-swe explain <RULE>` thay vì chép lại rule.
+3. Lệnh verify cuối: `aw-swe check --changed "$base"` — dòng non-blank cuối trong fenced block cuối, kèm preamble bảo người đọc đặt `base` thành commit/ref đích và chạy từ target repo (không mặc định `main`, `HEAD^` hay merge-base ngầm).
+4. Trỏ tới cách dùng verifier bằng `For verifier usage, run aw-swe --help` thay vì chép lại rule; không trỏ tới lệnh `explain` không tồn tại, không tạo binding/catalog entry cho ID skill chỉ để có link.
 
 Cấm: chép rule vào skill (drift), mô tả quy trình dài, edge-case protocol nằm chung base procedure.
 
@@ -72,5 +72,5 @@ Cấm: chép rule vào skill (drift), mô tả quy trình dài, edge-case protoc
 ## 5. Điều không làm
 
 - Không viết eval LLM-judge cho thứ đã là predicate.
-- Không dùng skill để mô tả thứ `aw-swe explain` đã nói.
+- Không dùng skill để mô tả thứ `aw-swe --help` đã nêu cho verifier.
 - Không biến "judgment" thành gate giả: nếu cần người đọc, ghi rõ `judgment: human` trong record.

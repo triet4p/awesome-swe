@@ -24,10 +24,13 @@
   marker, installed bytes matching the checkout with
   independently recomputed hashes, the required per-file shape
   (slug and `Use when …` trigger in the front matter, bounded
-  body, non-binding statement, `aw-swe explain` pointer), and
-  the final verify line, which must be exactly
-  `aw-swe check --changed` as the last line of the final code
-  block — a suffixed form such as `--changed <base>` mismatches.
+  body, non-binding statement, a `For verifier usage, run
+  aw-swe --help` pointer with no stale `aw-swe explain`
+  reference, and an instruction to set `base` before verifying),
+  and the final verify line, which must be exactly
+  `aw-swe check --changed "$base"` as the last non-empty line
+  of the final code block — the bare form without `"$base"`
+  mismatches and fails naming the file.
   It then requires a clean status reporting every file matched
   and, after one installed file is hand-edited, drift reported
   for exactly that path. Exit is `0` when every case matched,

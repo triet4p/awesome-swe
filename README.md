@@ -886,13 +886,19 @@ file matches the checkout bytes with independently recomputed
 SHA-256 digests, and each installed file carries the required
 shape (front matter naming its slug with a concrete
 `Use when …` description trigger, a body within budget, a
-non-binding statement, and an `aw-swe explain <ID>` pointer).
-The final verify line is part of that shape: the last line of
-the final code block must be exactly `aw-swe check --changed`.
-A suffixed form such as `aw-swe check --changed <base>` is a
-mismatch under this contract, because each skill's prose tells
-the reader to pass the base rev. The suite never runs
-`aw-swe explain`; it judges the pointer as installed text.
+non-binding statement, a `For verifier usage, run aw-swe --help`
+pointer with no stale `aw-swe explain` reference, and an
+instruction to set `base` before verifying).
+The final verify line is part of that shape: the last non-empty
+line of the final code block must be exactly
+`aw-swe check --changed "$base"`, preceded by a preamble telling
+the reader to set the shell variable `base` to the intended
+commit or ref and run from the target repository. The bare form
+`aw-swe check --changed` is a mismatch under this contract and
+fails naming the file, because the CLI requires a base value.
+The suite never runs `aw-swe explain` (no such command exists);
+it judges the help pointer, the absence of stale explain
+references, and the final line as installed text.
 Finally it checks a clean `skills status` reporting every
 installed file matched, hand-edits one installed file, and
 requires status to report drift for exactly that path. It

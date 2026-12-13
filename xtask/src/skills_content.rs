@@ -11,21 +11,25 @@
 //! each installed file carries the required shape — front
 //! matter naming its slug with a concrete `Use when …`
 //! description trigger, a body within budget, a non-binding
-//! statement, an `aw-swe explain <ID>` pointer as text, and the
-//! verify command as the final part of the file. A clean
+//! statement, a pointer to `aw-swe --help` for verifier usage
+//! with no stale `aw-swe explain` reference, an instruction to
+//! set `base` before verifying, and the verify command as the
+//! final part of the file. A clean
 //! `skills status` is checked against those hashes, then one
 //! installed file is hand-edited and status must report drift
 //! for exactly that path.
 //!
 //! The final verify line is an explicit contract decision: the
 //! last non-empty line of the final fenced block must be
-//! exactly `aw-swe check --changed`. A suffixed form such as
-//! `aw-swe check --changed <base>` is a mismatch under this
-//! contract — the shipped skill files use the exact literal and
-//! their prose tells the reader to pass the base rev, so the
-//! line is the command stem every file ends with. The
-//! `aw-swe explain` pointer is judged as installed text only;
-//! this suite never runs that command.
+//! exactly `aw-swe check --changed "$base"`. The bare stem
+//! `aw-swe check --changed` without `"$base"` is the negative
+//! case: the CLI requires a base value, so the bare form cannot
+//! run as shown and mismatches here, naming the file. Each
+//! shipped skill's preamble tells the reader to set the shell
+//! variable `base` to the intended commit or ref and run from
+//! the target repository. The `aw-swe --help` pointer and the
+//! absence of any `aw-swe explain` reference are judged as
+//! installed text only; this suite never runs `aw-swe explain`.
 //!
 //! Exit codes: 0 when every case ran and matched, 1 when the
 //! binary ran but its exit or payload mismatched, 2 when a case
@@ -46,7 +50,7 @@ use crate::skills_install::{
 };
 
 /// The exact installed inventory: file name and the rule ID its
-/// front matter and explain pointer must name. These literals
+/// front matter must name. These literals
 /// intentionally duplicate the payload the binary embeds: an
 /// expectation derived from the checkout or the binary could
 /// never catch a missing, extra, or misnamed installed file.
@@ -59,9 +63,9 @@ const EXPECTED_SKILLS: [(&str, &str); 6] = [
     ("TST-005.md", "TST-005"),
 ];
 
-/// The one accepted final verify line; see the module docs for
-/// why suffixed forms are rejected.
-const FINAL_VERIFY_LINE: &str = "aw-swe check --changed";
+/// The one accepted final verify line; see the module docs.
+/// The bare command without `"$base"` is a mismatch.
+const FINAL_VERIFY_LINE: &str = "aw-swe check --changed \"$base\"";
 
 /// The single installed file hand-edited for the drift case.
 const DRIFT_TARGET: &str = "TST-005.md";
@@ -312,8 +316,9 @@ fn installed_inventory(dest: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Judge one installed skill's shape: front matter, trigger,
-/// body budget, non-binding statement, explain pointer text,
-/// and the final verify line. Specificity of the trigger and
+/// body budget, non-binding statement, `aw-swe --help` pointer
+/// text with no stale `aw-swe explain` reference, the `base`
+/// instruction, and the final verify line. Specificity of the trigger and
 /// the soundness of each decision remain a reviewer's judgment;
 /// these checks only pin the observable form.
 fn check_shape(suite: &mut Suite, name: &str, id: &str, text: &str) {
@@ -359,9 +364,19 @@ fn check_shape(suite: &mut Suite, name: &str, id: &str, text: &str) {
         "no non-binding statement in installed text",
     );
     suite.check(
-        &format!("content: {name}: carries its aw-swe explain pointer as text"),
-        text.contains(&format!("`aw-swe explain {id}`")),
-        &format!("no `` `aw-swe explain {id}` `` pointer in installed text"),
+        &format!("content: {name}: points to `aw-swe --help` for verifier usage"),
+        text.contains("For verifier usage, run `aw-swe --help`"),
+        "no `For verifier usage, run `aw-swe --help`` pointer in installed text",
+    );
+    suite.check(
+        &format!("content: {name}: carries no stale `aw-swe explain` pointer"),
+        !text.contains("aw-swe explain"),
+        "stale `aw-swe explain` pointer in installed text",
+    );
+    suite.check(
+        &format!("content: {name}: tells the reader to set `base` before verifying"),
+        text.contains("Set `base`"),
+        "no instruction to set `base` in installed text",
     );
     suite.check(
         &format!("content: {name}: final verify line is exactly `{FINAL_VERIFY_LINE}`"),
