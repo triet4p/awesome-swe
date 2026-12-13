@@ -653,7 +653,9 @@ dependencies = [
 name = "swe-context"
 version = "0.1.0"
 dependencies = [
+ "proc-macro2",
  "rustpython-parser",
+ "syn 2.0.119",
  "toml_edit",
 ]
 

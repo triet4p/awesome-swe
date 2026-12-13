@@ -6,4 +6,5 @@ pub mod change_content;
 pub mod commit_stats;
 pub mod git;
 pub mod python;
+pub mod rust_imports;
 pub mod scope_diff;
