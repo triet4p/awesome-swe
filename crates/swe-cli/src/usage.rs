@@ -1,0 +1,111 @@
+//! The full `aw-swe` usage text, printed for `--help` and on
+//! usage errors. Kept in its own module so the entry point stays
+//! small.
+
+pub(crate) const USAGE: &str = "\
+Usage: aw-swe <command> [options]
+
+Commands:
+  aw-swe check --changed <base> [--head <head>]
+             [--scope-task <task> --scope-ref <approved-oid>]
+             [--protected-inputs [--protected-review-stdin]] [--json]
+  aw-swe scope init --task <id> --base <ref> --plan <path> --section <heading>
+             --allow <glob>... --forbid <glob>... [--criterion <id>...] [--uc <slug>]
+  aw-swe scope check --task <id> --scope-ref <approved-oid> [--head <head>] [--json]
+  aw-swe scope seam derive --uc <slug> --from <base>..<head>
+  aw-swe doctor [--catalog <root>] [--previous-catalog <root>] [--counters <file>]
+             [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]
+  aw-swe plugin test <dir>
+  aw-swe --help
+
+check:
+  --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
+  --head <head>             Head rev to check.
+  --scope-task <task>       Approved scope task id. Must be given together with --scope-ref.
+  --scope-ref <oid>         Approved manifest commit OID supplied by the caller; the manifest is read at that commit, never from the
+                            candidate. The resolved --changed base must match the manifest base, otherwise incomplete (exit 2).
+  --protected-inputs      Judge the exact full base/head commit pair: bindings and the Ruff pin are read at the base, the checks
+                            run over the head snapshot, and each changed protected input is a CFG-001 finding. Requires --head,
+                            and both --changed and --head must be full commit OIDs (40 or 64 hex digits); refs and short forms are
+                            not accepted. Without this flag, check behaves exactly as before. Plugins declared at the base also
+                            run under their declared timeouts; see plugin test below.
+  --protected-review-stdin Read one JSON review record from stdin. Requires --protected-inputs; given alone it is a usage error. An
+                            approved protected change stays visible as an advisory CFG-001 finding and never waives other findings;
+                            unreadable review bytes exit 2.
+  --json                    Print the report as JSON (including per-rule counters).
+
+scope init:
+  Creates .swe/scope/<task>.toml in the worktree and never overwrites an existing manifest (a repeated call exits 2). Commit the
+  result to create the approved ref that later checks are judged against.
+  --task <id>               Scope task id (one safe ASCII component).
+  --base <ref>              Base rev; resolved to a full commit OID and stored.
+  --plan <path>             Repository-relative plan path, read at the base.
+  --section <heading>       The unique plan heading whose bytes are hashed into the manifest (plan_hash); later edits make scope stale.
+  --allow <glob>...         Repeatable. Each glob must match a path existing at base.
+                            The literal manifest path is added automatically.
+  --forbid <glob>...        Repeatable, at least one required. Each glob must
+                            match a path existing at base; forbid wins over allow.
+  --criterion <id>...       Repeatable, optional criterion ids stored in the manifest.
+  --uc <slug>               Optional use-case slug requiring a seam predicate.
+
+scope check:
+  --task <id>               Scope task id whose manifest should be judged.
+  --scope-ref <approved-oid> Approved manifest commit OID (see check --scope-ref).
+  --head <head>             Head rev to judge (default HEAD).
+  --json                    Print the report as JSON (including per-rule counters).
+  Standalone scope check never runs Ruff.
+
+scope seam derive:
+  Derives a seam draft from the exact two-dot --from range into
+  .swe/seams/<uc>.toml (created new, never overwritten): fewer than three
+  files in a directory stay exact, three or more collapse to dir/**, and
+  derived_from records the endpoint OIDs. It grants no approval: tighten
+  and commit it before it can be read as an approved seam.
+  --uc <slug>               Use-case slug the draft seam belongs to.
+  --from <base>..<head>     Exact two-dot range, e.g. main..HEAD.
+
+doctor:
+  Lints a catalog snapshot (default: the current directory as product root, holding rules/ and fixtures/), replays every active rule's
+  red/green fixtures through the same bindings as check, and reports diagnostics. The default profile judges only the default-verifier
+  records and never acquires Python floor tools. The snapshot is only read, never modified.
+  --catalog <root>          Product root to lint and replay (default: current directory).
+  --previous-catalog <root> Previous product root; lifecycle transitions from
+                            it to the current catalog are validated.
+  --counters <file>         JSON array of evaluations ({rule_id, project, rule_version, outcome}) used only as retirement evidence for
+                            transitions.
+  --exceptions <file>       Grant records at this snapshot-relative path (canonical: .swe/exceptions.toml), validated as data only. Must
+                            be given together with --exceptions-ref; a valid grant is a grant-data-valid note and never accepts or
+                            applies it.
+  --exceptions-ref <ref>    Commit supplying the exceptions snapshot; resolved once
+                            and read from that commit, never the worktree or HEAD.
+  --json                    Print diagnostics and fixture replays as JSON.
+  --coverage                Evaluate declared floor coverage over one pair
+                            instead of replaying fixtures. Requires --changed.
+  --changed <base>          Base rev for --coverage; bindings are read there.
+  --head <head>             Head rev for --coverage (default HEAD).
+
+plugin test:
+  Runs the plugin at <dir> as trusted local code on fixture-local scenarios: each declared rule's green/red
+  fixture trees from its rule record, or one empty scenario when no rule declares complete fixtures. Every
+  scenario runs twice and must produce the same result; output is validated with the same host rules as the
+  protected check (declared rules only, completed coverage, manifest timeout), the rule under test must not
+  fire on its green tree, and any file the plugin creates, modifies, or deletes inside the fixture tree
+  fails the test. This is not a sandbox: I/O outside the fixture tree is neither observed nor blocked, and
+  the plugin directory itself is never modified.
+
+Exit codes:
+  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
+                        uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
+                        blockers (exit 2) but suppression findings and runs are still reported.
+  scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
+  scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
+                        empty range, or seam file already exists).
+  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
+                        or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
+                        unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
+                        axis gap or an incomplete mandatory session; 2 takes precedence.
+  plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
+                        run, undeclared or duplicate rule, timeout, nondeterministic result, fixture write, or
+                        green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or
+                        command, unreadable fixture, or a spawn failure).
+";
