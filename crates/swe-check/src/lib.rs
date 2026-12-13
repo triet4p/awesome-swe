@@ -8,4 +8,5 @@ pub mod file_budget;
 pub mod import_cycles;
 pub mod rust_suppression;
 pub mod schema_description;
+pub mod seam;
 pub mod suppression;
