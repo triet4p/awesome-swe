@@ -17,6 +17,7 @@ pub mod change_hygiene;
 pub mod coverage;
 pub mod edge_policy;
 pub mod file_budget;
+pub mod java_floor;
 pub mod protected_inputs;
 pub mod protected_review;
 pub mod python_coverage;
@@ -28,10 +29,9 @@ pub mod scope;
 pub mod seam_check;
 pub mod seam_derive;
 pub mod skills;
+pub(crate) mod tree_materialize;
 pub(crate) use scope::{ScopeParts, scope_parts};
-
 use std::path::{Path, PathBuf};
-
 use swe_adapter::ruff::{self, RuffRun, RuffRunStatus};
 use swe_check::suppression::{self, ChangedLineRange, SuppressionBinding};
 use swe_context::git::{self, ChangedPythonFile};

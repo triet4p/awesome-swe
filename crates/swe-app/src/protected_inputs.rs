@@ -30,7 +30,7 @@ pub mod plugin_test;
 
 use crate::protected_review::{CfgParts, cfg_parts};
 use crate::{
-    CheckOutcome, ScopeParts, base_bindings, change_hygiene, edge_policy, file_budget,
+    CheckOutcome, ScopeParts, base_bindings, change_hygiene, edge_policy, file_budget, java_floor,
     python_floor, rust_floor, schema_description, scope,
 };
 
@@ -264,7 +264,6 @@ pub fn check_protected(
         .map(|path| (*path).to_string())
         .collect();
     let cfg = cfg_parts(&base_oid, &head_oid, &drift, review);
-
     let mut reasons: Vec<String> = Vec::new();
     if let Some(message) = &cfg.channel_error {
         reasons.push(format!("protected review channel error: {message}"));
@@ -348,6 +347,9 @@ pub fn check_protected(
         &changeset,
         &diff,
     );
+    let java_gate = java_floor::load_gate(cwd, &base_oid);
+    let java_ctx = java_floor::context(cwd, &base_oid, &changeset, &diff);
+    outcome.report = java_floor::apply_java_floor(outcome.report, &java_gate, &java_ctx);
     outcome.report =
         edge_policy::apply_edge(outcome.report, &edge_gate, cwd, &head_oid, shared_head_ref);
     let hygiene_gate = change_hygiene::load_gate(cwd, &base_oid);
