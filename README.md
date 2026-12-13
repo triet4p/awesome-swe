@@ -442,6 +442,79 @@ Version 1 has this one plugin subcommand only — there is no
 yet — and no catalog-wide collision report; duplicate rule
 declarations inside the tested plugin are rejected as above.
 
+### Skills install: `aw-swe skills install [--source <dir>]`
+
+`aw-swe skills install` installs a skills bundle into
+`~/.agents/skills` (the home directory is resolved from `HOME`,
+then `USERPROFILE`). Without `--source` it installs the default
+bundle embedded in the binary — the six files in `skills/`
+(`DEP-006.md`, `DEP-007.md`, `DOC-002.md`, `DOC-004.md`,
+`TST-003.md`, `TST-005.md`) at the binary's own version — with
+no source tree and no network access needed:
+
+```
+aw-swe skills install
+```
+
+With `--source <dir>` it installs only that explicit local
+bundle instead:
+
+```
+aw-swe skills install --source path/to/bundle
+```
+
+`<dir>` is a bundle directory: it holds `bundle.json` naming a
+`version` and the `files` inventory (bundle-relative paths), plus
+the listed payload files. Every listed path must be relative,
+must not escape the bundle through `..` or a symlink, and must
+not reuse the reserved names `bundle.json` or
+`.aw-swe-skills.json`; the install re-checks each path against
+the destination as it writes. The payload files are written
+first and `~/.agents/skills/.aw-swe-skills.json` last, recording
+the bundle's own version and the SHA-256 of each installed file.
+A missing, malformed, or escaping source fails with a diagnostic
+and exit `2`: nothing is installed, no marker is written, and
+there is no fallback to another source. Files already in the
+skills directory that are not part of the bundle are left
+untouched and never become managed skills. An explicit
+`--source` is used exactly as given and never falls back to the
+embedded default: a missing or invalid explicit source fails
+without installing the default instead. The explicit source
+must be a local directory in this build — a URL source is
+refused rather than fetched. Exit status is `0` when the bundle was
+installed and `2` when it was not (usage error, invalid source,
+unresolvable home, or a write failure).
+
+### Skills status: `aw-swe skills status`
+
+`aw-swe skills status` judges the installed skills directory
+against the marker the last install left at
+`~/.agents/skills/.aw-swe-skills.json` (the home directory is
+resolved from `HOME`, then `USERPROFILE`, as for install):
+
+```
+aw-swe skills status
+```
+
+Status reports the marker's bundle version and rehashes every
+marker-listed file, classifying each path as matched, edited,
+or missing. Only marker-listed paths are judged: files in the
+skills directory that the marker does not record — a user's own
+notes or a stale file a reinstall did not delete — are outside
+the drift scope and never make a clean install look drifted. A
+missing file is reported by path and is distinct from clean. A
+missing or invalid marker (malformed JSON, a blank version, an
+empty or unsorted inventory, an escaping or non-normalized
+path, or a malformed digest) is reported as such and is never
+reported clean. Status never writes, installs, or rewrites
+the marker: a payload left newer than the marker by an
+interrupted install reports drift for that path instead of
+being repaired. Exit status is `0` when every marker-listed
+file matches, `1` when the check ran and found drift or a
+missing/invalid marker (the reported paths are the finding;
+this is the status command's own code, not a suite code), and
+`2` on a usage error or an unresolvable home directory.
+
 ### Scope seam: narrowing a task to its use case (`SCP-004`)
 
 A scope manifest may declare a use case with `--uc <slug>` on
@@ -773,6 +846,33 @@ below.
 cargo xtask release-check plugin-v1
 ```
 
+`cargo xtask release-check skills-install` runs the standalone
+skills-install acceptance suite. It builds `aw-swe` once, copies
+the artifact into its own scratch namespace, and runs the real
+`aw-swe skills install` and `aw-swe skills status` in a fresh
+fixture home per case — the child's `HOME` and `USERPROFILE`
+both point at that home, so your own home and environment are
+never touched — from an empty working directory outside the
+checkout: the embedded default install, verified file by file
+against the checkout `skills/` inventory, the workspace version,
+and independently recomputed SHA-256 digests, with a user file
+left untouched and unmanaged; then an explicit `--source`
+override bundle whose marker must carry the source version, not
+the binary's; then edited-file and missing-file cases that
+status must report by path with its own exit `1`; and finally
+missing and invalid explicit sources, which must fail with a
+diagnostic and leave neither a marker nor a fallback default
+install. It needs only the Rust toolchain to build `aw-swe`.
+It exits with code `0` only when every case ran and matched,
+`1` on evidence mismatch, and `2` when a case could not be
+built or run at all. It is a standalone suite: it is not part
+of the `r2` or `r3` aggregates above or of the hosted gate job
+below.
+
+```powershell
+cargo xtask release-check skills-install
+```
+
 `cargo xtask release-check change-hygiene` runs the standalone
 change-hygiene suite. It builds `aw-swe` once from this checkout
 and runs it in `--protected-inputs` mode (and through
@@ -984,12 +1084,12 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SCP-004` (seam narrowing for a declared use case), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.
 - `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
-- `skills/` — empty placeholder directory.
+- `skills/` — the six default skill files embedded in the binary for `aw-swe skills install`.
 - `plugins/acme-tools/` — the sample protocol-1 plugin (with the frozen `template-v1/` replay plugin), exercised by `aw-swe plugin test` and committed into fixture repositories under `.swe/plugins/acme-tools/` for protected checks.

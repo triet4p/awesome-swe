@@ -4,6 +4,44 @@
 
 ### Added
 
+- Added `cargo xtask release-check skills-install`, the standalone
+  acceptance suite for `aw-swe skills install` and
+  `aw-swe skills status`. It runs the built binary in isolated
+  fixture homes: the embedded default bundle installed offline
+  and checked against the checkout inventory, version, and
+  independently recomputed hashes; an explicit `--source`
+  override; edited and missing files reported as drift by path;
+  and missing or invalid explicit sources refused without a
+  marker or fallback. Exit is `0` when every case matched, `1`
+  on evidence mismatch, and `2` when a case could not be built
+  or run.
+- Added the embedded default bundle to `aw-swe skills install`:
+  run without `--source`, it installs the six files in
+  `skills/` from inside the binary at the binary's version, with
+  no source tree or network needed, through the same install
+  path and marker as an explicit `--source` bundle. An explicit
+  source is still used exactly as given and never falls back to
+  the default.
+- Added `aw-swe skills status`, which judges the installed
+  skills directory against the `.aw-swe-skills.json` marker
+  left by the last install: it reports the marker version and
+  rehashes every marker-listed file as matched, edited, or
+  missing, by path. Files outside the marker are not drift, a
+  missing file is distinct from clean, and a missing or
+  invalid marker is never reported clean. Status never
+  writes or reinstalls. Exit is `0` clean, `1` drifted or
+  missing/invalid marker, `2` usage error or unresolvable home.
+- Added `aw-swe skills install --source <dir>`, which installs a
+  local skills bundle directory into `~/.agents/skills` (home
+  resolved from `HOME`, then `USERPROFILE`). The bundle's
+  `bundle.json` names its version and payload inventory; paths
+  are validated at both the reader and the writer so nothing
+  escapes the bundle or the destination. Payload files are
+  written first, then `.aw-swe-skills.json` records the bundle
+  version and each file's SHA-256; a failed install writes no
+  marker, never falls back to another source, and leaves files
+  outside the bundle untouched. URL sources are refused in this
+  build. Exit is `0` installed, `2` not installed.
 - Added `cargo xtask release-check plugin-v1`, the standalone
   acceptance suite for protocol-1 plugins. It builds `aw-swe`
   once and judges real fixture repositories whose base declares
