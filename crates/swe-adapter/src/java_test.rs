@@ -600,6 +600,198 @@ fn run_with_timeout(command: &mut Command, timeout: Duration) -> SpawnOutcome {
     }
 }
 
+/// Outcome of installing reactor projects into the probed local
+/// repository. Completed only on a zero exit; a failed install
+/// never credits a dependent module run with a resolution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JavaInstallRun {
+    pub status: JavaNativeRunStatus,
+    /// The probed Maven version the install ran under.
+    pub version: Option<String>,
+    pub native_exit: Option<i32>,
+    /// The `-pl` selectors asked for, verbatim.
+    pub requested: Vec<String>,
+    pub reason: Option<String>,
+}
+
+impl JavaInstallRun {
+    pub fn is_completed(&self) -> bool {
+        self.status == JavaNativeRunStatus::Completed
+    }
+}
+
+fn install_tail(stdout: &[u8], stderr: &[u8]) -> String {
+    let texts = [
+        String::from_utf8_lossy(stdout).into_owned(),
+        String::from_utf8_lossy(stderr).into_owned(),
+    ];
+    let pick = |pred: &dyn Fn(&str) -> bool| -> Vec<String> {
+        texts
+            .iter()
+            .flat_map(|text| text.lines())
+            .filter(|line| pred(line))
+            .map(|line| line.trim().to_string())
+            .collect()
+    };
+    let mut errors =
+        pick(&|line| line.contains("Failed to execute goal") || line.contains("Could not resolve"));
+    if errors.is_empty() {
+        errors = pick(&|line| line.contains("[ERROR]"));
+    }
+    if !errors.is_empty() {
+        let tail: Vec<String> = errors.into_iter().rev().take(3).rev().collect();
+        return tail.join(" ").chars().take(400).collect();
+    }
+    "no output".to_string()
+}
+
+/// Install the declared reactor projects and their `-am` upstream
+/// closure into the probed local repository, tests skipped, from
+/// the aggregator POM at `project` (`""` is the snapshot root).
+/// `selectors` are `-pl` values relative to that directory (`"."`
+/// is the project module itself). Spawned by argv, offline, under
+/// the probed JDK; nothing is downloaded or substituted on failure.
+pub fn run_reactor_install(
+    toolchain: &JavaToolchain,
+    snapshot_root: &Path,
+    project: &str,
+    selectors: &[String],
+    profiles: &[String],
+    timeout: Duration,
+) -> JavaInstallRun {
+    let mut run = JavaInstallRun {
+        status: JavaNativeRunStatus::Failed,
+        version: Some(toolchain.maven_version().to_string()),
+        native_exit: None,
+        requested: selectors.to_vec(),
+        reason: None,
+    };
+    let fail = |run: &mut JavaInstallRun, reason: String| {
+        run.status = JavaNativeRunStatus::Failed;
+        run.reason = Some(reason);
+    };
+    if timeout.is_zero() {
+        fail(&mut run, "timeout must be positive".to_string());
+        return run;
+    }
+    if !is_module_path(project) {
+        fail(
+            &mut run,
+            format!("invalid java project path '{project}' for reactor install"),
+        );
+        return run;
+    }
+    if selectors.is_empty()
+        || selectors
+            .iter()
+            .any(|sel| sel != "." && !is_module_path(sel))
+    {
+        fail(
+            &mut run,
+            "reactor install needs at least one clean relative selector".to_string(),
+        );
+        return run;
+    }
+    if profiles.iter().any(|p| !is_profile_name(p)) {
+        fail(
+            &mut run,
+            "reactor install profile names must be clean Maven tokens".to_string(),
+        );
+        return run;
+    }
+    let root = absolutize(snapshot_root);
+    let project_dir = if project.is_empty() {
+        root.clone()
+    } else {
+        root.join(project)
+    };
+    let project_pom = project_dir.join("pom.xml");
+    if !project_pom.is_file() {
+        fail(
+            &mut run,
+            format!(
+                "no pom.xml for declared java project '{}'",
+                display_module(project)
+            ),
+        );
+        return run;
+    }
+    let mut args: Vec<OsString> = vec![
+        OsString::from("-o"),
+        OsString::from("-B"),
+        OsString::from("-ntp"),
+        OsString::from(format!(
+            "-Dmaven.repo.local={}",
+            toolchain.local_repo().display()
+        )),
+        OsString::from("-f"),
+        project_pom.as_os_str().to_os_string(),
+        OsString::from("-pl"),
+        OsString::from(selectors.join(",")),
+        OsString::from("-am"),
+    ];
+    if !profiles.is_empty() {
+        args.push(OsString::from("-P"));
+        args.push(OsString::from(profiles.join(",")));
+    }
+    args.push(OsString::from("-DskipTests"));
+    args.push(OsString::from("install"));
+    let mut command = Command::new(toolchain.maven_executable());
+    command
+        .args(&args)
+        .env("JAVA_HOME", toolchain.java_home())
+        .env_remove("MAVEN_ARGS")
+        .env_remove("MAVEN_OPTS")
+        .env_remove("MAVEN_CONFIG")
+        .current_dir(&project_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    match run_with_timeout(&mut command, timeout) {
+        SpawnOutcome::Finished {
+            exit_code,
+            stdout,
+            stderr,
+        } => {
+            run.native_exit = exit_code;
+            if exit_code == Some(0) {
+                run.status = JavaNativeRunStatus::Completed;
+            } else {
+                fail(
+                    &mut run,
+                    format!(
+                        "reactor install ended with native exit {exit_code:?}: {}",
+                        install_tail(&stdout, &stderr)
+                    ),
+                );
+            }
+            run
+        }
+        SpawnOutcome::TimedOut => {
+            fail(
+                &mut run,
+                format!(
+                    "reactor install timed out after {}ms; killed before completion",
+                    timeout.as_millis()
+                ),
+            );
+            run
+        }
+        SpawnOutcome::StartFailed(status, reason) => {
+            run.status = status;
+            run.reason = Some(format!("reactor install could not spawn: {reason}"));
+            run
+        }
+        SpawnOutcome::OutputUnfinished => {
+            fail(
+                &mut run,
+                "reactor install output was not fully collected".to_string(),
+            );
+            run
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "java_test_tests.rs"]
 mod tests;
