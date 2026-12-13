@@ -1,0 +1,16 @@
+id = "TEMPLATE-001"
+version = 1
+kind = "hard"
+claim = "the frozen template runs under protocol 1 and covers every offered file"
+trigger = ["python"]
+applies = { include = ["**"], exclude = [] }
+verifier = "plugin"
+predicate = "the template answers one completed run covering every offered file, with no findings"
+binding = { gate = "pre-push", required = true, severity = "error" }
+precedence = "project"
+verdict = "code"
+bypass = []
+fixtures = { red = "fixtures/TEMPLATE-001/red", green = "fixtures/TEMPLATE-001/green" }
+evidence = []
+status = "active"
+owner = "acme-tools"

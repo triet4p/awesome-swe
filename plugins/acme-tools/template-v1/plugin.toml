@@ -1,0 +1,7 @@
+name = "template-v1"
+version = "0.1.0"
+protocol = 1
+command = ["python", "checks.py"]
+rules = ["rules/TEMPLATE-001.toml"]
+applies = ["**"]
+timeout_ms = 3000
