@@ -45,10 +45,9 @@ use crate::base_bindings::{read_regular_text, read_regular_text_optional};
 use crate::scope::snapshot_scratch_dir;
 
 mod mapping;
-mod materialize;
 
+use crate::tree_materialize::materialize_tree_at_oid;
 use mapping::{evaluate_mapping, mapping_parts};
-use materialize::materialize_head_tree;
 
 const ERROR: &str = "error";
 const PIN_TOOL: &str = "cfg-002:rust-toolchain";
@@ -101,7 +100,7 @@ pub(crate) struct FloorParts {
     pub reason: Option<String>,
 }
 
-fn load_language_binding(
+pub(crate) fn load_language_binding(
     dir: &Path,
     base_oid: &str,
     path: &str,
@@ -695,7 +694,7 @@ pub(crate) fn run_prepared(
             pin_run.version = Some(toolchain.version().to_string());
             runs.push(pin_run);
             let scratch = snapshot_scratch_dir(changeset.snapshot.root(), "rust-head");
-            match materialize_head_tree(cwd, head_oid, &scratch) {
+            match materialize_tree_at_oid(cwd, head_oid, &scratch) {
                 Err(message) => {
                     let detail = format!("cannot materialize the head snapshot: {message}");
                     failed_native_legs(
