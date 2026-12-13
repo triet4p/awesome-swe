@@ -27,7 +27,7 @@ pub mod schema_description;
 pub mod scope;
 pub mod seam_check;
 pub mod seam_derive;
-
+pub mod skills;
 pub(crate) use scope::{ScopeParts, scope_parts};
 
 use std::path::{Path, PathBuf};
