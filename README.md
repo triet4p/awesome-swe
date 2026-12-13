@@ -873,6 +873,41 @@ below.
 cargo xtask release-check skills-install
 ```
 
+`cargo xtask release-check skills-content` runs the standalone
+skills-content acceptance suite. It builds `aw-swe` once, copies
+the artifact into its own scratch namespace, and runs the real
+`aw-swe skills install` with no `--source` in a fresh fixture
+home — the child's `HOME` and `USERPROFILE` both point at that
+home, so your own home and environment are never touched — from
+an empty working directory outside the checkout. It then judges
+the installed payload: exactly the six managed skill files are
+present and recorded in the install marker, every installed
+file matches the checkout bytes with independently recomputed
+SHA-256 digests, and each installed file carries the required
+shape (front matter naming its slug with a concrete
+`Use when …` description trigger, a body within budget, a
+non-binding statement, and an `aw-swe explain <ID>` pointer).
+The final verify line is part of that shape: the last line of
+the final code block must be exactly `aw-swe check --changed`.
+A suffixed form such as `aw-swe check --changed <base>` is a
+mismatch under this contract, because each skill's prose tells
+the reader to pass the base rev. The suite never runs
+`aw-swe explain`; it judges the pointer as installed text.
+Finally it checks a clean `skills status` reporting every
+installed file matched, hand-edits one installed file, and
+requires status to report drift for exactly that path. It
+needs only the Rust toolchain to build `aw-swe`. It exits
+with code `0` only when every case ran and matched, `1` on
+evidence mismatch, and `2` when a case could not be built or
+run at all. It is a standalone suite: it is not part of the
+`r2` or `r3` aggregates above or of the hosted gate job below,
+but its prepared entry can be called once by an aggregate
+coordinator over shared setup.
+
+```powershell
+cargo xtask release-check skills-content
+```
+
 `cargo xtask release-check change-hygiene` runs the standalone
 change-hygiene suite. It builds `aw-swe` once from this checkout
 and runs it in `--protected-inputs` mode (and through
@@ -1084,7 +1119,7 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check skills-content`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SCP-004` (seam narrowing for a declared use case), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.

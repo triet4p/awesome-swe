@@ -42,7 +42,7 @@ use crate::release_support::{
 /// directory. The literal is duplicated here on purpose: the
 /// suite must judge the marker the binary wrote without asking
 /// the binary's own crates what it should contain.
-const MARKER_FILE: &str = ".aw-swe-skills.json";
+pub(crate) const MARKER_FILE: &str = ".aw-swe-skills.json";
 
 const USER_FILE: &str = "operator-notes.md";
 const USER_BYTES: &[u8] = b"the operator's own notes, not a managed skill\n";
@@ -247,11 +247,11 @@ fn make_case(ctx: &Ctx, name: &str) -> Result<(PathBuf, PathBuf), String> {
     Ok((home, cwd))
 }
 
-fn skills_dest(home: &Path) -> PathBuf {
+pub(crate) fn skills_dest(home: &Path) -> PathBuf {
     home.join(".agents").join("skills")
 }
 
-fn dest_path(dest: &Path, relative: &str) -> PathBuf {
+pub(crate) fn dest_path(dest: &Path, relative: &str) -> PathBuf {
     relative
         .split('/')
         .fold(dest.to_path_buf(), |buf, part| buf.join(part))
@@ -261,7 +261,12 @@ fn dest_path(dest: &Path, relative: &str) -> PathBuf {
 /// variables point at the fixture for this child only; the
 /// caller's environment is never modified. A spawn failure is
 /// infrastructure; any exit the child returns is evidence.
-fn run_child(binary: &Path, cwd: &Path, home: &Path, args: &[&str]) -> Result<CmdOut, String> {
+pub(crate) fn run_child(
+    binary: &Path,
+    cwd: &Path,
+    home: &Path,
+    args: &[&str],
+) -> Result<CmdOut, String> {
     let mut cmd = base_command(binary);
     cmd.current_dir(cwd).args(args);
     cmd.env("HOME", home);
@@ -282,18 +287,18 @@ fn run_child(binary: &Path, cwd: &Path, home: &Path, args: &[&str]) -> Result<Cm
 
 /// The marker as written on disk, judged independently of the
 /// binary's own reporting.
-struct MarkerView {
-    version: String,
-    files: Vec<(String, String)>,
+pub(crate) struct MarkerView {
+    pub(crate) version: String,
+    pub(crate) files: Vec<(String, String)>,
 }
 
 impl MarkerView {
-    fn paths(&self) -> Vec<String> {
+    pub(crate) fn paths(&self) -> Vec<String> {
         self.files.iter().map(|(path, _)| path.clone()).collect()
     }
 }
 
-fn load_marker(dest: &Path) -> Option<MarkerView> {
+pub(crate) fn load_marker(dest: &Path) -> Option<MarkerView> {
     let bytes = fs::read(dest.join(MARKER_FILE)).ok()?;
     let value: Value = serde_json::from_slice(&bytes).ok()?;
     let version = value.get("version")?.as_str()?.to_string();
@@ -310,7 +315,7 @@ fn load_marker(dest: &Path) -> Option<MarkerView> {
 /// Judge installed bytes and marker digests against expected
 /// payload bytes held by the harness, recomputing every digest
 /// from the installed file rather than trusting any report.
-fn check_payload(
+pub(crate) fn check_payload(
     suite: &mut Suite,
     label: &str,
     dest: &Path,
@@ -370,7 +375,7 @@ fn check_payload(
     }
 }
 
-fn status_paths(stdout: &str, prefix: &str) -> Vec<String> {
+pub(crate) fn status_paths(stdout: &str, prefix: &str) -> Vec<String> {
     let mut paths: Vec<String> = stdout
         .lines()
         .map(str::trim)

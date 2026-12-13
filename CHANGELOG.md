@@ -4,6 +4,23 @@
 
 ### Added
 
+- Added `cargo xtask release-check skills-content`, the standalone
+  acceptance suite for the six skill files the binary installs
+  by default. It installs the embedded bundle into an isolated
+  fixture home and checks the installed payload itself: exactly
+  the six expected files in the directory and the install
+  marker, installed bytes matching the checkout with
+  independently recomputed hashes, the required per-file shape
+  (slug and `Use when …` trigger in the front matter, bounded
+  body, non-binding statement, `aw-swe explain` pointer), and
+  the final verify line, which must be exactly
+  `aw-swe check --changed` as the last line of the final code
+  block — a suffixed form such as `--changed <base>` mismatches.
+  It then requires a clean status reporting every file matched
+  and, after one installed file is hand-edited, drift reported
+  for exactly that path. Exit is `0` when every case matched,
+  `1` on evidence mismatch, and `2` when a case could not be
+  built or run.
 - Added `cargo xtask release-check skills-install`, the standalone
   acceptance suite for `aw-swe skills install` and
   `aw-swe skills status`. It runs the built binary in isolated
