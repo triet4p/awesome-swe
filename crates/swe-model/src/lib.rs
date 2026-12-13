@@ -8,6 +8,7 @@
 
 use serde::{Serialize, Serializer};
 pub mod counters;
+pub mod seam;
 
 /// Overall outcome of a check, serialized as its numeric code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

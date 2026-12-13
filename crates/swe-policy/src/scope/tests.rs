@@ -64,6 +64,185 @@ fn manifest_round_trip_preserves_criteria_utc_hash_and_extensions() {
 }
 
 #[test]
+fn legacy_manifest_without_optional_keys_round_trips() {
+    // A manifest written before criteria/uc/extensions existed must
+    // still parse, and re-serializing must not invent absent keys.
+    let text = format!(
+        "task = \"task-parser\"\n\
+         base = \"{}\"\n\
+         created_at = \"2026-01-02T03:04:05Z\"\n\
+         plan = \"docs/plan.md\"\n\
+         section = \"Task scope\"\n\
+         plan_hash = \"{}\"\n\
+         allow = [\"src/**\"]\n\
+         forbid = [\"src/restricted/**\"]\n",
+        "a".repeat(40),
+        "b".repeat(64),
+    );
+    let parsed = ScopeManifest::parse(&text).expect("legacy manifest parses");
+    assert_eq!(parsed.uc, None);
+    assert!(parsed.criteria.is_empty());
+    assert!(parsed.extensions.is_empty());
+    let written = parsed.to_toml_string().expect("serialize");
+    assert!(!written.contains("uc"));
+    assert_eq!(ScopeManifest::parse(&written).expect("reparse"), parsed);
+}
+
+#[test]
+fn scope_without_uc_is_not_incomplete_when_seam_unchecked() {
+    // No uc declared: the seam check does not apply, so an unchecked
+    // seam must not turn an otherwise clean scope incomplete.
+    let m = manifest();
+    assert_eq!(m.uc, None);
+    let out = check(&m, Some(PLAN), &["src/a.rs"]);
+    assert_eq!(out.verdict, ScopeVerdict::Pass);
+    assert_eq!(out.incomplete, None);
+    assert_eq!(out.code(), 0);
+}
+
+#[test]
+fn seam_round_trip_preserves_derived_from_provenance() {
+    let seam = Seam {
+        uc: "add-parser-variant".into(),
+        allow: vec!["src/parser/**".into()],
+        deny: vec!["src/parser/generated/**".into()],
+        exclude: vec!["src/parser/gen-files/**".into()],
+        derived_from: Some(DerivedFrom {
+            base: "a".repeat(40),
+            head: "c".repeat(64),
+        }),
+    };
+    let text = seam_to_toml_string(&seam).expect("serialize");
+    assert!(!text.contains('\r'));
+    assert!(text.contains("derived_from"));
+    let parsed = parse_seam(&text).expect("parse");
+    assert_eq!(parsed, seam);
+    let derived = parsed.derived_from.expect("provenance kept");
+    assert_eq!(derived.base, "a".repeat(40));
+    assert_eq!(derived.head, "c".repeat(64));
+    // A hand-approved seam carries no provenance and stays that way:
+    // serialization must not synthesize any.
+    let plain = Seam {
+        deny: Vec::new(),
+        exclude: Vec::new(),
+        derived_from: None,
+        ..seam
+    };
+    let text = seam_to_toml_string(&plain).expect("serialize plain");
+    assert!(!text.contains("derived_from"));
+    assert_eq!(parse_seam(&text).expect("reparse plain"), plain);
+}
+
+#[test]
+fn seam_rejects_wrong_uc_bad_slugs_and_empty_allow() {
+    let text = "uc = \"add-parser-variant\"\nallow = [\"src/**\"]\n";
+    assert!(parse_seam_for_uc(text, "add-parser-variant").is_ok());
+    assert!(matches!(
+        parse_seam_for_uc(text, "other-uc"),
+        Err(ScopeError::InvalidSeam(_))
+    ));
+    for slug in ["", "-lead", "../x", "a/b", "a b", "é"] {
+        let seam = Seam {
+            uc: slug.into(),
+            allow: vec!["src/**".into()],
+            deny: Vec::new(),
+            exclude: Vec::new(),
+            derived_from: None,
+        };
+        assert!(
+            matches!(validate_seam(&seam), Err(ScopeError::InvalidSeam(_))),
+            "slug {slug:?}"
+        );
+    }
+    let empty = Seam {
+        allow: Vec::new(),
+        ..Seam {
+            uc: "add-parser-variant".into(),
+            allow: vec!["src/**".into()],
+            deny: Vec::new(),
+            exclude: Vec::new(),
+            derived_from: None,
+        }
+    };
+    assert!(matches!(
+        validate_seam(&empty),
+        Err(ScopeError::InvalidSeam(_))
+    ));
+}
+
+#[test]
+fn seam_rejects_traversal_and_invalid_globs_in_every_list() {
+    let base = || Seam {
+        uc: "add-parser-variant".into(),
+        allow: vec!["src/**".into()],
+        deny: Vec::new(),
+        exclude: Vec::new(),
+        derived_from: None,
+    };
+    for bad in [
+        "../x.rs", "/abs.rs", "a\\b.rs", "a//b.rs", "a/./b.rs", "C:/x.rs", "",
+    ] {
+        for field in ["allow", "deny", "exclude"] {
+            let mut seam = base();
+            match field {
+                "allow" => seam.allow = vec![bad.into()],
+                "deny" => seam.deny = vec![bad.into()],
+                _ => seam.exclude = vec![bad.into()],
+            }
+            assert!(
+                matches!(validate_seam(&seam), Err(ScopeError::InvalidPath(_))),
+                "{field} {bad:?}"
+            );
+        }
+    }
+    let mut bad_glob = base();
+    bad_glob.deny = vec!["src/**.rs".into()];
+    assert!(matches!(
+        validate_seam(&bad_glob),
+        Err(ScopeError::InvalidGlob(_))
+    ));
+}
+
+#[test]
+fn seam_rejects_bad_derived_from_oids_and_unknown_fields() {
+    for derived in [
+        DerivedFrom {
+            base: "not-an-oid".into(),
+            head: "b".repeat(40),
+        },
+        DerivedFrom {
+            base: "a".repeat(40),
+            head: "B".repeat(40),
+        },
+    ] {
+        let seam = Seam {
+            uc: "add-parser-variant".into(),
+            allow: vec!["src/**".into()],
+            deny: Vec::new(),
+            exclude: Vec::new(),
+            derived_from: Some(derived),
+        };
+        assert!(matches!(
+            validate_seam(&seam),
+            Err(ScopeError::InvalidSeam(_))
+        ));
+    }
+    let text = "uc = \"add-parser-variant\"\nallow = [\"src/**\"]\napproved_by = \"me\"\n";
+    assert!(matches!(parse_seam(text), Err(ScopeError::InvalidSeam(_))));
+}
+
+#[test]
+fn manifest_seam_path_follows_declared_uc() {
+    let mut m = manifest();
+    assert_eq!(m.seam_path(), None);
+    m.uc = Some("add-parser-variant".into());
+    assert_eq!(
+        m.seam_path().as_deref(),
+        Some(".swe/seams/add-parser-variant.toml")
+    );
+}
+
+#[test]
 fn plan_hash_covers_only_the_target_section() {
     assert_eq!(
         plan_section_hash(PLAN, "Task scope").expect("hash"),

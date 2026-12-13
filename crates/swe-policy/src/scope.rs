@@ -10,6 +10,7 @@ mod manifest;
 mod output;
 mod plan;
 mod predicate;
+mod seam;
 
 pub use glob::{glob_matches, validate_glob, validate_posix_path};
 pub use manifest::{ScopeExtension, ScopeManifest};
@@ -19,6 +20,10 @@ pub use predicate::{
     FindingKind, IncompleteReason, ScopeCheck, ScopeFinding, ScopeOutcome, ScopeVerdict,
     ScopeWarning, evaluate,
 };
+pub use seam::{
+    parse_seam, parse_seam_for_uc, seam_to_toml_string, validate_seam, validate_seam_for_uc,
+};
+pub use swe_model::seam::{DerivedFrom, Seam};
 
 use std::fmt;
 use std::io;
@@ -30,6 +35,7 @@ pub enum ScopeError {
     InvalidTaskId(String),
     InvalidManifest(String),
     InvalidExtension(String),
+    InvalidSeam(String),
     InvalidPath(String),
     InvalidGlob(String),
     UselessGlob(String),
@@ -54,6 +60,7 @@ impl fmt::Display for ScopeError {
             Self::InvalidTaskId(v) => write!(f, "invalid task id: {v:?}"),
             Self::InvalidManifest(v) => write!(f, "invalid scope manifest: {v}"),
             Self::InvalidExtension(v) => write!(f, "invalid scope extension: {v}"),
+            Self::InvalidSeam(v) => write!(f, "invalid seam: {v}"),
             Self::InvalidPath(v) => write!(f, "invalid repo-relative POSIX path: {v:?}"),
             Self::InvalidGlob(v) => write!(f, "invalid glob pattern: {v:?}"),
             Self::UselessGlob(v) => write!(f, "glob matches no path at base: {v:?}"),

@@ -2,6 +2,7 @@ use super::ScopeError;
 use super::ScopeWarning;
 use super::glob::{glob_matches, validate_glob, validate_posix_path};
 use serde::{Deserialize, Serialize};
+use swe_model::seam::Seam;
 
 /// An approved scope manifest, as stored under `.swe/scope/<task>.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,6 +139,12 @@ impl ScopeManifest {
     pub fn manifest_path(&self) -> String {
         format!(".swe/scope/{}.toml", self.task)
     }
+
+    /// Repo-relative POSIX location of this manifest's seam file,
+    /// when the manifest declares a `uc`.
+    pub fn seam_path(&self) -> Option<String> {
+        self.uc.as_deref().map(Seam::seam_path)
+    }
 }
 
 fn validate_extension(e: &ScopeExtension) -> Result<(), ScopeError> {
@@ -155,13 +162,13 @@ fn validate_extension(e: &ScopeExtension) -> Result<(), ScopeError> {
     validate_utc(&e.at, "extension at")
 }
 
-fn is_safe_token(value: &str) -> bool {
+pub(super) fn is_safe_token(value: &str) -> bool {
     let mut chars = value.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-fn is_oid(value: &str) -> bool {
+pub(super) fn is_oid(value: &str) -> bool {
     (value.len() == 40 || value.len() == 64) && is_lower_hex(value, value.len())
 }
 
