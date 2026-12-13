@@ -362,6 +362,63 @@ Exit statuses:
 - `1` — blocked: every required run completed, but a non-advisory finding blocks the change (a `SUP-001` finding, a `DOC-005` registered-schema finding, and/or a native Ruff diagnostic such as `F401` or `RUF100`). Any advisory findings present are still reported alongside it.
 - `2` — incomplete: the check could not complete, for example because Ruff is missing or is not `0.11.13`, a ref cannot be resolved, no changed Python files were found, or the snapshot could not be read. The report records the reason and never reports a pass, and incompleteness outranks both blockers and advisory findings (which stay visible in the report). Invalid usage also exits `2`, as described above.
 
+### Scope seam: narrowing a task to its use case (`SCP-004`)
+
+A scope manifest may declare a use case with `--uc <slug>` on
+`aw-swe scope init`. Only then does the seam rule `SCP-004`
+(`rules/SCP-004.toml`) apply, on top of the wide scope check: the
+candidate must also stay inside that use case's seam,
+`.swe/seams/<uc>.toml`. With no `uc` there is no seam leg at all
+(no run, no finding, no counter) and the scope check behaves
+exactly as before; declaring a `uc` never widens the scope.
+
+Authority comes only from the approved snapshot. Both the
+manifest and the seam are read at the caller-supplied approved
+scope ref (`--scope-ref`), never from the candidate head or the
+worktree, and the `uc` itself is taken from the approved
+manifest. A candidate that edits its own copy of the seam (or
+writes a reason there) grants itself nothing: the approved seam
+still judges it.
+
+The seam leg runs over the same changed-path set as the scope
+check — both ends of a rename or copy, deletions included. Per
+path, in order: a path matching an `exclude` glob is not judged
+by the seam (other checks, including the scope check, still
+judge it normally); a path matching a `deny` glob always blocks,
+even when an `allow` glob also matches; any other path matching
+no `allow` glob blocks. Each blocked path yields one `SCP-004`
+finding naming the path and the seam file, under a required
+`seam:<uc>` run with its own `SCP-004` counter row. A declared
+`uc` whose seam is missing or unreadable at the approved ref is
+required-incomplete (`no-seam` / `invalid-seam` on the seam run),
+never a pass and never a silently disabled leg.
+
+Opening the seam beyond the seam recorded at the manifest base
+(a new `allow` or `exclude` glob no baseline glob covers, or a
+baseline `deny` glob dropped) is a widening: it takes effect
+only when the approved manifest carries a reasoned `extension`
+record, and a granted widening is recorded as the `seam-widened`
+counter. Tightening the seam needs no reason. A reason recorded
+only in the candidate grants nothing.
+
+`aw-swe scope seam derive --uc <slug> --from <base>..<head>`
+drafts a seam from an exact two-dot reference diff: directories
+touched by fewer than three files stay exact, three or more
+collapse to `dir/**`, and `derived_from` records the endpoint
+commit OIDs. The draft is created new only — never overwritten —
+and a range that is empty or does not resolve writes nothing and
+exits `2`. Derivation grants no approval and activates nothing:
+an approver tightens the draft and commits it into an approved
+snapshot before it can judge any candidate, and deriving never
+changes the `uc`, the scope, or any approval state.
+
+Exit codes for `aw-swe scope check` follow the check contract:
+`0` when every required run completed and nothing blocked (the
+seam run completed included), `1` when a completed check measured
+a blocker such as an `SCP-004` finding, and `2` when a required
+run is incomplete — a missing seam included — which outranks
+blockers; while incomplete, no seam findings are reported.
+
 ## Command-line binary (`aw-swe doctor`)
 
 Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`), and the opt-in schema-description record `DOC-005` — fourteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner or judges registered schemas. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per declared floor axis per language (`DEP-001`, `TST-006`, `SUP-003` for Python; `DEP-001`, `TST-006`, `SUP-001` for Rust): bindings are read at the base, a language the base does not declare contributes no rows, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A native tool passing on its own never covers an axis.
@@ -572,6 +629,35 @@ hosted gate job below.
 cargo xtask release-check rust-floor
 ```
 
+`cargo xtask release-check seam` runs the standalone seam suite.
+It builds `aw-swe` once from this checkout and judges real Git
+fixture repositories whose approved scope manifest declares a
+use case: derivation from a reference diff (a broken range
+writes no draft, a repeat derive never overwrites, and the draft
+stays an uncommitted worktree file), the seam leg over
+independent candidate heads (inside and outside the seam, deny
+inside allow, excluded paths, both ends of renames and copies,
+a self-widening candidate seam, a declared `uc` with no seam,
+and no `uc` at all), widening granted only with a reasoned
+extension in the approved manifest, and two-language
+`doctor --coverage` over the shared floor base with each
+language on its own workflow path (a clean pair covers all six
+rows; one broken axis gaps only its own language and exits
+`2`). It needs everything the Rust floor suite needs (Git, the
+pinned Ruff first on `PATH`, a wrong-version Ruff through
+`AW_SWE_TEST_WRONG_RUFF`, the pinned Pyright on `PATH`, the
+pinned pytest interpreter named absolutely through
+`AW_SWE_PYTHON`, and the checkout-pinned Rust toolchain with its
+rustfmt and Clippy components), and it exits with code `0` only
+when every case ran and matched, `1` on evidence mismatch, and
+`2` when a case could not be built or run at all. It is a
+standalone suite: it is not part of the `r2` aggregate above or
+of the hosted gate job below.
+
+```powershell
+cargo xtask release-check seam
+```
+
 `cargo xtask release-check change-hygiene` runs the standalone
 change-hygiene suite. It builds `aw-swe` once from this checkout
 and runs it in `--protected-inputs` mode (and through
@@ -759,8 +845,8 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, and `cargo xtask release-check scope-registry`).
-- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, and `cargo xtask release-check scope-registry`).
+- `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SCP-004` (seam narrowing for a declared use case), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.
 - `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.

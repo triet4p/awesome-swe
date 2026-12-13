@@ -234,3 +234,35 @@
   `rust-toolchain.toml` with its rustfmt and Clippy components;
   an unresolvable pinned toolchain fails the suite preflight
   (exit `2`) instead of skipping cases.
+- Added the opt-in seam narrowing for declared use cases: a scope
+  manifest may carry `--uc <slug>` (`aw-swe scope init`), and the
+  candidate is then also judged against the approved
+  `.swe/seams/<uc>.toml` read at the approved scope ref
+  (`SCP-004`), over the same changed-path set as the scope check
+  with both ends of a rename or copy judged. An excluded path
+  skips the seam leg only (the scope check still judges it), a
+  denied path blocks even inside the seam's allow globs, and any
+  other path outside allow blocks with a finding naming the path
+  and seam file. With no `uc` there is no seam leg, no finding,
+  and no counter; with a `uc` but no readable approved seam the
+  required seam run is incomplete (`no-seam`, exit `2`) rather
+  than a pass. Opening the approved seam beyond the seam at the
+  manifest base takes a reasoned extension in the approved
+  manifest and is recorded as the `seam-widened` counter;
+  tightening needs no reason, and a candidate's own seam copy
+  grants nothing. `aw-swe scope seam derive --uc <slug> --from
+  <base>..<head>` drafts a seam from a reference diff (fewer
+  than three files in a directory stay exact, three or more
+  collapse to `dir/**`, endpoint OIDs recorded as
+  `derived_from`); the draft is created new only and grants no
+  approval until an approver tightens and commits it into an
+  approved snapshot.
+- Added `cargo xtask release-check seam`, a standalone suite
+  that builds `aw-swe` and runs seam derivation, the approved
+  seam leg over independent candidate heads (deny, exclude,
+  rename/copy ends, missing seam, no use case, self-widening,
+  reasoned and unreasoned widening), and two-language
+  `doctor --coverage` over the shared floor base with each
+  language on its own workflow path. It needs the Rust floor
+  suite's tools; a missing tool or pinned toolchain fails the
+  suite preflight (exit `2`) instead of skipping cases.
