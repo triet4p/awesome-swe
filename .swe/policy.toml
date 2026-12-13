@@ -14,6 +14,7 @@ allow = [
   ["swe-app", "swe-model"],
   ["swe-app", "swe-policy"],
   ["swe-app", "swe-registry"],
+  ["swe-app", "swe-verifier"],
   ["swe-report", "swe-model"],
   ["xtask", "swe-adapter"],
   ["xtask", "swe-registry"],
