@@ -2,14 +2,15 @@
 //!
 //! One report carries one row per floor axis per declared
 //! language: under a shared rule id the language field is what
-//! distinguishes the Python leg from the Rust leg. A language
-//! the base does not declare contributes no rows; a declared
-//! language whose binding, extraction, or observed run is
-//! missing contributes gap rows with the reason on each row,
-//! and any required gap makes the exit code `2`. Evidence is
-//! never borrowed across languages: a Rust row is covered only
-//! by its own leg's completed run over every requested target,
-//! and a Python row only by its own.
+//! distinguishes one language leg from another (Python, Rust,
+//! or Java). A language the base does not declare contributes
+//! no rows; a declared language whose binding, extraction, or
+//! observed run is missing contributes gap rows with the reason
+//! on each row, and any required gap makes the exit code `2`.
+//! Evidence is never borrowed across languages: a Rust row is
+//! covered only by its own leg's completed run over every
+//! requested target, a Python row only by its own, and a Java
+//! row only by its own.
 
 use std::path::Path;
 
@@ -21,6 +22,7 @@ use swe_registry::{
     VERIFIER_SUPPRESSION, embedded_sources, lint_catalog_sources, parse_record,
 };
 
+use self::java::{self as java_coverage, JavaCoverageFacts};
 use crate::python_coverage::{self, PythonCoverageFacts};
 
 /// Tool name stamped on the Rust import-graph leg.
@@ -57,13 +59,13 @@ const RUST_SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
     id: "SUP-001",
     verifier: VERIFIER_SUPPRESSION,
 };
-
 /// The floor language one coverage row measures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CoverageLanguage {
     Python,
     Rust,
+    Java,
 }
 
 impl CoverageLanguage {
@@ -72,6 +74,7 @@ impl CoverageLanguage {
         match self {
             CoverageLanguage::Python => "python",
             CoverageLanguage::Rust => "rust",
+            CoverageLanguage::Java => "java",
         }
     }
 }
@@ -160,6 +163,7 @@ pub fn evaluate_coverage(
     report: &Report,
     python: &PythonCoverageFacts,
     rust: &RustCoverageFacts,
+    java: &JavaCoverageFacts,
     diagnostics: Vec<Diagnostic>,
 ) -> CoverageReport {
     let mut rows: Vec<CoverageRow> = Vec::new();
@@ -167,7 +171,10 @@ pub fn evaluate_coverage(
         rows.extend(python_coverage::rows(report, python));
     }
     if rust.declared {
-        rows.extend(rust_rows(report, python, rust));
+        rows.extend(rust_rows(report, python, rust, java));
+    }
+    if java.declared {
+        rows.extend(java_coverage::rows(report, java));
     }
     let exit_code = if rows.iter().any(|row| row.status == CoverageStatus::Gap)
         || report.verdict() == Verdict::Incomplete
@@ -302,7 +309,11 @@ pub(crate) fn run_gaps(
     (requested, covered)
 }
 
-fn floor_gap(facts_bound: bool, detail: &Option<String>, fallback: &str) -> Option<String> {
+pub(crate) fn floor_gap(
+    facts_bound: bool,
+    detail: &Option<String>,
+    fallback: &str,
+) -> Option<String> {
     if facts_bound {
         None
     } else {
@@ -314,6 +325,7 @@ fn rust_rows(
     report: &Report,
     python: &PythonCoverageFacts,
     rust: &RustCoverageFacts,
+    java: &JavaCoverageFacts,
 ) -> Vec<CoverageRow> {
     let gap = || {
         floor_gap(
@@ -339,7 +351,7 @@ fn rust_rows(
             RunShape::CollectionTokens,
             &rust.stage_binding,
             gap(),
-            rust_stage_gaps(report, python, rust),
+            rust_stage_gaps(report, python, rust, java),
         ),
         axis_row(
             report,
@@ -356,14 +368,16 @@ fn rust_rows(
 /// Rust stage gaps beyond the collection run shape. The mapping
 /// and empty-collection findings the check merged into the
 /// report carry no language, so they are attributed by the
-/// declared workflow path and stage id, excluding the one
-/// finding the Python mapping fact already accounts for; an
+/// declared workflow path and stage id, excluding the findings
+/// the Python and Java mapping facts already account for and
+/// the Java leg's per-module empty-collection findings; an
 /// unreadable-workflow reason segment is attributed the same
 /// way, by subtracting the Python segment the facts name.
 fn rust_stage_gaps(
     report: &Report,
     python: &PythonCoverageFacts,
     rust: &RustCoverageFacts,
+    java: &JavaCoverageFacts,
 ) -> Vec<String> {
     let mut gaps: Vec<String> = Vec::new();
     match &rust.stage_mapping {
@@ -390,7 +404,19 @@ fn rust_stage_gaps(
             }
             _ => None,
         };
+        let java_violation = match &java.stage_mapping {
+            Some(MappingFact::Violation(detail))
+                if java.stage_id.as_deref() == Some(stage_id.as_str())
+                    && java.workflow.as_deref() == Some(workflow.as_str()) =>
+            {
+                Some(format!(
+                    "stage {stage_id:?} is not mapped in workflow {workflow:?}: {detail}"
+                ))
+            }
+            _ => None,
+        };
         let mut python_claimed = false;
+        let mut java_claimed = false;
         for finding in report.findings() {
             if finding.rule_id != RUST_STAGE_AXIS.id
                 || finding.path != *workflow
@@ -402,7 +428,13 @@ fn rust_stage_gaps(
                 python_claimed = true;
                 continue;
             }
-            if finding.message.contains("collected zero") {
+            if !java_claimed && java_violation.as_deref() == Some(finding.message.as_str()) {
+                java_claimed = true;
+                continue;
+            }
+            if finding.message.contains("collected zero")
+                && !finding.message.contains("in module '")
+            {
                 gaps.push("declared stage collected zero test nodes".to_string());
             } else if finding.message.contains("is not mapped in workflow") {
                 gaps.push(format!(
@@ -461,7 +493,13 @@ pub fn run_coverage(cwd: &Path, base: &str, head: &str) -> CoverageReport {
                 floor_detail: Some(format!("cannot resolve the coverage pair: {reason}")),
                 ..PythonCoverageFacts::default()
             };
-            return evaluate_coverage(&report, &python, &RustCoverageFacts::default(), diagnostics);
+            return evaluate_coverage(
+                &report,
+                &python,
+                &RustCoverageFacts::default(),
+                &JavaCoverageFacts::default(),
+                diagnostics,
+            );
         }
     };
     let outcome = crate::protected_inputs::check_protected(
@@ -473,7 +511,8 @@ pub fn run_coverage(cwd: &Path, base: &str, head: &str) -> CoverageReport {
     );
     let python = python_coverage::load_facts(cwd, &base_oid);
     let rust = load_rust_facts(cwd, &base_oid);
-    evaluate_coverage(&outcome.report, &python, &rust, diagnostics)
+    let java = java_coverage::load_facts(cwd, &base_oid);
+    evaluate_coverage(&outcome.report, &python, &rust, &java, diagnostics)
 }
 
 fn load_rust_facts(dir: &Path, base_oid: &str) -> RustCoverageFacts {
@@ -618,6 +657,8 @@ pub(crate) fn load_axis_binding(
         detail: None,
     }
 }
+
+pub(crate) mod java;
 
 #[cfg(test)]
 mod tests;

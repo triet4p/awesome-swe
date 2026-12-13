@@ -226,6 +226,7 @@ pub(crate) fn load_facts(dir: &std::path::Path, base_oid: &str) -> PythonCoverag
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::coverage::java::JavaCoverageFacts;
     use crate::coverage::{RustCoverageFacts, evaluate_coverage};
     use swe_model::{Finding, Run, RunStatus};
     use swe_registry::Diagnostic;
@@ -311,7 +312,13 @@ mod tests {
     }
 
     fn evaluate(report: &Report, facts: &PythonCoverageFacts) -> CoverageReport {
-        evaluate_coverage(report, facts, &RustCoverageFacts::default(), Vec::new())
+        evaluate_coverage(
+            report,
+            facts,
+            &RustCoverageFacts::default(),
+            &JavaCoverageFacts::default(),
+            Vec::new(),
+        )
     }
 
     fn row<'a>(report: &'a CoverageReport, rule_id: &str) -> &'a CoverageRow {
@@ -496,6 +503,7 @@ mod tests {
             &covered_report(),
             &facts_ok(),
             &RustCoverageFacts::default(),
+            &JavaCoverageFacts::default(),
             diagnostics,
         );
         assert!(
