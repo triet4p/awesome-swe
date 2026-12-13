@@ -1,0 +1,598 @@
+//! Actual Surefire collection over one verified toolchain.
+//!
+//! The run spawns the probed Maven by argv, never a shell:
+//! offline, batch mode, against exactly the declared module's
+//! `pom.xml`, compiling up to `test-compile` and then invoking
+//! the pinned Surefire plugin goal
+//! (`org.apache.maven.plugins:maven-surefire-plugin:<pin>:test`)
+//! directly, so the Surefire that runs is the one the toolchain
+//! probed and bound — never a lifecycle default. A declared
+//! selection is passed as `-Dtest=...` and declared profiles
+//! as `-P...`; both are echoed in `invocation` and in
+//! `requested` tokens. The snapshot is a scratch
+//! materialization: the module's `target` directory is removed
+//! before spawning, because Maven writes build output there
+//! anyway and a stale report or stale test class planted in
+//! the tree must never survive into a fresh measurement.
+//!
+//! Counts are facts, not a verdict. A run completes only when
+//! the console payload and the fresh XML reports agree: the
+//! single final `Tests run:` summary must equal the sum of the
+//! report suites (and the per-class lines, when tests ran), or
+//! an explicit zero marker must be present (a final
+//! `Tests run: 0` summary for a selection that matched a class
+//! with no tests, or `No tests to run.` for a module with no
+//! test classes). Missing, malformed, or disagreeing evidence,
+//! a skipped-tests marker, a blocked stage, a spawn failure,
+//! and a timeout are all `Failed` with `total_tests: None` —
+//! absence is never read as a measured zero. Test failures and
+//! errors are reported as counters on a completed run; whether
+//! they fail a gate is the caller's binding decision, not this
+//! layer's. Nothing here matches workflow text or activates a
+//! rule: stage identity is validated and echoed for the caller.
+
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::fs;
+use std::io::Read;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::java_native::JavaNativeRunStatus;
+use crate::java_test_evaluate::evaluate_surefire_output;
+use crate::java_toolchain::JavaToolchain;
+use crate::ruff::absolutize;
+
+/// One declared collection request: stage identity, the module
+/// directory relative to the snapshot root (`""` is the root
+/// module), an optional Surefire selection (`-Dtest` value),
+/// and declared profile names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JavaTestRequest {
+    /// Declared stage/job/step ids, echoed for workflow matching.
+    pub stage_id: String,
+    pub job: String,
+    pub step: String,
+    /// Repo-relative module directory holding `pom.xml`;
+    /// empty selects the snapshot root module.
+    pub module: String,
+    /// Surefire `-Dtest` selection, or `None` for every test
+    /// class in the module.
+    pub selection: Option<String>,
+    /// Declared Maven profile names (`-P`).
+    pub profiles: Vec<String>,
+}
+
+impl JavaTestRequest {
+    /// Deterministic requested tokens naming the exact stage
+    /// binding, module, selection, and profiles asked for.
+    pub fn requested_tokens(&self) -> Vec<String> {
+        let mut tokens = vec![
+            format!("stage:{}", self.stage_id),
+            format!("job:{}", self.job),
+            format!("step:{}", self.step),
+            format!(
+                "module:{}",
+                if self.module.is_empty() {
+                    "."
+                } else {
+                    &self.module
+                }
+            ),
+            format!("selection:{}", self.selection.as_deref().unwrap_or("all")),
+        ];
+        tokens.extend(
+            self.profiles
+                .iter()
+                .map(|profile| format!("profile:{profile}")),
+        );
+        tokens
+    }
+}
+
+/// One executed test class, from its fresh Surefire report.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JavaTestClass {
+    /// Fully qualified class name from the report suite.
+    pub name: String,
+    /// Repo-relative report path under the module.
+    pub report: String,
+    pub tests: usize,
+    pub failures: usize,
+    pub errors: usize,
+    pub skipped: usize,
+}
+
+/// Result of one collection run. The counters are populated
+/// only on `Completed`, so a failed run (with
+/// `total_tests: None`) can never read as a counted zero. A
+/// completed zero is an observed zero for exactly the declared
+/// module/selection: tests in other modules or other
+/// selections are never summed in, because the invocation ran
+/// one module's pom with the declared selection only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JavaTestRun {
+    pub status: JavaNativeRunStatus,
+    /// The pinned Surefire version of the probed toolchain.
+    pub version: Option<String>,
+    pub native_exit: Option<i32>,
+    pub stage_id: String,
+    pub job: String,
+    pub step: String,
+    pub requested: Vec<String>,
+    /// Declared module directory (`""` is the root module).
+    pub module: String,
+    pub selection: Option<String>,
+    pub profiles: Vec<String>,
+    /// Exact argv of the spawned Maven run, executable first.
+    pub invocation: Vec<String>,
+    /// Executed classes from fresh reports; empty on failure.
+    pub classes: Vec<JavaTestClass>,
+    pub total_tests: Option<usize>,
+    pub failures: Option<usize>,
+    pub errors: Option<usize>,
+    pub skipped: Option<usize>,
+    pub reason: Option<String>,
+}
+
+impl JavaTestRun {
+    pub fn is_completed(&self) -> bool {
+        self.status == JavaNativeRunStatus::Completed
+    }
+}
+
+/// A validated request: deduplicated profiles.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PreparedRequest {
+    module: String,
+    selection: Option<String>,
+    profiles: Vec<String>,
+}
+
+fn base_run(
+    request: &JavaTestRequest,
+    prepared: Option<&PreparedRequest>,
+    version: Option<String>,
+    invocation: Vec<String>,
+) -> JavaTestRun {
+    JavaTestRun {
+        status: JavaNativeRunStatus::Failed,
+        version,
+        native_exit: None,
+        stage_id: request.stage_id.clone(),
+        job: request.job.clone(),
+        step: request.step.clone(),
+        requested: request.requested_tokens(),
+        module: prepared.map_or_else(
+            || request.module.clone(),
+            |prepared| prepared.module.clone(),
+        ),
+        selection: prepared.map_or_else(
+            || request.selection.clone(),
+            |prepared| prepared.selection.clone(),
+        ),
+        profiles: prepared.map_or_else(
+            || request.profiles.clone(),
+            |prepared| prepared.profiles.clone(),
+        ),
+        invocation,
+        classes: Vec::new(),
+        total_tests: None,
+        failures: None,
+        errors: None,
+        skipped: None,
+        reason: None,
+    }
+}
+
+pub(crate) fn failed(run: &mut JavaTestRun, reason: String) {
+    run.status = JavaNativeRunStatus::Failed;
+    run.reason = Some(reason);
+}
+
+/// Validate the stage binding, module path, selection, and
+/// profiles. Mapping ids must be single clean tokens; the
+/// module must be a normalized relative path; the selection
+/// and profile names must be single argv tokens with no
+/// whitespace or shell syntax.
+fn prepare_request(request: &JavaTestRequest) -> Result<PreparedRequest, String> {
+    for (label, value) in [
+        ("stage id", &request.stage_id),
+        ("job", &request.job),
+        ("step", &request.step),
+    ] {
+        if !is_mapping_id(value) {
+            return Err(format!("invalid java test {label} '{value}'"));
+        }
+    }
+    if !is_module_path(&request.module) {
+        return Err(format!(
+            "invalid java test module path '{}'",
+            request.module
+        ));
+    }
+    if let Some(selection) = &request.selection
+        && !is_selection(selection)
+    {
+        return Err(format!("invalid java test selection '{selection}'"));
+    }
+    let mut seen = BTreeSet::new();
+    let mut profiles = Vec::new();
+    for profile in &request.profiles {
+        if !is_profile_name(profile) {
+            return Err(format!("invalid Maven profile name '{profile}'"));
+        }
+        if seen.insert(profile.as_str()) {
+            profiles.push(profile.clone());
+        }
+    }
+    Ok(PreparedRequest {
+        module: request.module.clone(),
+        selection: request.selection.clone(),
+        profiles,
+    })
+}
+
+fn is_mapping_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.trim() == value
+        && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn is_module_path(value: &str) -> bool {
+    value.is_empty()
+        || (!value.starts_with(['/', ':'])
+            && !value.contains(['\\', '*', '?', '[', ':'])
+            && !value.ends_with('/')
+            && !value.chars().any(char::is_control)
+            && value
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != ".." && part.trim() == part))
+}
+
+fn is_selection(value: &str) -> bool {
+    !value.is_empty()
+        && !value.starts_with('-')
+        && value.trim() == value
+        && value.chars().all(|c| {
+            c.is_ascii_alphanumeric()
+                || matches!(c, '_' | '.' | '$' | '*' | '#' | ',' | '!' | '-' | '+' | '?')
+        })
+}
+
+fn is_profile_name(value: &str) -> bool {
+    !value.is_empty()
+        && !value.starts_with('-')
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// The exact Maven argv (after the executable) for one
+/// prepared request against one module pom, plus its display
+/// tokens. The Surefire goal carries the probed pin verbatim.
+fn build_invocation(
+    toolchain: &JavaToolchain,
+    module_pom: &Path,
+    prepared: &PreparedRequest,
+) -> (Vec<OsString>, Vec<String>) {
+    let mut args: Vec<OsString> = vec![
+        OsString::from("-o"),
+        OsString::from("-B"),
+        OsString::from("-ntp"),
+        OsString::from(format!(
+            "-Dmaven.repo.local={}",
+            toolchain.local_repo().display()
+        )),
+        OsString::from("-f"),
+        module_pom.as_os_str().to_os_string(),
+    ];
+    if !prepared.profiles.is_empty() {
+        args.push(OsString::from("-P"));
+        args.push(OsString::from(prepared.profiles.join(",")));
+    }
+    if let Some(selection) = &prepared.selection {
+        args.push(OsString::from(format!("-Dtest={selection}")));
+        args.push(OsString::from("-Dsurefire.failIfNoSpecifiedTests=false"));
+    }
+    args.push(OsString::from("test-compile"));
+    args.push(OsString::from(format!(
+        "org.apache.maven.plugins:maven-surefire-plugin:{}:test",
+        toolchain.surefire_version()
+    )));
+    let display = args
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    (args, display)
+}
+
+/// Remove the module's `target` directory (or the path itself
+/// when it is a file or link) so no stale build output can
+/// survive into the measurement. The snapshot is scratch;
+/// Maven recreates the directory during the run.
+fn clear_target(target: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(target) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("could not inspect {}: {err}", target.display())),
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => fs::remove_file(target)
+            .map_err(|err| format!("could not remove {}: {err}", target.display())),
+        Ok(_) => fs::remove_dir_all(target)
+            .map_err(|err| format!("could not remove {}: {err}", target.display())),
+    }
+}
+
+/// Run collection for the declared module/selection with the
+/// verified toolchain, killing the child tree once `timeout`
+/// elapses. Spawned by argv with stdin closed; `JAVA_HOME` is
+/// the probed JDK and ambient Maven option variables are
+/// removed so they cannot alter the invocation.
+pub fn run_surefire_collection(
+    toolchain: &JavaToolchain,
+    snapshot_root: &Path,
+    request: &JavaTestRequest,
+    timeout: Duration,
+) -> JavaTestRun {
+    let version = Some(toolchain.surefire_version().to_string());
+    if timeout.is_zero() {
+        let mut run = base_run(request, None, version, Vec::new());
+        failed(&mut run, "timeout must be positive".to_string());
+        return run;
+    }
+    let prepared = match prepare_request(request) {
+        Ok(prepared) => prepared,
+        Err(reason) => {
+            let mut run = base_run(request, None, version, Vec::new());
+            failed(&mut run, reason);
+            return run;
+        }
+    };
+    let root = absolutize(snapshot_root);
+    if !root.is_dir() {
+        let mut run = base_run(request, Some(&prepared), version, Vec::new());
+        failed(
+            &mut run,
+            format!("snapshot root {} is not a directory", root.display()),
+        );
+        return run;
+    }
+    let module_dir = if prepared.module.is_empty() {
+        root.clone()
+    } else {
+        root.join(&prepared.module)
+    };
+    let module_pom = module_dir.join("pom.xml");
+    if !module_pom.is_file() {
+        let mut run = base_run(request, Some(&prepared), version, Vec::new());
+        failed(
+            &mut run,
+            format!(
+                "no pom.xml for declared java test module '{}'",
+                display_module(&prepared.module)
+            ),
+        );
+        return run;
+    }
+    let (args, display) = build_invocation(toolchain, &module_pom, &prepared);
+    let module_label = display_module(&prepared.module).to_string();
+    let mut invocation = vec![toolchain.maven_executable().display().to_string()];
+    invocation.extend(display);
+    let mut run = base_run(request, Some(&prepared), version, invocation);
+    if let Err(reason) = clear_target(&module_dir.join("target")) {
+        failed(
+            &mut run,
+            format!("could not clear stale build output before collection: {reason}"),
+        );
+        return run;
+    }
+    let mut command = Command::new(toolchain.maven_executable());
+    command
+        .args(&args)
+        .env("JAVA_HOME", toolchain.java_home())
+        .env_remove("MAVEN_ARGS")
+        .env_remove("MAVEN_OPTS")
+        .env_remove("MAVEN_CONFIG")
+        .current_dir(&module_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    match run_with_timeout(&mut command, timeout) {
+        SpawnOutcome::Finished {
+            exit_code,
+            stdout,
+            stderr,
+        } => {
+            let reports = match read_reports(&module_dir, &prepared.module) {
+                Ok(reports) => reports,
+                Err(reason) => {
+                    run.native_exit = exit_code;
+                    failed(&mut run, reason);
+                    return run;
+                }
+            };
+            evaluate_surefire_output(exit_code, &stdout, &stderr, &reports, run)
+        }
+        SpawnOutcome::TimedOut => {
+            failed(
+                &mut run,
+                format!(
+                    "surefire collection for module '{module_label}' timed out after {}ms; \
+                     killed before any count was read",
+                    timeout.as_millis()
+                ),
+            );
+            run
+        }
+        SpawnOutcome::StartFailed(status, reason) => {
+            run.status = status;
+            run.reason = Some(format!(
+                "could not start surefire collection for module '{module_label}': {reason}"
+            ));
+            run
+        }
+        SpawnOutcome::OutputUnfinished => {
+            failed(
+                &mut run,
+                "surefire collection output did not finish; no count was read".to_string(),
+            );
+            run
+        }
+    }
+}
+
+fn display_module(module: &str) -> &str {
+    if module.is_empty() { "." } else { module }
+}
+
+/// Read the fresh `TEST-*.xml` reports from the module's
+/// default reports directory, sorted by file name. A missing
+/// directory is an empty set (the evaluator decides whether
+/// the console payload completes without reports); unreadable
+/// or non-UTF-8 reports are failures.
+fn read_reports(module_dir: &Path, module: &str) -> Result<Vec<(String, String, String)>, String> {
+    let reports_dir = module_dir.join("target").join("surefire-reports");
+    let entries = match fs::read_dir(&reports_dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => {
+            return Err(format!(
+                "could not list surefire reports in {}: {err}",
+                reports_dir.display()
+            ));
+        }
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|err| {
+            format!(
+                "could not list surefire reports in {}: {err}",
+                reports_dir.display()
+            )
+        })?;
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("TEST-") && name.ends_with(".xml") {
+            names.push(name);
+        }
+    }
+    names.sort();
+    let prefix = if module.is_empty() {
+        String::new()
+    } else {
+        format!("{module}/")
+    };
+    let mut reports = Vec::new();
+    for name in names {
+        let path = reports_dir.join(&name);
+        let bytes = fs::read(&path)
+            .map_err(|err| format!("could not read surefire report '{name}': {err}"))?;
+        let content = String::from_utf8(bytes)
+            .map_err(|_| format!("surefire report '{name}' is not valid UTF-8"))?;
+        reports.push((
+            name.clone(),
+            content,
+            format!("{prefix}target/surefire-reports/{name}"),
+        ));
+    }
+    Ok(reports)
+}
+
+enum SpawnOutcome {
+    Finished {
+        exit_code: Option<i32>,
+        stdout: Vec<u8>,
+        stderr: Vec<u8>,
+    },
+    TimedOut,
+    StartFailed(JavaNativeRunStatus, String),
+    OutputUnfinished,
+}
+
+fn spawn_reader<R: Read + Send + 'static>(mut reader: R) -> mpsc::Receiver<Vec<u8>> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buffer = Vec::new();
+        let _ = reader.read_to_end(&mut buffer);
+        let _ = sender.send(buffer);
+    });
+    receiver
+}
+
+/// Kill the child and, on Windows, its whole process tree:
+/// Maven is a launcher script whose JVM (and Surefire's forked
+/// test JVM) would otherwise outlive a timed-out run.
+fn kill_child(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Spawn the configured command and wait for it under a
+/// deadline, draining both pipes on threads so a full pipe
+/// cannot deadlock the wait. On timeout the child tree is
+/// killed and reaped; reader threads are detached rather than
+/// joined, so no grandchild still holding a pipe can extend
+/// the wait.
+fn run_with_timeout(command: &mut Command, timeout: Duration) -> SpawnOutcome {
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(err) => {
+            let status = if err.kind() == std::io::ErrorKind::NotFound {
+                JavaNativeRunStatus::MissingTool
+            } else {
+                JavaNativeRunStatus::Failed
+            };
+            return SpawnOutcome::StartFailed(status, err.to_string());
+        }
+    };
+    let stdout_reader = child.stdout.take().map(spawn_reader);
+    let stderr_reader = child.stderr.take().map(spawn_reader);
+    let started = Instant::now();
+    let exit_code = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code(),
+            Ok(None) => {
+                if started.elapsed() >= timeout {
+                    kill_child(&mut child);
+                    return SpawnOutcome::TimedOut;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(err) => {
+                kill_child(&mut child);
+                return SpawnOutcome::StartFailed(JavaNativeRunStatus::Failed, err.to_string());
+            }
+        }
+    };
+    // Bound the drain too: readers report over a channel, so a
+    // grandchild still holding a pipe cannot extend the wait
+    // past this grace period after the child has exited.
+    let collect = |receiver: Option<mpsc::Receiver<Vec<u8>>>| {
+        receiver.and_then(|r| r.recv_timeout(Duration::from_millis(250)).ok())
+    };
+    match (collect(stdout_reader), collect(stderr_reader)) {
+        (Some(stdout), Some(stderr)) => SpawnOutcome::Finished {
+            exit_code,
+            stdout,
+            stderr,
+        },
+        _ => SpawnOutcome::OutputUnfinished,
+    }
+}
+
+#[cfg(test)]
+#[path = "java_test_tests.rs"]
+mod tests;
