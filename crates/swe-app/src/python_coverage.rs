@@ -8,22 +8,21 @@
 //! its extraction succeeded, and an observed run completed over
 //! every requested target with nothing unsupported. A native tool
 //! passing on its own — a probe, a format or type run — never
-//! covers an axis whose binding or extraction is missing.
+//! covers an axis whose binding or extraction is missing. Rows
+//! are built only when the base declares the Python floor; the
+//! shared report shape lives in `crate::coverage`.
 
-use std::collections::BTreeSet;
-use std::path::Path;
-
-use serde::Serialize;
-use swe_context::git::{self, SnapshotBlobKind};
-use swe_model::{Report, Run, Verdict};
+use swe_model::Report;
 use swe_policy::python_floor::{MappingVerdict, evaluate_mapping};
-use swe_registry::{
-    Diagnostic, DoctorProfile, Status, VERIFIER_IMPORT_CYCLES, VERIFIER_STAGE_MAPPING,
-    VERIFIER_STALE_NOQA, embedded_sources, lint_catalog_sources, parse_record,
-};
+use swe_registry::{VERIFIER_IMPORT_CYCLES, VERIFIER_STAGE_MAPPING, VERIFIER_STALE_NOQA};
 
-use crate::protected_inputs::ReviewInput;
-use crate::{base_bindings, protected_inputs, python_floor};
+use crate::base_bindings;
+use crate::coverage::{
+    AxisBinding, CoverageLanguage, ExpectedAxis, MappingFact, RunShape, axis_row,
+};
+use crate::python_floor;
+
+pub use crate::coverage::{CoverageReport, CoverageRow, CoverageStatus};
 
 /// Tool name stamped on the import-graph leg.
 const CYCLES_TOOL: &str = "dep-001:import-cycles";
@@ -32,93 +31,32 @@ const STAGE_TOOL: &str = "pytest";
 /// Tool name stamped on the shared lint run.
 const LINT_TOOL: &str = "ruff";
 
-/// One expected catalog binding for a coverage axis: its tree
-/// path, rule id, and verifier routing key.
-struct ExpectedAxis {
-    path: &'static str,
-    id: &'static str,
-    verifier: &'static str,
-}
-
 const CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
+    language: CoverageLanguage::Python,
     path: "rules/DEP-001.toml",
     id: python_floor::CYCLE_RULE_ID,
     verifier: VERIFIER_IMPORT_CYCLES,
 };
 const STAGE_AXIS: ExpectedAxis = ExpectedAxis {
+    language: CoverageLanguage::Python,
     path: "rules/TST-006.toml",
     id: python_floor::STAGE_RULE_ID,
     verifier: VERIFIER_STAGE_MAPPING,
 };
 const STALE_AXIS: ExpectedAxis = ExpectedAxis {
+    language: CoverageLanguage::Python,
     path: "rules/SUP-003.toml",
     id: python_floor::STALE_RULE_ID,
     verifier: VERIFIER_STALE_NOQA,
 };
 
-/// Coverage outcome for one axis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum CoverageStatus {
-    /// Binding, extraction, and observed run all completed.
-    Covered,
-    /// At least one required piece of evidence is missing.
-    Gap,
-}
-
-/// Evidence for one axis: what was requested, what the observed
-/// run covered, and why any remainder is a gap.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct CoverageRow {
-    pub rule_id: String,
-    pub verifier: String,
-    pub status: CoverageStatus,
-    pub requested: Vec<String>,
-    pub covered: Vec<String>,
-    pub gaps: Vec<String>,
-}
-
-/// Coverage report for one base/head pair, with the full-profile
-/// catalog lint diagnostics and the derived exit code: `2` when
-/// any row is a gap or the mandatory check session did not
-/// complete, else `1` when the catalog lint has errors, else `0`.
-#[derive(Debug, Clone, Serialize)]
-pub struct CoverageReport {
-    pub base: Option<String>,
-    pub head: Option<String>,
-    pub rows: Vec<CoverageRow>,
-    pub diagnostics: Vec<Diagnostic>,
-    pub exit_code: i32,
-}
-
-/// Whether one axis catalog binding resolves at the base.
-#[derive(Debug, Clone, Default)]
-pub struct AxisBinding {
-    pub valid: bool,
-    pub detail: Option<String>,
-}
-
-impl AxisBinding {
-    fn invalid(detail: String) -> Self {
-        Self {
-            valid: false,
-            detail: Some(detail),
-        }
-    }
-}
-
-/// Stage mapping extraction outcome, as observed from base bytes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MappingFact {
-    Matched,
-    Violation(String),
-    Incomplete(String),
-}
-
 /// Binding and extraction facts read from the base tree, beside
-/// the observed runs in the report.
+/// the observed runs in the report. Absent means the base
+/// declares no Python floor; declared-but-unbound means it
+/// declares one that did not load.
 #[derive(Debug, Clone, Default)]
-pub struct CoverageFacts {
+pub struct PythonCoverageFacts {
+    pub declared: bool,
     pub floor_bound: bool,
     pub floor_detail: Option<String>,
     pub cycles_binding: AxisBinding,
@@ -126,162 +64,61 @@ pub struct CoverageFacts {
     pub stale_binding: AxisBinding,
     pub stage_mapping: Option<MappingFact>,
     pub ruff_pin: Option<String>,
+    pub stage_id: Option<String>,
+    pub workflow: Option<String>,
+    pub stage_paths: Vec<String>,
 }
 
-/// Evaluate coverage rows over a real check report. Pure: every
-/// fact about bindings and extraction arrives in `facts`, every
-/// observed run in `report`.
-pub fn evaluate_coverage(
+/// Coverage rows for the Python axes over a real check report.
+pub(crate) fn rows(
     report: &Report,
-    facts: &CoverageFacts,
-    diagnostics: Vec<Diagnostic>,
-) -> CoverageReport {
-    let rows = vec![
+    facts: &PythonCoverageFacts,
+) -> Vec<crate::coverage::CoverageRow> {
+    let gap = || {
+        if facts.floor_bound {
+            None
+        } else {
+            Some(
+                facts
+                    .floor_detail
+                    .clone()
+                    .unwrap_or_else(|| "no Python floor binding at the base".to_string()),
+            )
+        }
+    };
+    vec![
         axis_row(
             report,
-            facts,
             &CYCLES_AXIS,
             CYCLES_TOOL,
+            RunShape::Paths,
             &facts.cycles_binding,
-            AxisExtra::Cycles,
+            gap(),
+            Vec::new(),
         ),
         axis_row(
             report,
-            facts,
             &STAGE_AXIS,
             STAGE_TOOL,
+            RunShape::Paths,
             &facts.stage_binding,
-            AxisExtra::Stage,
+            gap(),
+            stage_gaps(report, facts),
         ),
         axis_row(
             report,
-            facts,
             &STALE_AXIS,
             LINT_TOOL,
+            RunShape::Paths,
             &facts.stale_binding,
-            AxisExtra::Stale,
+            gap(),
+            stale_gaps(report, facts),
         ),
-    ];
-    let exit_code = if rows.iter().any(|row| row.status == CoverageStatus::Gap)
-        || report.verdict() == Verdict::Incomplete
-    {
-        2
-    } else if diagnostics.iter().any(Diagnostic::is_error) {
-        1
-    } else {
-        0
-    };
-    CoverageReport {
-        base: report.base().map(str::to_string),
-        head: report.head().map(str::to_string),
-        rows,
-        diagnostics,
-        exit_code,
-    }
+    ]
 }
 
-/// Axis-specific extraction checks beyond the shared run shape.
-enum AxisExtra {
-    Cycles,
-    Stage,
-    Stale,
-}
-
-fn axis_row(
-    report: &Report,
-    facts: &CoverageFacts,
-    axis: &ExpectedAxis,
-    tool: &str,
-    binding: &AxisBinding,
-    extra: AxisExtra,
-) -> CoverageRow {
+fn stage_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
     let mut gaps: Vec<String> = Vec::new();
-    if !facts.floor_bound {
-        gaps.push(
-            facts
-                .floor_detail
-                .clone()
-                .unwrap_or_else(|| "no Python floor binding at the base".to_string()),
-        );
-    }
-    if !binding.valid {
-        gaps.push(
-            binding
-                .detail
-                .clone()
-                .unwrap_or_else(|| "catalog binding missing or invalid at the base".to_string()),
-        );
-    }
-    let (requested, covered) = match report.runs().iter().find(|run| run.tool == tool) {
-        None => {
-            gaps.push(format!("no observed {tool} run in the check report"));
-            (Vec::new(), Vec::new())
-        }
-        Some(run) => run_gaps(run, tool, &mut gaps),
-    };
-    match extra {
-        AxisExtra::Cycles => {}
-        AxisExtra::Stage => stage_gaps(report, facts, &mut gaps),
-        AxisExtra::Stale => stale_gaps(report, facts, &mut gaps),
-    }
-    let status = if gaps.is_empty() {
-        CoverageStatus::Covered
-    } else {
-        CoverageStatus::Gap
-    };
-    CoverageRow {
-        rule_id: axis.id.to_string(),
-        verifier: axis.verifier.to_string(),
-        status,
-        requested,
-        covered,
-        gaps,
-    }
-}
-
-/// Run-shape gaps shared by every axis; returns requested and
-/// actually covered targets as evidence.
-fn run_gaps(run: &Run, tool: &str, gaps: &mut Vec<String>) -> (Vec<String>, Vec<String>) {
-    let mut requested = run.requested.clone();
-    if requested.is_empty() && run.is_completed() {
-        requested = run.targets.clone();
-    }
-    let covered: Vec<String> = if run.is_completed() {
-        run.targets.clone()
-    } else {
-        gaps.push(match &run.reason {
-            Some(reason) => format!("{tool} run did not complete: {reason}"),
-            None => format!("{tool} run did not complete ({:?})", run.status),
-        });
-        Vec::new()
-    };
-    if requested.is_empty() {
-        gaps.push(format!("no requested target for the {tool} axis"));
-    }
-    if run.is_completed() {
-        let covered_set: BTreeSet<&str> = covered.iter().map(String::as_str).collect();
-        let missing: Vec<&str> = requested
-            .iter()
-            .map(String::as_str)
-            .filter(|path| !covered_set.contains(path))
-            .collect();
-        if !missing.is_empty() {
-            gaps.push(format!(
-                "requested targets not covered by the {tool} run: {}",
-                missing.join(", ")
-            ));
-        }
-    }
-    if !run.unsupported.is_empty() {
-        gaps.push(format!(
-            "unsupported targets in the {tool} run: {}",
-            run.unsupported.join(", ")
-        ));
-    }
-    (requested, covered)
-}
-
-fn stage_gaps(report: &Report, facts: &CoverageFacts, gaps: &mut Vec<String>) {
     match &facts.stage_mapping {
         None => gaps.push("stage mapping was not extracted from the base".to_string()),
         Some(MappingFact::Matched) => {}
@@ -294,22 +131,29 @@ fn stage_gaps(report: &Report, facts: &CoverageFacts, gaps: &mut Vec<String>) {
             gaps.push(format!("stage mapping incomplete: {detail}"));
         }
     }
-    if report
-        .findings()
-        .iter()
-        .any(|f| f.rule_id == python_floor::STAGE_RULE_ID && f.message.contains("collected zero"))
-    {
+    // The empty-collection finding is stamped at a collected
+    // stage path; scope the match to this floor's stage paths so
+    // another language's empty stage never gaps this axis.
+    let zero = report.findings().iter().any(|f| {
+        f.rule_id == python_floor::STAGE_RULE_ID
+            && f.message.contains("collected zero")
+            && (facts.stage_paths.is_empty()
+                || facts.stage_paths.iter().any(|path| path == &f.path))
+    });
+    if zero {
         gaps.push("declared stage collected zero test nodes".to_string());
     }
+    gaps
 }
 
-fn stale_gaps(report: &Report, facts: &CoverageFacts, gaps: &mut Vec<String>) {
+fn stale_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
+    let mut gaps: Vec<String> = Vec::new();
     let Some(pin) = &facts.ruff_pin else {
         gaps.push("the pinned Ruff version was not loaded from the base".to_string());
-        return;
+        return gaps;
     };
     let Some(run) = report.runs().iter().find(|run| run.tool == LINT_TOOL) else {
-        return;
+        return gaps;
     };
     if run.version.as_deref() != Some(pin.as_str()) {
         gaps.push(format!(
@@ -317,56 +161,49 @@ fn stale_gaps(report: &Report, facts: &CoverageFacts, gaps: &mut Vec<String>) {
             run.version
         ));
     }
+    gaps
 }
 
-/// Run the protected check over one base/head pair and evaluate
-/// Python coverage over its real runs. Catalog bindings, the
-/// floor declaration, the stage mapping, and the Ruff pin are
-/// read at the base; the head supplies only checked code and
-/// data. The shipped catalog is linted under the full profile.
-pub fn run_coverage(cwd: &Path, base: &str, head: &str) -> CoverageReport {
-    let diagnostics =
-        lint_catalog_sources(&embedded_sources(), &DoctorProfile::Full.doctor_options())
-            .diagnostics;
-    let pair = (|| -> Result<(String, String), String> {
-        let base_oid = git::resolve_commit(cwd, base).map_err(|err| err.to_string())?;
-        let head_oid = git::resolve_commit(cwd, head).map_err(|err| err.to_string())?;
-        Ok((base_oid, head_oid))
-    })();
-    let (base_oid, head_oid) = match pair {
-        Ok(pair) => pair,
-        Err(reason) => {
-            let report = Report::new(None, None, Vec::new(), Vec::new(), Some(reason.clone()));
-            let facts = CoverageFacts {
-                floor_detail: Some(format!("cannot resolve the coverage pair: {reason}")),
-                ..CoverageFacts::default()
-            };
-            return evaluate_coverage(&report, &facts, diagnostics);
-        }
-    };
-    let outcome =
-        protected_inputs::check_protected(cwd, &base_oid, &head_oid, None, ReviewInput::Absent);
-    let facts = load_facts(cwd, &base_oid);
-    evaluate_coverage(&outcome.report, &facts, diagnostics)
-}
-
-fn load_facts(dir: &Path, base_oid: &str) -> CoverageFacts {
-    let mut facts = CoverageFacts {
-        cycles_binding: load_axis_binding(dir, base_oid, &CYCLES_AXIS),
-        stage_binding: load_axis_binding(dir, base_oid, &STAGE_AXIS),
-        stale_binding: load_axis_binding(dir, base_oid, &STALE_AXIS),
+/// Load the Python facts at the base: catalog bindings, the
+/// floor declaration, the stage mapping, and the Ruff pin.
+pub(crate) fn load_facts(dir: &std::path::Path, base_oid: &str) -> PythonCoverageFacts {
+    let mut facts = PythonCoverageFacts {
+        cycles_binding: crate::coverage::load_axis_binding(
+            dir,
+            base_oid,
+            CYCLES_AXIS.path,
+            CYCLES_AXIS.id,
+            Some(CYCLES_AXIS.verifier),
+        ),
+        stage_binding: crate::coverage::load_axis_binding(
+            dir,
+            base_oid,
+            STAGE_AXIS.path,
+            STAGE_AXIS.id,
+            Some(STAGE_AXIS.verifier),
+        ),
+        stale_binding: crate::coverage::load_axis_binding(
+            dir,
+            base_oid,
+            STALE_AXIS.path,
+            STALE_AXIS.id,
+            Some(STALE_AXIS.verifier),
+        ),
         ruff_pin: base_bindings::load_expected_ruff_version(dir, base_oid).ok(),
-        ..CoverageFacts::default()
+        ..PythonCoverageFacts::default()
     };
     match python_floor::load_gate(dir, base_oid) {
-        python_floor::FloorGate::Disabled => {
-            facts.floor_detail = Some(format!("no Python floor declaration at base {base_oid}"));
-        }
+        python_floor::FloorGate::Disabled => {}
         python_floor::FloorGate::Failed(reason) => {
+            facts.declared = true;
             facts.floor_detail = Some(reason);
         }
         python_floor::FloorGate::Bound(prepared) => {
+            facts.declared = true;
             facts.floor_bound = true;
+            facts.stage_id = Some(prepared.floor.stage.id.clone());
+            facts.workflow = Some(prepared.floor.workflow.clone());
+            facts.stage_paths = prepared.floor.stage.paths.clone();
             let outcome = evaluate_mapping(&prepared.floor, prepared.workflow.as_deref());
             facts.stage_mapping = Some(match outcome.verdict {
                 MappingVerdict::Matched => MappingFact::Matched,
@@ -386,76 +223,12 @@ fn load_facts(dir: &Path, base_oid: &str) -> CoverageFacts {
     facts
 }
 
-/// Validate one axis catalog record read as a regular blob at the
-/// base: id, verifier, active status, and a resolving binding.
-fn load_axis_binding(dir: &Path, base_oid: &str, axis: &ExpectedAxis) -> AxisBinding {
-    let invalid = |detail: String| AxisBinding::invalid(detail);
-    let blob = match git::read_snapshot_blob_at_oid(dir, base_oid, axis.path) {
-        Ok(Some(blob)) => blob,
-        Ok(None) => return invalid(format!("{} missing at base {base_oid}", axis.path)),
-        Err(err) => {
-            return invalid(format!(
-                "cannot read {} at base {base_oid}: {err}",
-                axis.path
-            ));
-        }
-    };
-    if blob.kind != SnapshotBlobKind::Regular {
-        return invalid(format!(
-            "{} is not a regular file at base {base_oid}",
-            axis.path
-        ));
-    }
-    let text = match String::from_utf8(blob.content) {
-        Ok(text) => text,
-        Err(_) => {
-            return invalid(format!(
-                "{} is not valid UTF-8 at base {base_oid}",
-                axis.path
-            ));
-        }
-    };
-    let parsed = parse_record(axis.path.to_string(), &text);
-    if let Some(diag) = parsed.diagnostics.iter().find(|d| d.is_error()) {
-        return invalid(format!(
-            "invalid catalog record at base: {}: {}",
-            diag.code, diag.message
-        ));
-    }
-    let Some(record) = parsed.record else {
-        return invalid("invalid catalog record at base: no record parsed".to_string());
-    };
-    if record.id != axis.id {
-        return invalid(format!(
-            "catalog record at base has id {:?}, expected {:?}",
-            record.id, axis.id
-        ));
-    }
-    if record.verifier != axis.verifier {
-        return invalid(format!(
-            "catalog record at base has verifier {:?}, expected {:?}",
-            record.verifier, axis.verifier
-        ));
-    }
-    if record.status != Status::Active {
-        return invalid(format!(
-            "catalog record at base is not active (status {:?})",
-            record.status.as_str()
-        ));
-    }
-    if !record.binding.resolves() {
-        return invalid("catalog binding at base has no gate".to_string());
-    }
-    AxisBinding {
-        valid: true,
-        detail: None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::coverage::{RustCoverageFacts, evaluate_coverage};
     use swe_model::{Finding, Run, RunStatus};
+    use swe_registry::Diagnostic;
 
     const PIN: &str = "0.11.13";
 
@@ -493,12 +266,13 @@ mod tests {
         }
     }
 
-    fn facts_ok() -> CoverageFacts {
+    fn facts_ok() -> PythonCoverageFacts {
         let bound = || AxisBinding {
             valid: true,
             detail: None,
         };
-        CoverageFacts {
+        PythonCoverageFacts {
+            declared: true,
             floor_bound: true,
             floor_detail: None,
             cycles_binding: bound(),
@@ -506,6 +280,9 @@ mod tests {
             stale_binding: bound(),
             stage_mapping: Some(MappingFact::Matched),
             ruff_pin: Some(PIN.to_string()),
+            stage_id: Some("unit".to_string()),
+            workflow: Some(".github/workflows/fixture-stage.yml".to_string()),
+            stage_paths: vec!["tests/test_stage.txt".to_string()],
         }
     }
 
@@ -533,21 +310,27 @@ mod tests {
         )
     }
 
+    fn evaluate(report: &Report, facts: &PythonCoverageFacts) -> CoverageReport {
+        evaluate_coverage(report, facts, &RustCoverageFacts::default(), Vec::new())
+    }
+
     fn row<'a>(report: &'a CoverageReport, rule_id: &str) -> &'a CoverageRow {
         report
             .rows
             .iter()
-            .find(|row| row.rule_id == rule_id)
+            .find(|row| row.rule_id == rule_id && row.language == CoverageLanguage::Python)
             .expect("axis row present")
     }
 
     #[test]
     fn full_triple_is_covered() {
-        let report = evaluate_coverage(&covered_report(), &facts_ok(), Vec::new());
+        let report = evaluate(&covered_report(), &facts_ok());
         assert_eq!(report.exit_code, 0, "{report:?}");
+        assert_eq!(report.rows.len(), 3, "{report:?}");
         for rule_id in [CYCLES_AXIS.id, STAGE_AXIS.id, STALE_AXIS.id] {
             let row = row(&report, rule_id);
             assert_eq!(row.status, CoverageStatus::Covered, "{row:?}");
+            assert_eq!(row.language, CoverageLanguage::Python, "{row:?}");
             assert_eq!(row.requested, row.covered, "{row:?}");
             assert!(row.gaps.is_empty(), "{row:?}");
         }
@@ -557,7 +340,7 @@ mod tests {
     fn missing_binding_is_a_gap_even_when_the_native_run_passes() {
         let mut facts = facts_ok();
         facts.stage_binding = AxisBinding::invalid("rules/TST-006.toml missing at base".into());
-        let report = evaluate_coverage(&covered_report(), &facts, Vec::new());
+        let report = evaluate(&covered_report(), &facts);
         let stage = row(&report, STAGE_AXIS.id);
         assert_eq!(stage.status, CoverageStatus::Gap);
         assert!(
@@ -572,7 +355,7 @@ mod tests {
     fn missing_extraction_is_a_gap_even_when_collection_completes() {
         let mut facts = facts_ok();
         facts.stage_mapping = Some(MappingFact::Incomplete("workflow unreadable".into()));
-        let report = evaluate_coverage(&covered_report(), &facts, Vec::new());
+        let report = evaluate(&covered_report(), &facts);
         let stage = row(&report, STAGE_AXIS.id);
         assert_eq!(stage.status, CoverageStatus::Gap);
         assert!(
@@ -581,8 +364,9 @@ mod tests {
         );
 
         let mut broken = covered_report();
-        let runs = broken.runs().to_vec();
-        let runs: Vec<Run> = runs
+        let runs: Vec<Run> = broken
+            .runs()
+            .to_vec()
             .into_iter()
             .map(|run| {
                 if run.tool == CYCLES_TOOL {
@@ -599,7 +383,7 @@ mod tests {
             runs,
             broken.reason().map(str::to_string),
         );
-        let report = evaluate_coverage(&broken, &facts_ok(), Vec::new());
+        let report = evaluate(&broken, &facts_ok());
         let cycles = row(&report, CYCLES_AXIS.id);
         assert_eq!(cycles.status, CoverageStatus::Gap);
         assert!(
@@ -629,7 +413,7 @@ mod tests {
             runs,
             None,
         );
-        let evaluated = evaluate_coverage(&report, &facts_ok(), Vec::new());
+        let evaluated = evaluate(&report, &facts_ok());
         let stage = row(&evaluated, STAGE_AXIS.id);
         assert_eq!(stage.status, CoverageStatus::Gap);
         assert!(
@@ -648,7 +432,7 @@ mod tests {
             covered_report().runs().to_vec(),
             None,
         );
-        let evaluated = evaluate_coverage(&zero, &facts_ok(), Vec::new());
+        let evaluated = evaluate(&zero, &facts_ok());
         let stage = row(&evaluated, STAGE_AXIS.id);
         assert_eq!(stage.status, CoverageStatus::Gap);
         assert!(stage.gaps.iter().any(|g| g.contains("zero")), "{stage:?}");
@@ -658,7 +442,7 @@ mod tests {
     fn stale_axis_needs_the_base_ruff_pin() {
         let mut facts = facts_ok();
         facts.ruff_pin = Some("0.11.12".to_string());
-        let report = evaluate_coverage(&covered_report(), &facts, Vec::new());
+        let report = evaluate(&covered_report(), &facts);
         let stale = row(&report, STALE_AXIS.id);
         assert_eq!(stale.status, CoverageStatus::Gap);
         assert!(
@@ -676,7 +460,7 @@ mod tests {
         let mut facts = facts_ok();
         facts.floor_bound = false;
         facts.floor_detail = Some("no Python floor declaration at base".into());
-        let report = evaluate_coverage(&covered_report(), &facts, Vec::new());
+        let report = evaluate(&covered_report(), &facts);
         assert!(
             report.rows.iter().all(|r| r.status == CoverageStatus::Gap),
             "{report:?}"
@@ -696,7 +480,7 @@ mod tests {
         );
         let mut facts = facts_ok();
         facts.ruff_pin = None;
-        let report = evaluate_coverage(&no_target, &facts, Vec::new());
+        let report = evaluate(&no_target, &facts);
         let stage = row(&report, STAGE_AXIS.id);
         assert_eq!(stage.status, CoverageStatus::Gap);
         assert!(
@@ -708,7 +492,12 @@ mod tests {
     #[test]
     fn catalog_errors_fail_coverage_when_rows_are_covered() {
         let diagnostics = vec![Diagnostic::error("orphan-rule", "unbound".to_string())];
-        let report = evaluate_coverage(&covered_report(), &facts_ok(), diagnostics);
+        let report = evaluate_coverage(
+            &covered_report(),
+            &facts_ok(),
+            &RustCoverageFacts::default(),
+            diagnostics,
+        );
         assert!(
             report
                 .rows
@@ -716,5 +505,12 @@ mod tests {
                 .all(|r| r.status == CoverageStatus::Covered)
         );
         assert_eq!(report.exit_code, 1);
+    }
+
+    #[test]
+    fn undeclared_python_floor_contributes_no_rows() {
+        let report = evaluate(&covered_report(), &PythonCoverageFacts::default());
+        assert!(report.rows.is_empty(), "{report:?}");
+        assert_eq!(report.exit_code, 0, "{report:?}");
     }
 }

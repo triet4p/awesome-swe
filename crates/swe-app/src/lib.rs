@@ -14,6 +14,7 @@
 
 pub mod base_bindings;
 pub mod change_hygiene;
+pub mod coverage;
 pub mod edge_policy;
 pub mod file_budget;
 pub mod protected_inputs;
