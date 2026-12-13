@@ -1,0 +1,14 @@
+# Pinned Java floor tool versions for the native aw-swe runs.
+# This file is the single source of the pins; the adapter embeds
+# it, so checks and gates share one pin per tool. The JDK and
+# Maven pins name the exact executables to probe; the formatter,
+# Error Prone, and Surefire pins name the exact plugin artifacts
+# that must already exist in the Maven local repository.
+# Provisioned and verified for offline use; do not downgrade or
+# re-pin without re-provisioning the artifacts. Resolution never
+# downloads anything.
+jdk = "25.0.5.1"
+maven = "3.9.9"
+formatter = "1.28.0"
+error_prone = "2.48.0"
+surefire = "3.5.6"
