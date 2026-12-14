@@ -54,10 +54,21 @@
   the three Java axes over their requested graph paths,
   `module:`/`profile:` scope tokens, and changed Java files
   — a failing collection still covers its row, a zero
-  collection gaps it. Native Maven runs execute offline over
-  a head snapshot materialized from git objects; they run
-  candidate test code in the protected job and are not a
-  sandbox.
+  collection gaps it. The same protected check also runs the
+  pinned formatter in check-only mode, plain `javac`, and the
+  pinned Error Prone plugin over changed declared Java
+  sources using the base toolchain pin: drift and compiler or
+  lint diagnostics become path/line/message findings with
+  native-code rule ids and required-run evidence, while a
+  missing tool or wrong pin is an incomplete gap (`2`) with
+  `CFG-002` and never a native pass standing in for the
+  graph, stage, or suppression legs. A compile error that
+  also prevents a declared test stage keeps its diagnostic
+  and gaps the check at `2` rather than downgrading it to
+  a `1`. Native Maven runs
+  execute offline over a head snapshot materialized from
+  git objects; they run candidate test code in the protected
+  job and are not a sandbox.
 - Added `cargo xtask release-check r4`, the thirteen-group
   aggregate that runs the ten `r3` groups in order followed by
   `plugin-v1`, `skills-install`, and `skills-content`, each
