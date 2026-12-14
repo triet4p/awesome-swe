@@ -1,0 +1,156 @@
+{
+  "schema": "omp-reviewed-snapshot/v1",
+  "task_id": "R5|S1|T10|1",
+  "attempt_id": "T10-C1-R2",
+  "agent_id": "R5S1T10R2",
+  "worker_attempt_id": "T10-a2",
+  "worker_artifact_path": "artifacts/R5.S1.T10-attempt2-summary.md",
+  "report_path": "artifacts/sprint-R5.S1/T10/review-c1-r2.md",
+  "manifest_path": "artifacts/sprint-R5.S1/T10/review-c1-r2.activation.manifest.json",
+  "snapshot": {
+    "repository": "F:/ai-ml/awesome-swe/.git",
+    "worktree": "F:/ai-ml/awesome-swe",
+    "git_c_root": "F:/ai-ml/awesome-swe",
+    "target_ref": "ed250fd577a002beef6cf75478e5f59e717f991d915efb47c28d534dedaf1f7d",
+    "base_commit_sha": "d951bc094ff9f633f2bc9cf80be358123ef9a361ee7fe5a2462de75ffd3fd97a",
+    "scope": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "b244ce5f91a133f08bbba1f2ae970b2d8ed7f3f9d776f53ffd35bfe104039ee5",
+        "worktree_raw_sha256": "3aa2998d450606759d402d79049d3c63f0aa61761952d1551f093ed67abedb5e"
+      },
+      {
+        "path": "README.md",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "85c0800e75ec3494b69b60559d68c4bb0248768f2629aa8b31ff7b6188fa28ab",
+        "worktree_raw_sha256": "afa7be0a4e20c28a38d4f3cf41f415c1e094c1d66a846139d24693e28ac866ea"
+      },
+      {
+        "path": "crates/swe-app/src/java_floor.rs",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "d80a5ffee257d8c3f8e0ce0dc254e8536d4efcb6c333738d5059d5d117fa16e4"
+      },
+      {
+        "path": "crates/swe-app/src/java_floor/head_tree.rs",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "1f4b9d779660ef3b62959c604a60a45fc67c8161a7a1b917683f4a7af2c1eba6"
+      },
+      {
+        "path": "fixtures/java-floor/base/.github/workflows/fixture-java-stage.yml",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "53e1c1255377ff1344af3346627aea23ba796912e3497129c166695ba45edc0b"
+      },
+      {
+        "path": "fixtures/java-floor/base/.swe/policy.toml",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "2143e8ded8dd48761ed12b132c1bd1e7ad39da8fd3f125870d0caa515f2d13f5"
+      },
+      {
+        "path": "fixtures/java-floor/base/pom.xml",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "278eb607118ea947e5170fc1a6a9d61403e6056b5615632ace24ab3c09b0541f"
+      },
+      {
+        "path": "fixtures/java-floor/base/src/main/java/com/example/api/Api.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "ed54a1554605ac7661e16b2a3a5f393a37c70dd5ba094476cdcadfb7d89643ee"
+      },
+      {
+        "path": "fixtures/java-floor/base/src/main/java/com/example/core/Core.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "acbb84b53c15e71b8db5eb4ba3670b6c8381434f5f4967230372e25ed880f616"
+      },
+      {
+        "path": "fixtures/java-floor/base/src/main/java/com/example/util/Util.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "3e8ad52682762bf61c341463269c6edc23032a79c5597c0e11667bc10a0efe4e"
+      },
+      {
+        "path": "fixtures/java-floor/base/src/test/java/com/example/api/ApiTest.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "05361eb7c04ddf8644da1ae62f3732cb411164ed7930309e4215b658bad18cb5"
+      },
+      {
+        "path": "fixtures/java-floor/green/src/main/java/com/example/api/ApiService.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "b0925abfa16c5e51578987e69d632e93712e04516e29025b8b0e00b1053bd3c4"
+      },
+      {
+        "path": "fixtures/java-floor/red/src/main/java/com/example/api/Api.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "e1455a166b565de505cda2e62bc40d8601a7cc1898546d276cb40692a3ae52c4"
+      },
+      {
+        "path": "fixtures/java-floor/red/src/main/java/com/example/util/Util.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "c4e58b95ee1ebc38c74504d53b9500b98d2b80a04428aa9587ea86688783b06c"
+      },
+      {
+        "path": "xtask/src/java_floor.rs",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "267aa888cbb41172f07245a0c53d8e5d44e6aea9a49d68255e70e837be0aee23"
+      },
+      {
+        "path": "xtask/src/java_floor_cases.rs",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "e97d3b74f535bc9a3a032243138db5032cf46f89f7a6c780053edfec6280cb8a"
+      },
+      {
+        "path": "xtask/src/main.rs",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "e0f946577612198d8f4eda80054ee12c4eb95aad798f35511782394d8109830a",
+        "worktree_raw_sha256": "0b0d5ba51076ed7a744ded904164aba3047081d20d22bde2f9e5f6fd33eb97cd"
+      }
+    ]
+  },
+  "snapshot_sha256": "04759e8527cc0d62534065a3e338dcb565b8de50407993580ba634cf63abe286"
+}

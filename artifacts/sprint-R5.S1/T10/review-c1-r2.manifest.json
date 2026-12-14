@@ -1,0 +1,172 @@
+{
+  "schema": "omp-reviewed-snapshot/v1",
+  "task_id": "R5|S1|T10|1",
+  "attempt_id": "T10-C1-R2",
+  "agent_id": "R5S1T10R2",
+  "worker_attempt_id": "T10-a2",
+  "worker_artifact_path": "artifacts/R5.S1.T10-attempt2-summary.md",
+  "report_path": "artifacts/sprint-R5.S1/T10/review-c1-r2.md",
+  "manifest_path": "artifacts/sprint-R5.S1/T10/review-c1-r2.manifest.json",
+  "snapshot": {
+    "repository": "F:/ai-ml/awesome-swe/.git",
+    "worktree": "F:/ai-ml/awesome-swe",
+    "git_c_root": "F:/ai-ml/awesome-swe",
+    "target_ref": "main",
+    "base_commit_sha": "35edea234ffa45a31df751a6c852c55bd1200a37f3a4d58d1c3a8ca93aa8c12b",
+    "scope": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "c3a8e6d2254bcf26f10415362959a6327f5ebbdf58fe7a45c624166b430cbb41",
+        "worktree_raw_sha256": "3d6af12c5226c66e127570595703745f4236190f26af7a98efc7425cd54cc2f4"
+      },
+      {
+        "path": "README.md",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "d4120abd1f7ed6df397d720f12893ad83a0abfddcd544b15ca34b90d15269ba2",
+        "worktree_raw_sha256": "1a883a042e13036b319de589dec03d2b0c6b449c0470179f583e649e4a9d0ea2"
+      },
+      {
+        "path": "fixtures/java-floor/base/src/main/java/com/example/api/Api.java",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "28c78b444dc4c13a902e062ecbade6198e93ac7ace43101e23ef1c109df5caef",
+        "worktree_raw_sha256": "067f431884cbc954764426857ee455f389778ecb21669638082fd702c6383d08"
+      },
+      {
+        "path": "fixtures/java-floor/base/src/main/java/com/example/core/Core.java",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "91ccc551fec58c5d5a05ea6d0148b19893720077cc589f00d2b5d6f41b58f841",
+        "worktree_raw_sha256": "4dcd6911301b316b8afc599d1da84486d34aa71f2e65f7622dfe954c49735a5a"
+      },
+      {
+        "path": "fixtures/java-floor/base/src/main/java/com/example/util/Util.java",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "15d37ace1a418d8bb3adf1336ae9305141fb63c7167f0926b4f0d1ecac7a1f09",
+        "worktree_raw_sha256": "1254f52000876a2bbbef548494685525d68aacd44e821a732cd27642800fbfe1"
+      },
+      {
+        "path": "fixtures/java-floor/base/src/test/java/com/example/api/ApiTest.java",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "3c5317585f8aefe4da3c8362dc301f59b04ff235556291a4acd50a4c591bf068",
+        "worktree_raw_sha256": "1d5378b4afe354955f40f74bd804cec65ab1eaa42e03a95a451ec70ffa5eb74d"
+      },
+      {
+        "path": "fixtures/java-floor/green/src/main/java/com/example/api/ApiService.java",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "e0382e5f76d4fd4744e29084b9e405b8eef86b0f7e5f6c5da01d2b396f81f331",
+        "worktree_raw_sha256": "7d389f15acc44057fedc3cb9a8153f61db999e6dcfc45ccd5fc1ebd3e89eaf5a"
+      },
+      {
+        "path": "fixtures/java-floor/joint/base/.swe/policy.toml",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "6d53c398cc0bd1eb658ad6b9f5681be44339e4d0245b6856069362925fc42a4c"
+      },
+      {
+        "path": "fixtures/java-floor/native/base/native/src/com/example/probe/Probe.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "6bf877e629dfa06701fec2218a26a6da6262af83022fe0a06897be984c9e6c77"
+      },
+      {
+        "path": "fixtures/java-floor/native/clean/native/src/com/example/probe/Probe.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "68b539a3ea8a4360f0b68547fb567c0931578093961863ec459e39cd8b1cb7bc"
+      },
+      {
+        "path": "fixtures/java-floor/native/red/error-prone/native/src/com/example/probe/Probe.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "f49ebb9fae30bc4554aac8db9574d1c896f4158d618d3682f69ac7146f47fda9"
+      },
+      {
+        "path": "fixtures/java-floor/native/red/format/native/src/com/example/probe/Probe.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "727a37c3a872142e4982ced4054ad4b64a296aa194b7fbe31bececc803c0056a"
+      },
+      {
+        "path": "fixtures/java-floor/native/red/javac/native/src/com/example/probe/Probe.java",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "fe273107c2a1fc4047d8f0d75abaf6670093a672abee993ffca3f06bf70bb000"
+      },
+      {
+        "path": "fixtures/java-floor/red/src/main/java/com/example/api/Api.java",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "25e20e6a597702517bb8186d8dd1a3d8dc4642584a683401d1bd031f5d3dd22d",
+        "worktree_raw_sha256": "622e83305612d38b981fdc318279a589bc801292631fac5ec6164ef2143a9ba7"
+      },
+      {
+        "path": "fixtures/java-floor/red/src/main/java/com/example/util/Util.java",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "f9ec356860af95141e45ea500ed9e6e5e4d5d64bb843f258c6b0baa1b685a346",
+        "worktree_raw_sha256": "42d8e1c9defb47a8ee88dd8481d35df2b31fa0d73c1f26fe27e562a87abe50d7"
+      },
+      {
+        "path": "xtask/src/java_floor.rs",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "08a00d5c80b602d0b33f845bdda0b22e278b327e62ce5e5803a579d083a11545",
+        "worktree_raw_sha256": "6328edf19d7ae3c57ad5934e8653958243e5da4782d4174c68d26119ad64c171"
+      },
+      {
+        "path": "xtask/src/java_floor_cases.rs",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "26f584444391442282a01dd7bdb850e14b53f6d90142e0d30a3be938c76c52f0",
+        "worktree_raw_sha256": "586a6da2e2176eddb534b5ce681bca4683ab2afffe39a9d709d28920d7cfbd42"
+      },
+      {
+        "path": "xtask/src/java_floor_joint_cases.rs",
+        "status": "added",
+        "base_mode": null,
+        "worktree_mode": "100644",
+        "base_blob_oid": null,
+        "worktree_raw_sha256": "b884c3c218e495970daa0d7b1590cf53e7f5a901f1780a662bd5fbdb2ee41c81"
+      },
+      {
+        "path": "xtask/src/main.rs",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "67ba48de35eac2a39171a07649828cf350207576e2737477e4069813e12049c8",
+        "worktree_raw_sha256": "05ee0152ca7a00b01fdc602e46208878f70e96271131a4dcbfdf66aa4723a9d2"
+      }
+    ]
+  },
+  "snapshot_sha256": "b04b561ba501404812015cc1272e1edeb5148e3e0360efcaf057880d68f5bcf1"
+}
