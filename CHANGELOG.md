@@ -4,6 +4,20 @@
 
 ### Added
 
+- Added `cargo xtask release-check r5`, the fourteen-group
+  aggregate that runs the thirteen `r4` groups in order followed
+  by `java-floor`, each exactly once over one shared preflight,
+  build, and scratch root with a namespace per group and
+  failures attributed to their group. It needs everything `r4`
+  needs plus the Java toolchain pinned in
+  `tools/java-floor.lock`, validated at preflight, and never
+  downloads tools; it exits `0` only when every group ran and
+  matched — the three-language doctor matrix included — `1` on
+  evidence mismatch, and `2` on preflight, build, or
+  unbuildable-case failure, with infrastructure failure
+  outranking mismatch and no group skipped after shared setup.
+  The `r4` aggregate keeps its thirteen-group scope and needs
+  no Java toolchain.
 - Added `cargo xtask release-check java-floor`, the standalone
   prepared-group suite for the Java floor. It builds `aw-swe`
   once and runs it in protected-inputs mode and through

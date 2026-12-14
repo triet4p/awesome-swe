@@ -859,7 +859,8 @@ exits `0` only when every case ran and matched, `1` on
 evidence mismatch, and `2` when a case could not be built or
 run at all, including an unresolvable pinned toolchain at
 preflight. It is a standalone suite: it is not part of the
-`r4` aggregate above or of the hosted gate job below.
+`r4` aggregate or of the hosted gate job below, and it runs
+as the fourteenth group of the `r5` aggregate below.
 
 ```powershell
 cargo xtask release-check java-floor
@@ -1139,7 +1140,23 @@ rollout:
 ```powershell
 cargo xtask release-check r3
 cargo xtask release-check r4
+cargo xtask release-check r5
 ```
+
+`cargo xtask release-check r5` runs the fourteen-group
+aggregate: the thirteen `r4` groups in the same order, then
+`java-floor`, each exactly once over one shared preflight,
+build, and scratch root with a namespace per group. It needs
+everything `r4` needs plus the Java toolchain pinned by
+`tools/java-floor.lock` — the exact JDK and Maven
+(`JAVA_HOME` / `MAVEN_HOME` or `PATH`) with the pinned
+formatter, Error Prone, and Surefire artifacts already in
+the default local Maven repository — validated at preflight
+before any group runs; it never downloads tools. Exit codes
+and attribution are as for `r2`, applied to all fourteen
+groups; `r2`, `r3`, and `r4` keep their scopes and need no
+Java toolchain, and a green `r5` is local evidence only, not
+a hosted rollout.
 
 Any other input — an unknown subcommand or suite (for example
 `cargo xtask release-check bogus`), or extra arguments — writes a
@@ -1205,7 +1222,7 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check java-floor`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check skills-content`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, `cargo xtask release-check r4`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check java-floor`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check skills-content`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, `cargo xtask release-check r4`, `cargo xtask release-check r5`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SCP-004` (seam narrowing for a declared use case), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.

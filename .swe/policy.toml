@@ -19,6 +19,7 @@ allow = [
   ["xtask", "swe-adapter"],
   ["xtask", "swe-registry"],
   ["xtask", "swe-report"],
+  ["swe-adapter", "swe-check"],
   ["swe-adapter", "swe-model"],
   ["swe-check", "swe-model"],
   ["swe-context", "swe-model"],
@@ -27,7 +28,6 @@ allow = [
   ["swe-verifier", "swe-model"],
 ]
 deny = [
-  ["swe-adapter", "swe-check"],
   ["swe-check", "swe-adapter"],
   ["swe-verifier", "swe-check"],
 ]

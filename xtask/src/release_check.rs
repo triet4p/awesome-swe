@@ -7,13 +7,17 @@
 //! same order, then the rust-floor and seam groups. The
 //! thirteen-group aggregate runs those ten groups in the same
 //! order, then the plugin-v1, skills-install, and
-//! skills-content groups. Each group runs exactly once over one
+//! skills-content groups. The fourteen-group aggregate runs
+//! those thirteen groups in the same order, then the
+//! java-floor group. Each group runs exactly once over one
 //! shared setup: tools are resolved, probed, and validated once
 //! at aggregate preflight (the ten-group aggregate also
-//! validates the pinned Rust toolchain there, and the
+//! validates the pinned Rust toolchain there, the
 //! thirteen-group aggregate also validates the plugin Python
-//! interpreter there), `aw-swe` is built once through the shared
-//! harness, and each group gets its own scratch namespace under
+//! interpreter there, and the fourteen-group aggregate also
+//! validates the pinned Java toolchain there), `aw-swe` is
+//! built once through the shared harness, and each group gets
+//! its own scratch namespace under
 //! one aggregate scratch root. Groups are called through their
 //! prepared entries only; this coordinator never chains a
 //! standalone suite, invokes nested Cargo, or runs candidate
@@ -32,33 +36,46 @@
 use std::fs;
 
 use crate::docs;
+use crate::java_floor::checked_java_toolchain;
 use crate::python_floor::{checked_gitleaks, checked_pyright, checked_python};
 use crate::release_support::{
     ScratchGuard, Suite, build_aw_swe, checked_tools, services_for, unique_scratch_root,
 };
 use crate::rust_floor::checked_rust_toolchain;
 use crate::{
-    change_hygiene, edge_policy, pilot, pilot_policy, plugin_v1, protected_inputs, python_floor,
-    rust_floor, schema_description, scope_registry, seam, skills_content, skills_install,
+    change_hygiene, edge_policy, java_floor, pilot, pilot_policy, plugin_v1, protected_inputs,
+    python_floor, rust_floor, schema_description, scope_registry, seam, skills_content,
+    skills_install,
 };
 
 /// Run the eight case groups once; see the module docs for exits.
 pub fn run() -> i32 {
-    run_aggregate(false, false)
+    run_aggregate(false, false, false)
 }
 
 /// Run all ten case groups once; see the module docs for exits.
 pub fn run_r3() -> i32 {
-    run_aggregate(true, false)
+    run_aggregate(true, false, false)
 }
 
 /// Run all thirteen case groups once; see the module docs for exits.
 pub fn run_r4() -> i32 {
-    run_aggregate(true, true)
+    run_aggregate(true, true, false)
 }
 
-fn run_aggregate(include_rust_groups: bool, include_plugin_groups: bool) -> i32 {
-    let aggregate = if include_plugin_groups {
+/// Run all fourteen case groups once; see the module docs for exits.
+pub fn run_r5() -> i32 {
+    run_aggregate(true, true, true)
+}
+
+fn run_aggregate(
+    include_rust_groups: bool,
+    include_plugin_groups: bool,
+    include_java_group: bool,
+) -> i32 {
+    let aggregate = if include_java_group {
+        "r5"
+    } else if include_plugin_groups {
         "r4"
     } else if include_rust_groups {
         "r3"
@@ -114,6 +131,15 @@ fn run_aggregate(include_rust_groups: bool, include_plugin_groups: bool) -> i32 
     } else {
         None
     };
+    if include_java_group {
+        match checked_java_toolchain(&root) {
+            Ok(_) => {}
+            Err(err) => {
+                eprintln!("{aggregate}: infrastructure failure: {err}");
+                return 2;
+            }
+        }
+    }
     let wrong_ruff = match tools.wrong_ruff_exe.clone() {
         Some(exe) => exe,
         None => {
@@ -380,6 +406,28 @@ fn run_aggregate(include_rust_groups: bool, include_plugin_groups: bool) -> i32 
         );
     }
 
+    if include_java_group {
+        // Java-floor group: the pinned Java toolchain was
+        // validated during aggregate preflight, as its
+        // standalone caller supplies it.
+        record_suite(
+            aggregate,
+            "java-floor",
+            namespace(&scratch_root, "java-floor").and_then(|dir| {
+                let services = services_for(
+                    root.clone(),
+                    aw_exe.clone(),
+                    &tools,
+                    wrong_ruff.clone(),
+                    dir,
+                );
+                java_floor::run_prepared(&services)
+            }),
+            &mut infrastructure,
+            &mut mismatches,
+        );
+    }
+
     if !infrastructure.is_empty() {
         eprintln!(
             "{aggregate}: infrastructure failure: {} case group(s) could not be built or run",
@@ -387,7 +435,11 @@ fn run_aggregate(include_rust_groups: bool, include_plugin_groups: bool) -> i32 
         );
         return 2;
     }
-    let group_list = if include_plugin_groups {
+    let group_list = if include_java_group {
+        "pilot, scope-registry, pilot-policy, protected-inputs, python-floor, \
+         edge-policy, change-hygiene, schema-description, rust-floor, seam, \
+         plugin-v1, skills-install, skills-content, and java-floor"
+    } else if include_plugin_groups {
         "pilot, scope-registry, pilot-policy, protected-inputs, python-floor, \
          edge-policy, change-hygiene, schema-description, rust-floor, seam, \
          plugin-v1, skills-install, and skills-content"
