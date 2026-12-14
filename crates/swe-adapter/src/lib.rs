@@ -7,6 +7,7 @@ pub(crate) mod java_diagnostics;
 pub mod java_graph;
 pub(crate) mod java_graph_source;
 pub mod java_native;
+pub(crate) mod java_repo_isolation;
 pub mod java_scope;
 pub mod java_test;
 pub(crate) mod java_test_evaluate;

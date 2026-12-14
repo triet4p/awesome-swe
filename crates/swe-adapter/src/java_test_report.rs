@@ -9,6 +9,66 @@
 //! less is malformed evidence, never a zero.
 
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+/// Read the fresh `TEST-*.xml` reports from a module's default
+/// reports directory, sorted by file name. A missing directory
+/// is an empty set (the evaluator decides whether the console
+/// payload completes without reports); unreadable or non-UTF-8
+/// reports are failures.
+pub(crate) fn read_reports(
+    module_dir: &Path,
+    module: &str,
+) -> Result<Vec<(String, String, String)>, String> {
+    let reports_dir = module_dir.join("target").join("surefire-reports");
+    let entries = match fs::read_dir(&reports_dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => {
+            return Err(format!(
+                "could not list surefire reports in {}: {err}",
+                reports_dir.display()
+            ));
+        }
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|err| {
+            format!(
+                "could not list surefire reports in {}: {err}",
+                reports_dir.display()
+            )
+        })?;
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("TEST-") && name.ends_with(".xml") {
+            names.push(name);
+        }
+    }
+    names.sort();
+    let prefix = if module.is_empty() {
+        String::new()
+    } else {
+        format!("{module}/")
+    };
+    let mut reports = Vec::new();
+    for name in names {
+        let path = reports_dir.join(&name);
+        let bytes = fs::read(&path)
+            .map_err(|err| format!("could not read surefire report '{name}': {err}"))?;
+        let content = String::from_utf8(bytes)
+            .map_err(|_| format!("surefire report '{name}' is not valid UTF-8"))?;
+        reports.push((
+            name.clone(),
+            content,
+            format!("{prefix}target/surefire-reports/{name}"),
+        ));
+    }
+    Ok(reports)
+}
 
 /// One parsed Surefire suite: the executed class and its
 /// counters, taken from the suite attributes after they were

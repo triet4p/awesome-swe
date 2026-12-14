@@ -35,21 +35,37 @@
 //! per-module `-f` collection cannot resolve a sibling reactor
 //! artifact that was never installed, so the host first installs
 //! the affected projects and their `-am` upstream closure into
-//! the probed local repository (tests skipped), then measures
-//! each module with the per-module run above.
+//! a writable repository owned by this check (tests skipped),
+//! then measures each module with the per-module run above.
+//!
+//! No candidate output is ever written to the trusted local
+//! repository the toolchain was probed in. Every invocation uses
+//! a writable repository inside the check's scratch root and
+//! passes the trusted repository only as a read-only Maven
+//! *tail* (`-Dmaven.repo.local.tail`), so provisioned plugins and
+//! dependencies stay resolvable offline while installs and any
+//! resolution markers land in the isolated writable copy. The
+//! reactor install gets one stable writable repository (cleared
+//! at the start of each install) that its following collections
+//! read as an additional read-only tail; each collection gets
+//! its own fresh writable repository removed when it finishes.
+//! Two independent checks therefore cannot resolve each
+//! other's reactor artifacts, and the shared cache is unchanged.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::java_native::JavaNativeRunStatus;
+use crate::java_repo_isolation::{RepoGuard, collection_repo, reactor_repo, repo_args, reset_repo};
 use crate::java_test_evaluate::evaluate_surefire_output;
+use crate::java_test_report::read_reports;
 use crate::java_toolchain::JavaToolchain;
 use crate::ruff::absolutize;
 
@@ -280,20 +296,26 @@ pub(crate) fn is_profile_name(value: &str) -> bool {
 
 /// The exact Maven argv (after the executable) for one
 /// prepared request against one module pom, plus its display
-/// tokens. The Surefire goal carries the probed pin verbatim.
+/// tokens and the writable repository it owns. The Surefire goal
+/// carries the probed pin verbatim; the trusted repository is a
+/// read-only tail, never the writable local repository.
 fn build_invocation(
     toolchain: &JavaToolchain,
+    snapshot_root: &Path,
     module_pom: &Path,
     prepared: &PreparedRequest,
-) -> (Vec<OsString>, Vec<String>) {
+) -> (PathBuf, Vec<OsString>, Vec<String>) {
+    let writable = collection_repo(snapshot_root);
+    let (local_repo, repo_tail) = repo_args(
+        &writable,
+        &[&reactor_repo(snapshot_root), toolchain.local_repo()],
+    );
     let mut args: Vec<OsString> = vec![
         OsString::from("-o"),
         OsString::from("-B"),
         OsString::from("-ntp"),
-        OsString::from(format!(
-            "-Dmaven.repo.local={}",
-            toolchain.local_repo().display()
-        )),
+        local_repo,
+        repo_tail,
         OsString::from("-f"),
         module_pom.as_os_str().to_os_string(),
     ];
@@ -314,7 +336,7 @@ fn build_invocation(
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    (args, display)
+    (writable, args, display)
 }
 
 /// Remove the module's `target` directory (or the path itself
@@ -383,11 +405,19 @@ pub fn run_surefire_collection(
         );
         return run;
     }
-    let (args, display) = build_invocation(toolchain, &module_pom, &prepared);
+    let (writable, args, display) = build_invocation(toolchain, &root, &module_pom, &prepared);
     let module_label = display_module(&prepared.module).to_string();
     let mut invocation = vec![toolchain.maven_executable().display().to_string()];
     invocation.extend(display);
     let mut run = base_run(request, Some(&prepared), version, invocation);
+    if let Err(reason) = reset_repo(&writable) {
+        failed(
+            &mut run,
+            format!("could not prepare isolated Maven repository: {reason}"),
+        );
+        return run;
+    }
+    let _repo_guard = RepoGuard(writable);
     if let Err(reason) = clear_target(&module_dir.join("target")) {
         failed(
             &mut run,
@@ -452,61 +482,6 @@ pub fn run_surefire_collection(
 
 fn display_module(module: &str) -> &str {
     if module.is_empty() { "." } else { module }
-}
-
-/// Read the fresh `TEST-*.xml` reports from the module's
-/// default reports directory, sorted by file name. A missing
-/// directory is an empty set (the evaluator decides whether
-/// the console payload completes without reports); unreadable
-/// or non-UTF-8 reports are failures.
-fn read_reports(module_dir: &Path, module: &str) -> Result<Vec<(String, String, String)>, String> {
-    let reports_dir = module_dir.join("target").join("surefire-reports");
-    let entries = match fs::read_dir(&reports_dir) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(err) => {
-            return Err(format!(
-                "could not list surefire reports in {}: {err}",
-                reports_dir.display()
-            ));
-        }
-    };
-    let mut names = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|err| {
-            format!(
-                "could not list surefire reports in {}: {err}",
-                reports_dir.display()
-            )
-        })?;
-        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
-            continue;
-        }
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("TEST-") && name.ends_with(".xml") {
-            names.push(name);
-        }
-    }
-    names.sort();
-    let prefix = if module.is_empty() {
-        String::new()
-    } else {
-        format!("{module}/")
-    };
-    let mut reports = Vec::new();
-    for name in names {
-        let path = reports_dir.join(&name);
-        let bytes = fs::read(&path)
-            .map_err(|err| format!("could not read surefire report '{name}': {err}"))?;
-        let content = String::from_utf8(bytes)
-            .map_err(|_| format!("surefire report '{name}' is not valid UTF-8"))?;
-        reports.push((
-            name.clone(),
-            content,
-            format!("{prefix}target/surefire-reports/{name}"),
-        ));
-    }
-    Ok(reports)
 }
 
 enum SpawnOutcome {
@@ -646,11 +621,14 @@ fn install_tail(stdout: &[u8], stderr: &[u8]) -> String {
 }
 
 /// Install the declared reactor projects and their `-am` upstream
-/// closure into the probed local repository, tests skipped, from
-/// the aggregator POM at `project` (`""` is the snapshot root).
-/// `selectors` are `-pl` values relative to that directory (`"."`
-/// is the project module itself). Spawned by argv, offline, under
-/// the probed JDK; nothing is downloaded or substituted on failure.
+/// closure into a writable repository owned by this check, tests
+/// skipped, from the aggregator POM at `project` (`""` is the
+/// snapshot root). `selectors` are `-pl` values relative to that
+/// directory (`"."` is the project module itself). The trusted
+/// local repository is a read-only tail so provisioned plugins
+/// resolve offline, but candidate artifacts are never published
+/// to the shared cache. Spawned by argv, offline, under the
+/// probed JDK; nothing is downloaded or substituted on failure.
 pub fn run_reactor_install(
     toolchain: &JavaToolchain,
     snapshot_root: &Path,
@@ -716,14 +694,21 @@ pub fn run_reactor_install(
         );
         return run;
     }
+    let writable = reactor_repo(&root);
+    if let Err(reason) = reset_repo(&writable) {
+        fail(
+            &mut run,
+            format!("could not prepare isolated Maven repository: {reason}"),
+        );
+        return run;
+    }
+    let (local_repo, repo_tail) = repo_args(&writable, &[toolchain.local_repo()]);
     let mut args: Vec<OsString> = vec![
         OsString::from("-o"),
         OsString::from("-B"),
         OsString::from("-ntp"),
-        OsString::from(format!(
-            "-Dmaven.repo.local={}",
-            toolchain.local_repo().display()
-        )),
+        local_repo,
+        repo_tail,
         OsString::from("-f"),
         project_pom.as_os_str().to_os_string(),
         OsString::from("-pl"),
@@ -791,6 +776,10 @@ pub fn run_reactor_install(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "java_repo_isolation_tests.rs"]
+mod isolation_tests;
 
 #[cfg(test)]
 #[path = "java_test_tests.rs"]
