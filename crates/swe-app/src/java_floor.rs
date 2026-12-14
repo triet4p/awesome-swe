@@ -33,9 +33,7 @@ use swe_adapter::java_graph::{
     extract_graph,
 };
 use swe_adapter::java_scope::{JavaScopeResolution, load_project_model, resolve_project_scope};
-use swe_adapter::java_test::{
-    JavaTestRequest, JavaTestRun, run_reactor_install, run_surefire_collection,
-};
+use swe_adapter::java_test::{JavaTestRequest, JavaTestRun, run_surefire_collection};
 use swe_adapter::java_toolchain::{
     JavaProbeStatus, JavaToolchain, JavaToolchainError, JavaToolchainPin, parse_java_pin_lock,
 };
@@ -49,7 +47,9 @@ use swe_model::{Finding, Report, Run, RunStatus};
 use swe_policy::java_floor::{JavaFloor, evaluate_mapping, parse_policy};
 
 mod head_tree;
+mod install;
 mod mapping;
+mod native;
 
 use crate::BindingInfo;
 use crate::base_bindings::{read_regular_text, read_regular_text_optional};
@@ -62,10 +62,8 @@ const PIN_TOOL: &str = "cfg-002:java-toolchain";
 const BINDING_TOOL: &str = "java-floor:binding";
 const CYCLE_TOOL: &str = "dep-001:java-import-cycles";
 const SUPPRESSION_TOOL: &str = "sup-001:java-suppression";
-const INSTALL_TOOL: &str = "maven-install";
 const COLLECTION_TOOL: &str = "maven-surefire";
 const COLLECTION_TIMEOUT: Duration = Duration::from_secs(120);
-const INSTALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Catalog bindings for the Java axes, resolved at the base:
 /// one existing rule record per axis under the `java` language.
@@ -579,24 +577,27 @@ pub(crate) fn run_prepared(ctx: &JavaFloorContext<'_>, prepared: &PreparedFloor)
     runs.push(run);
     reasons.extend(why);
 
-    match change_content::collect(ctx.cwd, ctx.diff) {
-        Ok(content) => {
-            let (found, run, why) = suppression_leg(content.entries(), &bindings.suppression);
-            findings.extend(found);
-            runs.push(run);
-            reasons.extend(why);
-        }
-        Err(err) => {
-            let (run, why) = failed_leg(
-                SUPPRESSION_TOOL,
-                vec![bindings.suppression.rule_id.clone()],
-                Vec::new(),
-                format!("java suppression check incomplete: {err}"),
-            );
-            runs.push(run);
-            reasons.push(why);
-        }
-    }
+    let entries: Vec<change_content::ChangeContentEntry> =
+        match change_content::collect(ctx.cwd, ctx.diff) {
+            Ok(content) => {
+                let (found, run, why) = suppression_leg(content.entries(), &bindings.suppression);
+                findings.extend(found);
+                runs.push(run);
+                reasons.extend(why);
+                content.entries().to_vec()
+            }
+            Err(err) => {
+                let (run, why) = failed_leg(
+                    SUPPRESSION_TOOL,
+                    vec![bindings.suppression.rule_id.clone()],
+                    Vec::new(),
+                    format!("java suppression check incomplete: {err}"),
+                );
+                runs.push(run);
+                reasons.push(why);
+                Vec::new()
+            }
+        };
 
     let changed_paths: Vec<String> = ctx.diff.paths().map(str::to_string).collect();
     let model = load_project_model(head_root, &floor.project);
@@ -636,6 +637,11 @@ pub(crate) fn run_prepared(ctx: &JavaFloorContext<'_>, prepared: &PreparedFloor)
             pin_run.version = Some(toolchain.jdk_version().to_string());
             runs.push(pin_run);
 
+            let measured = native::run_legs(&toolchain, head_root, floor, &entries);
+            findings.extend(measured.findings);
+            runs.extend(measured.runs);
+            reasons.extend(measured.reason);
+
             if !resolution.is_completed() {
                 let detail = format!(
                     "java test collection incomplete: {}",
@@ -653,7 +659,7 @@ pub(crate) fn run_prepared(ctx: &JavaFloorContext<'_>, prepared: &PreparedFloor)
                 runs.push(run);
                 reasons.push(why);
             } else {
-                let install_failed = install_upstream(
+                let install_failed = install::install_upstream(
                     &toolchain,
                     &model,
                     &resolution,
@@ -715,69 +721,6 @@ pub(crate) fn run_prepared(ctx: &JavaFloorContext<'_>, prepared: &PreparedFloor)
         runs,
         reason: (!reasons.is_empty()).then(|| reasons.join("; ")),
     }
-}
-
-/// Install the affected reactor projects when the declared
-/// project has more than one included module; a single-module
-/// project needs no sibling resolution step. Returns whether
-/// the install failed, after recording its run.
-fn install_upstream(
-    toolchain: &JavaToolchain,
-    model: &Result<swe_adapter::java_scope::JavaProjectModel, String>,
-    resolution: &JavaScopeResolution,
-    floor: &JavaFloor,
-    head_root: &Path,
-    runs: &mut Vec<Run>,
-    reasons: &mut Vec<String>,
-) -> bool {
-    let Ok(model) = model else {
-        return false;
-    };
-    let profile_refs: Vec<&str> = floor.profiles.iter().map(String::as_str).collect();
-    if model.included_modules(&profile_refs).len() <= 1 {
-        return false;
-    }
-    let selectors: Vec<String> = resolution
-        .affected_modules
-        .iter()
-        .filter_map(|module| reactor_selector(&floor.project, module))
-        .collect();
-    if selectors.is_empty() {
-        return false;
-    }
-    let install = run_reactor_install(
-        toolchain,
-        head_root,
-        &floor.project,
-        &selectors,
-        &floor.profiles,
-        INSTALL_TIMEOUT,
-    );
-    let mut mapped = leg(
-        INSTALL_TOOL,
-        if install.is_completed() {
-            RunStatus::Completed
-        } else {
-            RunStatus::Failed
-        },
-        Vec::new(),
-    );
-    mapped.requested = resolution.requested.clone();
-    mapped.version = install.version.clone();
-    mapped.native_exit = install.native_exit;
-    if !install.is_completed() {
-        let why = format!(
-            "java reactor install incomplete ({}): {}",
-            install.status.as_str(),
-            install.reason.as_deref().unwrap_or("run did not complete")
-        );
-        mapped.reason = Some(why.clone());
-        runs.push(mapped);
-        reasons.push(why);
-        return true;
-    }
-    runs.push(mapped);
-    false
 }
 
 /// Merge the gated Java floor parts into one protected report.
