@@ -1,0 +1,44 @@
+{
+  "schema": "omp-reviewed-snapshot/v1",
+  "task_id": "R5|S1|T12|1",
+  "attempt_id": "T12-C1-R1",
+  "agent_id": "R5S1T12R1",
+  "worker_attempt_id": "T12-a1",
+  "worker_artifact_path": "artifacts/R5.S1.T12-attempt1-summary.md",
+  "report_path": "artifacts/sprint-R5.S1/T12/review-c1-r1.md",
+  "manifest_path": "artifacts/sprint-R5.S1/T12/review-c1-r1.manifest.json",
+  "snapshot": {
+    "repository": "F:/ai-ml/awesome-swe/.git",
+    "worktree": "F:/ai-ml/awesome-swe",
+    "git_c_root": "F:/ai-ml/awesome-swe",
+    "target_ref": "main",
+    "base_commit_sha": "10811f932aa950e076044b4a8338e33d5544d51deeba7ebc911bb55604c47aa4",
+    "scope": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "cd93d154c500625c35458658acb42378ba060100d8c01f5b0f12c093531847ac",
+        "worktree_raw_sha256": "efde0152995125e0849ff01e1b7ed9f76049353002fbb2587258da0f1883e001"
+      },
+      {
+        "path": "crates/swe-app/src/coverage/tests.rs",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "23819f57e9b942a02d1e3a73b3e11d905fbad3112f0fb1627ea3729e28f7119f",
+        "worktree_raw_sha256": "0dd52217ff31dc313633d4e3eb02c1f4d8773289c7dec9a8cce3e0e936e65869"
+      },
+      {
+        "path": "crates/swe-app/src/python_coverage.rs",
+        "status": "modified",
+        "base_mode": "100644",
+        "worktree_mode": "100644",
+        "base_blob_oid": "0e2a2c47c81117cc5a0c5e416ab570ea2a340831184a931029c559ab426d9f14",
+        "worktree_raw_sha256": "3977d5c0718d9314d55c8451146fb8c50b2e30916e4b6b080e25d5c1b3c10900"
+      }
+    ]
+  },
+  "snapshot_sha256": "efa33d3224ab531d5c3b8835b2c14d5bdde789f17d3e632c148d459cb9939431"
+}
