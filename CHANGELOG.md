@@ -470,3 +470,12 @@
   unbuildable-case failure, with infrastructure failure
   outranking mismatch. The `r2` aggregate keeps its eight-group
   scope and does not require the Rust toolchain.
+
+### Fixed
+
+- Fixed `doctor --coverage` stage attribution so an empty Java
+  collection no longer gaps a correctly covered Python stage row
+  when both floors share a workflow path (or the Python stage
+  lists no paths); the Java row still gaps on its own empty
+  collection, and a Python stage that truly collects zero still
+  gaps its own row.

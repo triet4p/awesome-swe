@@ -710,6 +710,37 @@ fn java_zero_stage_finding_gaps_only_java() {
         CoverageStatus::Covered
     );
 
+    // Shared workflow: listing the Java workflow path among the
+    // Python stage paths, or leaving the Python stage path list
+    // empty, still attributes the Java zero to Java only.
+    let mut shared = python_ok();
+    shared.stage_paths = vec![WORKFLOW.to_string()];
+    let evaluated = evaluate_coverage(&java_zero, &shared, &rust_ok(), &java_ok(), Vec::new());
+    assert_eq!(
+        row(&evaluated, CoverageLanguage::Python, "TST-006").status,
+        CoverageStatus::Covered,
+        "{evaluated:?}"
+    );
+    assert_eq!(
+        row(&evaluated, CoverageLanguage::Java, "TST-006").status,
+        CoverageStatus::Gap,
+        "{evaluated:?}"
+    );
+
+    let mut empty = python_ok();
+    empty.stage_paths = Vec::new();
+    let evaluated = evaluate_coverage(&java_zero, &empty, &rust_ok(), &java_ok(), Vec::new());
+    assert_eq!(
+        row(&evaluated, CoverageLanguage::Python, "TST-006").status,
+        CoverageStatus::Covered,
+        "{evaluated:?}"
+    );
+    assert_eq!(
+        row(&evaluated, CoverageLanguage::Java, "TST-006").status,
+        CoverageStatus::Gap,
+        "{evaluated:?}"
+    );
+
     // The Rust-shaped zero finding gaps Rust only, never Java.
     let rust_zero = report(
         vec![finding(

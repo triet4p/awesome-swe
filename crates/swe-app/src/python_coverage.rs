@@ -133,10 +133,15 @@ fn stage_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
     }
     // The empty-collection finding is stamped at a collected
     // stage path; scope the match to this floor's stage paths so
-    // another language's empty stage never gaps this axis.
+    // another language's empty stage never gaps this axis. The
+    // Java leg stamps its empty stage at the workflow path with
+    // a per-module message, so exclude that producer's shape
+    // explicitly: a shared workflow path (or an empty stage path
+    // list here) must not let a Java zero gap this axis.
     let zero = report.findings().iter().any(|f| {
         f.rule_id == python_floor::STAGE_RULE_ID
             && f.message.contains("collected zero")
+            && !f.message.contains("in module '")
             && (facts.stage_paths.is_empty()
                 || facts.stage_paths.iter().any(|path| path == &f.path))
     });
@@ -443,6 +448,58 @@ mod tests {
         let stage = row(&evaluated, STAGE_AXIS.id);
         assert_eq!(stage.status, CoverageStatus::Gap);
         assert!(stage.gaps.iter().any(|g| g.contains("zero")), "{stage:?}");
+    }
+
+    #[test]
+    fn java_zero_finding_never_gaps_the_python_stage() {
+        // The Java leg stamps its empty stage at the workflow
+        // path with a per-module message. Neither listing that
+        // workflow among the Python stage paths nor an empty
+        // Python stage path list may attribute it to Python.
+        let workflow = ".github/workflows/fixture-stage.yml";
+        for paths in [vec![workflow.to_string()], Vec::new()] {
+            let mut facts = facts_ok();
+            facts.stage_paths = paths;
+            let report = Report::new(
+                Some("base".to_string()),
+                Some("head".to_string()),
+                vec![finding(
+                    STAGE_AXIS.id,
+                    workflow,
+                    "declared stage \"unit\" in module 'services/api' collected zero tests",
+                )],
+                covered_report().runs().to_vec(),
+                None,
+            );
+            let evaluated = evaluate(&report, &facts);
+            assert_eq!(
+                row(&evaluated, STAGE_AXIS.id).status,
+                CoverageStatus::Covered,
+                "{evaluated:?}"
+            );
+        }
+
+        // The Python leg's own zero shape still gaps on an
+        // empty stage path list.
+        let mut facts = facts_ok();
+        facts.stage_paths = Vec::new();
+        let report = Report::new(
+            Some("base".to_string()),
+            Some("head".to_string()),
+            vec![finding(
+                STAGE_AXIS.id,
+                "tests/test_stage.txt",
+                "declared stage \"unit\" collected zero test nodes",
+            )],
+            covered_report().runs().to_vec(),
+            None,
+        );
+        let evaluated = evaluate(&report, &facts);
+        assert_eq!(
+            row(&evaluated, STAGE_AXIS.id).status,
+            CoverageStatus::Gap,
+            "{evaluated:?}"
+        );
     }
 
     #[test]
