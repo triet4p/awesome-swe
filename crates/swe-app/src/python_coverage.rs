@@ -135,13 +135,21 @@ fn stage_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
     // stage path; scope the match to this floor's stage paths so
     // another language's empty stage never gaps this axis. The
     // Java leg stamps its empty stage at the workflow path with
-    // a per-module message, so exclude that producer's shape
-    // explicitly: a shared workflow path (or an empty stage path
-    // list here) must not let a Java zero gap this axis.
+    // a per-module message and the Rust leg stamps its own at
+    // the workflow path with this leg's message shape, so
+    // exclude both producers' shapes explicitly: a shared
+    // workflow path (or an empty stage path list here) must not
+    // let another language's zero gap this axis. The stage
+    // token ties the finding to the declared stage id.
+    let stage_token = facts.stage_id.as_ref().map(|id| format!("{id:?}"));
     let zero = report.findings().iter().any(|f| {
         f.rule_id == python_floor::STAGE_RULE_ID
             && f.message.contains("collected zero")
             && !f.message.contains("in module '")
+            && facts.workflow.as_deref() != Some(f.path.as_str())
+            && stage_token
+                .as_deref()
+                .map_or(true, |token| f.message.contains(token))
             && (facts.stage_paths.is_empty()
                 || facts.stage_paths.iter().any(|path| path == &f.path))
     });
@@ -495,6 +503,56 @@ mod tests {
             None,
         );
         let evaluated = evaluate(&report, &facts);
+        assert_eq!(
+            row(&evaluated, STAGE_AXIS.id).status,
+            CoverageStatus::Gap,
+            "{evaluated:?}"
+        );
+    }
+
+    #[test]
+    fn rust_zero_finding_never_gaps_the_python_stage() {
+        // The Rust leg stamps its empty stage at the workflow
+        // path with the same message shape as Python's own
+        // zero. Neither listing that workflow among the Python
+        // stage paths nor an empty Python stage path list may
+        // attribute it to Python.
+        let workflow = ".github/workflows/fixture-stage.yml";
+        for paths in [vec![workflow.to_string()], Vec::new()] {
+            let mut facts = facts_ok();
+            facts.stage_paths = paths;
+            let report = Report::new(
+                Some("base".to_string()),
+                Some("head".to_string()),
+                vec![finding(
+                    STAGE_AXIS.id,
+                    workflow,
+                    "declared stage \"unit\" collected zero test nodes",
+                )],
+                covered_report().runs().to_vec(),
+                None,
+            );
+            let evaluated = evaluate(&report, &facts);
+            assert_eq!(
+                row(&evaluated, STAGE_AXIS.id).status,
+                CoverageStatus::Covered,
+                "{evaluated:?}"
+            );
+        }
+
+        // Python's own zero at a stage path still gaps.
+        let report = Report::new(
+            Some("base".to_string()),
+            Some("head".to_string()),
+            vec![finding(
+                STAGE_AXIS.id,
+                "tests/test_stage.txt",
+                "declared stage \"unit\" collected zero test nodes",
+            )],
+            covered_report().runs().to_vec(),
+            None,
+        );
+        let evaluated = evaluate(&report, &facts_ok());
         assert_eq!(
             row(&evaluated, STAGE_AXIS.id).status,
             CoverageStatus::Gap,

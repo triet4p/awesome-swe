@@ -490,3 +490,10 @@
   lists no paths); the Java row still gaps on its own empty
   collection, and a Python stage that truly collects zero still
   gaps its own row.
+- Fixed the same `doctor --coverage` stage attribution for an
+  empty Rust collection, which shares the Python empty-stage
+  message shape and workflow stamp: it no longer gaps a
+  correctly covered Python stage row under a shared workflow
+  path (or an empty Python stage path list), while the Rust
+  row still gaps on its own empty collection and a Python
+  stage that truly collects zero still gaps its own row.

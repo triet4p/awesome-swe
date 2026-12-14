@@ -384,6 +384,31 @@ fn empty_stage_findings_gap_only_their_own_language() {
         "{evaluated:?}"
     );
 
+    // Listing the shared workflow among the Python stage
+    // paths, or an empty Python stage path list, must not
+    // attribute the Rust zero to Python either.
+    for paths in [vec![WORKFLOW.to_string()], Vec::new()] {
+        let mut python = python_ok();
+        python.stage_paths = paths;
+        let evaluated = evaluate_coverage(
+            &rust_zero,
+            &python,
+            &rust_ok(),
+            &JavaCoverageFacts::default(),
+            Vec::new(),
+        );
+        assert_eq!(
+            row(&evaluated, CoverageLanguage::Rust, "TST-006").status,
+            CoverageStatus::Gap,
+            "{evaluated:?}"
+        );
+        assert_eq!(
+            row(&evaluated, CoverageLanguage::Python, "TST-006").status,
+            CoverageStatus::Covered,
+            "{evaluated:?}"
+        );
+    }
+
     let python_zero = report(
         vec![finding(
             "TST-006",
