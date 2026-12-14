@@ -846,8 +846,20 @@ collection, a compile-blocked (unobservable) collection,
 broad and near-miss suppression, stage-mapping drift,
 incomplete graph extraction, pin drift, missing-JDK and
 missing-Maven children, a head-side pin edit, and a head-only
-declaration gaining no legs, plus doctor clean,
-failing-covered, zero-gap, and undeclared pairs. It needs
+declaration gaining no legs, independent native probe heads
+for formatter drift, a plain `javac` error, and an
+Error Prone-only diagnostic over a javac-accepted source
+(each judged at its true `0`/`1`/`2` exit beside a clean
+control and a wrong-formatter-pin gap), plus doctor clean,
+failing-covered, zero-gap, and undeclared pairs. One joint
+fixture base declares the Python, Rust, and Java floors
+under a single policy: a single `doctor --coverage` report
+over one clean head touching all three languages must exit
+`0` with every language/axis row covered, and a head whose
+Java stage collects zero tests — while its Java still
+compiles and formats clean — must exit `2` with only the
+Java stage row gapped and the Python and Rust rows covered.
+It needs
 Git, the pinned Ruff first on `PATH` with a wrong-version
 Ruff through `AW_SWE_TEST_WRONG_RUFF` (the shared harness
 counter-proof), and the Java toolchain pinned by

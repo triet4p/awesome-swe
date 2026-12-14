@@ -28,8 +28,19 @@
   suppression, stage-mapping drift, incomplete graph
   extraction, pin drift, missing-JDK and missing-Maven
   children, a head-side pin edit, and a head-only declaration
-  gaining no legs, plus doctor clean, failing-covered,
-  zero-gap, and undeclared pairs. Exit is `0` when every case
+  gaining no legs, independent native probe heads for formatter
+  drift, a plain `javac` error, and an Error Prone-only
+  diagnostic over a javac-accepted source — each judged at its
+  true `0`/`1`/`2` exit beside a clean control and a
+  wrong-formatter-pin gap — plus doctor clean, failing-covered,
+  zero-gap, and undeclared pairs. One joint fixture base
+  declares the Python, Rust, and Java floors under a single
+  policy and proves one real `doctor --coverage` report over a
+  clean three-language head exiting `0` with every
+  language/axis row covered, and a zero-collecting Java stage
+  (over Java that still compiles and formats clean) exiting
+  `2` with only the Java stage row gapped while Python and
+  Rust stay covered. Exit is `0` when every case
   matched, `1` on evidence mismatch attributed to its case,
   and `2` on preflight, build, or unbuildable-case failure
   (including an unresolvable pinned Java toolchain), with
