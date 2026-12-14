@@ -424,6 +424,101 @@ fn real_format_compile_and_error_prone_cases_leave_source_unchanged() {
 }
 
 #[test]
+fn real_error_prone_method_invocations_complete_without_launcher_crash() {
+    let toolchain = verified_toolchain();
+    let mut snapshot = TestSnapshot {
+        root: unique_temp_dir("java ep invocations"),
+        files: BTreeMap::new(),
+    };
+    snapshot.write(
+        "Support.java",
+        "package demo;\n\nfinal class Support {\n  static int value() {\n    return 41;\n  }\n}\n",
+    );
+    // A static call into another compiled source is the AST shape
+    // Error Prone visits through visitMethodInvocation; this used
+    // to crash the pinned launcher on an unexported javac.model.
+    snapshot.write(
+        "Invocations.java",
+        "package demo;\n\nclass Invocations {\n  static int render() {\n    return Support.value() + 1;\n  }\n}\n",
+    );
+    // Same method-invocation shape carrying an Error-Prone-only
+    // finding that the plain compiler accepts.
+    snapshot.write(
+        "EpInvocation.java",
+        "package demo;\n\nclass EpInvocation {\n  static int f() {\n    new IllegalStateException(\"boom\");\n    return Support.value() + 1;\n  }\n}\n",
+    );
+    let before = snapshot.observe();
+    let out_plain = unique_temp_dir("java-ep-inv-plain");
+    let out_ep = unique_temp_dir("java-ep-inv-ep");
+
+    // javac accepts all three sources; the finding below is
+    // Error-Prone-only, not a compiler error.
+    let plain = run_javac(
+        &toolchain,
+        &snapshot.root,
+        &[
+            PathBuf::from("Support.java"),
+            PathBuf::from("Invocations.java"),
+            PathBuf::from("EpInvocation.java"),
+        ],
+        &out_plain,
+    );
+    assert_eq!(plain.status, JavaNativeRunStatus::Completed, "{plain:?}");
+    assert_eq!(plain.native_exit, Some(0), "{plain:?}");
+    assert!(
+        plain.diagnostics.iter().all(|d| d.severity != "error"),
+        "{plain:?}"
+    );
+
+    // Clean method-invocation source: the pinned launcher must
+    // complete with exit 0, not crash with exit 4 /
+    // IllegalAccessError over an unexported javac.model package.
+    let clean = run_error_prone(
+        &toolchain,
+        &snapshot.root,
+        &[
+            PathBuf::from("Support.java"),
+            PathBuf::from("Invocations.java"),
+        ],
+        &out_ep,
+    );
+    assert_eq!(clean.status, JavaNativeRunStatus::Completed, "{clean:?}");
+    assert_eq!(clean.native_exit, Some(0), "{clean:?}");
+    assert!(clean.diagnostics.is_empty(), "{clean:?}");
+    assert!(out_ep.join("demo/Invocations.class").is_file());
+
+    // The same machinery still reports an Error-Prone-only finding
+    // with its source location instead of hiding it behind a crash.
+    let finding = run_error_prone(
+        &toolchain,
+        &snapshot.root,
+        &[
+            PathBuf::from("Support.java"),
+            PathBuf::from("EpInvocation.java"),
+        ],
+        &out_ep,
+    );
+    assert_eq!(
+        finding.status,
+        JavaNativeRunStatus::Completed,
+        "{finding:?}"
+    );
+    assert_eq!(finding.native_exit, Some(1), "{finding:?}");
+    let dead = finding
+        .diagnostics
+        .iter()
+        .find(|d| d.code.as_deref() == Some("DeadException"))
+        .expect("Error-Prone-only DeadException finding");
+    assert_eq!(dead.severity, "error");
+    assert_eq!(dead.path, "EpInvocation.java");
+    assert_eq!(dead.line, 5);
+
+    assert_eq!(snapshot.observe(), before);
+    let _ = fs::remove_dir_all(&out_plain);
+    let _ = fs::remove_dir_all(&out_ep);
+}
+
+#[test]
 fn real_compile_rejects_output_inside_snapshot_before_spawning() {
     let toolchain = verified_toolchain();
     let mut snapshot = TestSnapshot {

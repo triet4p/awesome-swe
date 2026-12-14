@@ -53,6 +53,10 @@ const JAVAC_EXPORTS: &[&str] = &[
     "code",
     "comp",
     "main",
+    // Error Prone's ASTHelpersSuggestions reads JavacElements
+    // while scanning method invocations, so the model package
+    // must be exported too.
+    "model",
     "processing",
     "jvm",
 ];
