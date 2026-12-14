@@ -1,0 +1,19 @@
+{
+  "schema": "omp-reviewed-snapshot/v1",
+  "task_id": "R5|S1|T13|1",
+  "attempt_id": "T13-C1-R1",
+  "agent_id": "R5S1T13R1",
+  "worker_attempt_id": "T13-a1",
+  "worker_artifact_path": "artifacts/R5.S1.T13-attempt1-summary.md",
+  "report_path": "artifacts/sprint-R5.S1/T13/review-c1-r1.md",
+  "manifest_path": "artifacts/sprint-R5.S1/T13/review-c1-r1.manifest.json",
+  "snapshot": {
+    "repository": "F:/ai-ml/awesome-swe/.git",
+    "worktree": "F:/ai-ml/awesome-swe",
+    "git_c_root": "F:/ai-ml/awesome-swe",
+    "target_ref": "main",
+    "base_commit_sha": "6e562ce989f0922bab6281c4f10c3f3acc48a713386ed992da6828f6988df7e8",
+    "scope": []
+  },
+  "snapshot_sha256": "69b6f0e59f6549259eae97a3f995fb5d220f1faec3fd8ec3ac20bd73fd7c8314"
+}
