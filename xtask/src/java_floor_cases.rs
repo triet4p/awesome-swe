@@ -70,8 +70,8 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     let util_java = text("fixtures/java-floor/base/src/main/java/com/example/util/Util.java")?;
     let note_util = mutate(
         &util_java,
-        "        return 1;\n",
-        "        // fixture note\n        return 1;\n",
+        "    return 1;\n",
+        "    // fixture note\n    return 1;\n",
         "base Util.java body",
     )?;
     let cycle_util = bytes("fixtures/java-floor/red/src/main/java/com/example/util/Util.java")?;
@@ -86,11 +86,11 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
          \n\
          // @SuppressWarnings(\"all\") in a comment is only text\n\
          public final class Api {\n\
-         \x20   @SuppressWarnings(\"unchecked\")\n\
-         \x20   public static int value() {\n\
-         \x20       String sample = \"@SuppressWarnings(\\\"all\\\")\";\n\
-         \x20       return Core.value() + 1 + sample.length() * 0;\n\
-         \x20   }\n\
+         \x20 @SuppressWarnings(\"unchecked\")\n\
+         \x20 public static int value() {\n\
+         \x20\x20\x20 String sample = \"@SuppressWarnings(\\\"all\\\")\";\n\
+         \x20\x20\x20 return Core.value() + 1 + sample.length() * 0;\n\
+         \x20 }\n\
          }\n",
         "base Api.java whole text",
     )?;
@@ -103,8 +103,8 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     )?;
     let zero_test = mutate(
         &zero_test,
-        "    @Test\n",
-        "    @Test\n    @Disabled(\"fixture zero\")\n",
+        "  @Test\n",
+        "  @Test\n  @Disabled(\"fixture zero\")\n",
         "base test annotation",
     )?;
     let failing_test = mutate(
@@ -616,8 +616,9 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     }
 
     // Coverage through the real doctor command over the clean
-    // pair: three Java rows, every axis covered over its
-    // non-empty requested set.
+    // pair: the three Java rows, every axis covered over its
+    // non-empty requested set. Release-level three-language
+    // proof lives in the joint cases below.
     let out = doctor_coverage_at(services, &repo, &base, &clean_head, &[])?;
     suite.expect_exit("doctor-clean-exit", out.exit, 0, &out.combined());
     if let Some(report) = parse_json(suite, "doctor-clean", &out.stdout) {
@@ -628,16 +629,6 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
                 "expected coverage exit_code 0; got {}",
                 report.get("exit_code").cloned().unwrap_or(Value::Null)
             ),
-        );
-        let rows = report
-            .get("rows")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        suite.check(
-            "doctor-clean-row-count",
-            rows.len() == 3,
-            &format!("expected exactly the three Java rows; rows: {rows:?}"),
         );
         assert_java_row_covered(
             suite,
@@ -719,6 +710,8 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
             &format!("expected no coverage rows; rows: {rows:?}"),
         );
     }
+
+    crate::java_floor_joint_cases::run_cases(suite, services, &repo, &base)?;
 
     let mut fixtures_after: Vec<Vec<u8>> = Vec::new();
     for rel in fixture_rels {

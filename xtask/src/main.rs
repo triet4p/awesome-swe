@@ -6,6 +6,7 @@ mod edge_policy;
 mod edge_policy_cases;
 mod java_floor;
 mod java_floor_cases;
+mod java_floor_joint_cases;
 mod pilot;
 mod pilot_policy;
 mod pilot_policy_cases;

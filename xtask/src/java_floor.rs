@@ -14,7 +14,11 @@
 //! its exit code plus the JSON evidence: exact findings, run
 //! statuses, versions, requested/covered scope, and coverage
 //! rows. A head that declares a floor the base does not gains
-//! no Java legs.
+//! no Java legs. Independent native heads over a probe source
+//! root outside the Maven compile roots prove the formatter,
+//! `javac`, and Error Prone legs by their true child exit, and
+//! one joint Python/Rust/Java base proves a single doctor
+//! report carrying every language's covered axes.
 //!
 //! Exit codes: 0 when every assertion matched, 1 when the
 //! binary ran but its exit or payload mismatched, 2 when a
@@ -152,6 +156,44 @@ pub(crate) fn write_java_floor_base(services: &Services, repo: &GitRepo) -> Resu
     repo.write(
         ".swe/policy.toml",
         &tracked(services, "fixtures/java-floor/base/.swe/policy.toml")?,
+    )?;
+    repo.write(
+        "tools/java-floor.lock",
+        &tracked(services, "tools/java-floor.lock")?,
+    )?;
+    repo.write(
+        ".github/workflows/fixture-java-stage.yml",
+        &tracked(
+            services,
+            "fixtures/java-floor/base/.github/workflows/fixture-java-stage.yml",
+        )?,
+    )?;
+    repo.write(
+        "pom.xml",
+        &tracked(services, "fixtures/java-floor/base/pom.xml")?,
+    )?;
+    for rel in BASE_FILES {
+        repo.write(
+            rel,
+            &tracked(services, &format!("fixtures/java-floor/base/{rel}"))?,
+        )?;
+    }
+    Ok(())
+}
+
+/// Build the joint fixture base in `repo`: the Python+Rust
+/// floor background (tracked catalog and pins, both fixture
+/// workflows, the import-graph modules, the green Python and
+/// Rust stage backgrounds), then the three-language
+/// `.swe/policy.toml` declaring the Python, Rust, and Java
+/// floors under one base policy, the Java pin lock, the Java
+/// fixture workflow on its own path, the root POM, and the
+/// tracked Java sources beside the Python and Rust trees.
+pub(crate) fn write_joint_floor_base(services: &Services, repo: &GitRepo) -> Result<(), String> {
+    crate::rust_floor::write_rust_floor_base(services, repo)?;
+    repo.write(
+        ".swe/policy.toml",
+        &tracked(services, "fixtures/java-floor/joint/base/.swe/policy.toml")?,
     )?;
     repo.write(
         "tools/java-floor.lock",
