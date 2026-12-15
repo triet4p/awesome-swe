@@ -701,7 +701,7 @@ fn build_workspace(
         }
     }
     let workspace_root = &payload.workspace_root;
-    if !roots_match(&workspace_root, snapshot_root) {
+    if !roots_match(workspace_root, snapshot_root) {
         return Err(unknown_scope(format!(
             "cargo metadata workspace root '{workspace_root}' is not the snapshot \
              root '{}'; the requested scope is unknown",

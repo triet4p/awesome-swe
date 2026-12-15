@@ -27,7 +27,7 @@
 
 use std::path::Path;
 
-use swe_check::seam::{SeamBinding, SeamFinding, SeamFindingKind, check_seam};
+use swe_check::seam::{SeamBinding, SeamFinding, check_seam};
 use swe_model::seam::Seam;
 use swe_policy::scope::{ScopeExtension, ScopeManifest, glob_matches, parse_seam_for_uc};
 

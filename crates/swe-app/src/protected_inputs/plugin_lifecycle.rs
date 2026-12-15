@@ -384,18 +384,18 @@ pub(crate) fn python_imports(content: &[u8]) -> Vec<String> {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("import ") {
             for part in rest.split(',') {
-                if let Some(name) = part.trim().split_whitespace().next()
+                if let Some(name) = part.split_whitespace().next()
                     && !name.is_empty()
                 {
                     imports.insert(name.to_string());
                 }
             }
-        } else if let Some(rest) = trimmed.strip_prefix("from ") {
-            if let Some(name) = rest.split_whitespace().next() {
-                let module = name.trim_start_matches('.');
-                if !module.is_empty() {
-                    imports.insert(module.to_string());
-                }
+        } else if let Some(rest) = trimmed.strip_prefix("from ")
+            && let Some(name) = rest.split_whitespace().next()
+        {
+            let module = name.trim_start_matches('.');
+            if !module.is_empty() {
+                imports.insert(module.to_string());
             }
         }
     }

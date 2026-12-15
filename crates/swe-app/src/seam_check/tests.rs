@@ -4,6 +4,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use swe_check::seam::SeamFindingKind;
 use swe_model::Verdict;
 use swe_policy::scope::{ScopeExtension, plan_section_hash, seam_to_toml_string};
 

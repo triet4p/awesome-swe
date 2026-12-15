@@ -338,13 +338,11 @@ pub fn index_modules(graph_roots: &[&str], files: &[ModuleSource<'_>]) -> Result
         }
         modules.insert(module.clone(), source.path.to_string());
         *files_per_root.entry(root.clone()).or_default() += 1;
-        if segments.is_empty() {
-            if !root_files.insert(root.clone()) {
-                return Err(unsupported_layout(
-                    source.path,
-                    "multiple root files for one graph root",
-                ));
-            }
+        if segments.is_empty() && !root_files.insert(root.clone()) {
+            return Err(unsupported_layout(
+                source.path,
+                "multiple root files for one graph root",
+            ));
         }
         parsed_inputs.push((
             root.clone(),
@@ -473,6 +471,9 @@ pub fn index_modules(graph_roots: &[&str], files: &[ModuleSource<'_>]) -> Result
     })
 }
 
+/// 1-based `(line, column, end_line, end_column)` span of a resolved import.
+type Span = (u32, u32, u32, u32);
+
 /// Resolve one `use` leaf: `Ok(None)` for an external import, an
 /// error when a `super::` chain escapes the graph root.
 fn resolve_use(
@@ -480,7 +481,7 @@ fn resolve_use(
     file: &ParsedFile,
     root_segments: &[String],
     modules: &BTreeMap<String, String>,
-) -> Result<Option<(String, (u32, u32, u32, u32))>> {
+) -> Result<Option<(String, Span)>> {
     let segments: Vec<String> = raw.segments.iter().map(|(name, _)| name.clone()).collect();
     let mut absolute: Vec<String> = match segments.first().map(String::as_str) {
         Some("crate") => {

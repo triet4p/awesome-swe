@@ -110,7 +110,7 @@ fn valid_small_workspace_completes() {
     assert_eq!(solo.name, "solo");
     assert!(solo.is_workspace_member);
     let impact = workspace.impact_for_manifest_paths(&["Cargo.toml"]);
-    assert_eq!(impact.seeds, [solo_id.clone()]);
+    assert_eq!(impact.seeds, std::slice::from_ref(&solo_id));
     assert_eq!(impact.affected, [solo_id]);
     assert_eq!(impact.affected_members, ["Cargo.toml"]);
     assert!(impact.unresolved.is_empty());
@@ -167,9 +167,9 @@ fn optional_feature_controls_coverage_and_impact() {
         .package_by_id(&pkg_id(&root, "alpha", ALPHA))
         .unwrap();
     assert_eq!(alpha.features, ["beta", "default", "extra"]);
-    assert_eq!(alpha.dependencies, [beta_id.clone()]);
+    assert_eq!(alpha.dependencies, std::slice::from_ref(&beta_id));
     let impact = workspace.impact_for_package_ids(&[&beta_id]);
-    assert_eq!(impact.seeds, [beta_id.clone()]);
+    assert_eq!(impact.seeds, std::slice::from_ref(&beta_id));
     assert_eq!(
         names(&run, &impact.affected),
         BTreeSet::from(["alpha".to_string(), "beta".to_string()])
@@ -350,7 +350,8 @@ fn real_fixture_end_to_end() {
         ]
     );
 
-    let missing = run_with_path_entries(&[root.clone()], "1.100.0", &root, &extra_scope);
+    let missing =
+        run_with_path_entries(std::slice::from_ref(&root), "1.100.0", &root, &extra_scope);
     assert_eq!(missing.status, RustMetadataRunStatus::MissingTool);
     let wrong = run_with_path_entries(&entries, "0.0.0-nonexistent", &root, &extra_scope);
     assert_eq!(

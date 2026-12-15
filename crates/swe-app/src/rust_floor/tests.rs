@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use swe_adapter::cargo_test::CargoTestTarget;
 use swe_adapter::rust_metadata::RustMetadataRunStatus;
+use swe_context::git;
 use swe_model::Verdict;
 
 fn binding(rule_id: &str) -> BindingInfo {

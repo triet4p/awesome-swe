@@ -284,7 +284,9 @@ fn bundle_relative_path(raw: &str) -> Result<(String, PathBuf), InstallError> {
 /// Writer-side bundle validation: version present, inventory
 /// non-empty, every path bundle-relative and unique. Returns the
 /// normalized `(display path, relative path, bytes)` triples.
-fn validate_bundle(bundle: &Bundle) -> Result<Vec<(String, PathBuf, &[u8])>, InstallError> {
+type BundleFiles<'a> = Vec<(String, PathBuf, &'a [u8])>;
+
+fn validate_bundle(bundle: &Bundle) -> Result<BundleFiles<'_>, InstallError> {
     if bundle.version.trim().is_empty() {
         return Err(InstallError::InvalidBundle(
             "bundle version is empty".to_string(),

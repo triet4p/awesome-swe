@@ -472,32 +472,32 @@ fn rust_stage_gaps(
             }
         }
     }
-    if !matches!(rust.stage_mapping, Some(MappingFact::Incomplete(_))) {
-        if let Some(reason) = report.reason() {
-            let mut remaining = reason.to_string();
-            if let Some(MappingFact::Incomplete(detail)) = &python.stage_mapping {
-                let segment = format!("stage mapping incomplete: {detail}");
-                if let Some(at) = remaining.find(&segment) {
-                    remaining.replace_range(at..at + segment.len(), "");
-                }
+    if !matches!(rust.stage_mapping, Some(MappingFact::Incomplete(_)))
+        && let Some(reason) = report.reason()
+    {
+        let mut remaining = reason.to_string();
+        if let Some(MappingFact::Incomplete(detail)) = &python.stage_mapping {
+            let segment = format!("stage mapping incomplete: {detail}");
+            if let Some(at) = remaining.find(&segment) {
+                remaining.replace_range(at..at + segment.len(), "");
             }
-            if let Some(MappingFact::Incomplete(detail)) = &cpp.stage_mapping {
-                let segment = format!("stage mapping incomplete: {detail}");
-                if let Some(at) = remaining.find(&segment) {
-                    remaining.replace_range(at..at + segment.len(), "");
-                }
+        }
+        if let Some(MappingFact::Incomplete(detail)) = &cpp.stage_mapping {
+            let segment = format!("stage mapping incomplete: {detail}");
+            if let Some(at) = remaining.find(&segment) {
+                remaining.replace_range(at..at + segment.len(), "");
             }
-            if let Some(at) = remaining.find("stage mapping incomplete:") {
-                let tail = &remaining[at..];
-                let detail = tail
-                    .split(';')
-                    .next()
-                    .unwrap_or(tail)
-                    .trim()
-                    .trim_start_matches("stage mapping incomplete:")
-                    .trim();
-                gaps.push(format!("stage mapping incomplete: {detail}"));
-            }
+        }
+        if let Some(at) = remaining.find("stage mapping incomplete:") {
+            let tail = &remaining[at..];
+            let detail = tail
+                .split(';')
+                .next()
+                .unwrap_or(tail)
+                .trim()
+                .trim_start_matches("stage mapping incomplete:")
+                .trim();
+            gaps.push(format!("stage mapping incomplete: {detail}"));
         }
     }
     gaps
@@ -671,13 +671,13 @@ pub(crate) fn load_axis_binding(
             record.id
         ));
     }
-    if let Some(expected) = verifier {
-        if record.verifier != expected {
-            return invalid(format!(
-                "catalog record at base has verifier {:?}, expected {expected:?}",
-                record.verifier
-            ));
-        }
+    if let Some(expected) = verifier
+        && record.verifier != expected
+    {
+        return invalid(format!(
+            "catalog record at base has verifier {:?}, expected {expected:?}",
+            record.verifier
+        ));
     }
     if record.status != Status::Active {
         return invalid(format!(

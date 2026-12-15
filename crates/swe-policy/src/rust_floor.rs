@@ -210,10 +210,10 @@ fn validate_floor(floor: &RustFloor) -> Result<(), RustFloorError> {
             return bad(format!("duplicate feature {feature:?}"));
         }
     }
-    if let Some(target) = &floor.target {
-        if !is_target_triple(target) {
-            return bad(format!("target {target:?} is not a target triple"));
-        }
+    if let Some(target) = &floor.target
+        && !is_target_triple(target)
+    {
+        return bad(format!("target {target:?} is not a target triple"));
     }
     Ok(())
 }

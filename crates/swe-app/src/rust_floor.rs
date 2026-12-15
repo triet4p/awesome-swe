@@ -33,7 +33,7 @@ use swe_check::import_cycles::{ImportCycleBinding, ImportEdge};
 use swe_check::rust_suppression::{RustSuppressionBinding, check as check_rust_suppression};
 use swe_check::suppression::ChangedLineRange;
 use swe_context::change_content::{self, ChangeContentEntry};
-use swe_context::git::{self, Changeset};
+use swe_context::git::Changeset;
 use swe_context::rust_imports::{self as rust_graph, ModuleEdge as RustModuleEdge};
 use swe_context::scope_diff::ScopeDiff;
 use swe_model::{Finding, Report, Run, RunStatus};

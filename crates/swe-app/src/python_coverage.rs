@@ -151,7 +151,7 @@ fn stage_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
             && facts.workflow.as_deref() != Some(f.path.as_str())
             && stage_token
                 .as_deref()
-                .map_or(true, |token| f.message.contains(token))
+                .is_none_or(|token| f.message.contains(token))
             && (facts.stage_paths.is_empty()
                 || facts.stage_paths.iter().any(|path| path == &f.path))
     });
