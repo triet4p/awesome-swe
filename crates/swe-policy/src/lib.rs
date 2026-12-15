@@ -1,6 +1,7 @@
 //! Bindings, baseline, exceptions, and scope for the workspace.
 
 pub mod change_hygiene;
+pub mod cpp_floor;
 pub mod edge_policy;
 pub mod exceptions;
 pub mod java_floor;
