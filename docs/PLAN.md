@@ -47,7 +47,7 @@ Rust phải qua cùng ba trục core; một task có UC đã khai không đượ
 Một convention của project có thể chặn merge mà không rebuild host; candidate không được tự thay verifier. CLI cài sáu skill có trigger cụ thể và lệnh kiểm cuối; kết quả chỉ chứng minh predicate mà gate quan sát, không thay phán quyết review.
 
 - **Exit:** `cargo xtask release-check r4`. Chạy plugin mẫu bằng host đã build: tên `@tool` trùng với tên ở file không đổi ⇒ `1` với đúng namespace; tên hợp lệ ⇒ `0`. PR đổi manifest, rule hoặc code plugin: vẫn chạy bản từ base và báo `CFG-001`; plugin chỉ có ở head không được thực thi. Với binding required, schema sai, timeout, rule không khai, thiếu run hoặc sai major ⇒ `2` kèm lý do; ca ghi file bị `aw-swe plugin test` từ chối. Host mới chạy được cả template cũ đã check-in. Trong home cô lập, `aw-swe skills install` cài đúng bundle offline vào `~/.agents/skills`; `--source` dùng bundle được chỉ định, marker khớp version/hash và `aw-swe skills status` nhận ra file đã sửa sau cài.
-- **Ca skill trong cùng lệnh:** Bundle mặc định đã cài phải chứa đủ đúng sáu file theo R4.S3; từng file có trigger cụ thể và kết thúc bằng `aw-swe check --changed` theo `40` §3. `aw-swe skills status` phải báo hash khớp cho cả sáu file ngay sau cài và báo drift đúng file khi fixture sửa tay một skill. Bundle rỗng, thiếu file, thiếu lệnh cuối hoặc không phát hiện drift ⇒ không đạt R4.
+- **Ca skill trong cùng lệnh:** Bundle mặc định đã cài phải chứa đủ đúng sáu file theo R4.S3; từng file có trigger cụ thể và kết thúc bằng `aw-swe check --changed "$base"` (kèm preamble đặt `base`) theo `40` §3. `aw-swe skills status` phải báo hash khớp cho cả sáu file ngay sau cài và báo drift đúng file khi fixture sửa tay một skill. Bundle rỗng, thiếu file, thiếu lệnh cuối hoặc không phát hiện drift ⇒ không đạt R4.
 - **ID:** kế thừa R3; mở rộng `CFG-001` sang plugin; ship skill cho `DEP-006`, `DEP-007`, `TST-003`, `TST-005`, `DOC-002`, `DOC-004` mà không bind thành gate. Protocol v1 và phân phối skill theo `70` §0, §4, §7, không gán ID mới.
 - **Core floor:** Python, Rust.
 - **Trước R5:** đã có đường riêng cho vocabulary/framework để adapter Java giữ phần core ở graph/stage/suppression, không đưa convention riêng vào catalog chung.
@@ -56,10 +56,13 @@ Một convention của project có thể chặn merge mà không rebuild host; c
 
 Java chặn cycle theo graph khai báo, stage test cấu hình nhưng thu thập rỗng và suppression rộng; không mượn kết quả compile xanh làm bằng chứng coverage.
 
+- **Trạng thái: DONE.** [R5-DEEP-A5 PASS](../artifacts/deep-review-R5/R5-deep-a5.md); exit chain tip `4bb786a7`. [Bàn giao R5.S1](plan/R5.S1.md#dependencies-và-bàn-giao) chuyển sang R6 với contract coverage theo build/project unit, required incomplete/gap và prepared-group composition đã chứng minh.
+
 - **Exit:** `cargo xtask release-check r5`. Ma trận đủ Python, Rust, Java. Fixture Java: cạnh mới tạo cycle ở package/slice đã khai, stage Surefire thu thập zero và `@SuppressWarnings("all")` lần lượt ⇒ `1`; ca lân cận hợp lệ ⇒ `0`. Thiếu JDK hoặc Maven ở lượt required ⇒ `2`. Không tính graph class/package là bằng chứng đã kiểm boundary file-level.
 - **ID:** kế thừa R4; bind `DEP-001`, `TST-006`, `SUP-001` cho Java; pin invocation theo `CFG-002`.
 - **Core floor:** Python, Rust, Java.
 - **Trước R6:** chuẩn hoá việc báo coverage theo đơn vị build/project trước khi thêm extraction phụ thuộc compilation database của C++.
+- **Kế hoạch:** [R5.S1](plan/R5.S1.md) — activation `java-floor`, sau đó cutover `r5` trên các gate kế thừa từ R4.
 
 ### R6 — C++ có core floor, hoàn tất floor v1
 
@@ -68,6 +71,7 @@ C++ chặn hồi quy trong include graph đã khai, stage test rỗng và NOLINT
 - **Exit:** `cargo xtask release-check r6`. Ma trận đủ bốn hàng. Fixture C++ có include guard để phân biệt cycle graph với compile lỗi: cạnh mới tạo cycle ⇒ `1` kèm cycle path; CTest thu thập zero ở stage bắt buộc và `NOLINT` trần lần lượt ⇒ `1`; ca hợp lệ ⇒ `0`. Compilation database thiếu hoặc không dùng được ở lượt required ⇒ `2`, không fallback sang coverage hẹp rồi báo pass.
 - **ID:** kế thừa R5; bind `DEP-001`, `TST-006`, `SUP-001` cho C++; pin invocation theo `CFG-002`. `DEP-008` nếu đo trong audit chỉ là ứng viên ratchet; không thêm blocker hay claim đã bind nếu chưa có binding/fixture.
 - **Core floor:** Python, Rust, Java, C++.
+- **Kế hoạch:** [R6.S1](plan/R6.S1.md) — nền compilation database/toolchain riêng → activation `cpp-floor` → cutover `r6` trên các nhóm R5; [R6.S2](plan/R6.S2.md) — audit cắt được, không là điều kiện của floor hay của R5 đã đóng.
 - **Sau R6:** không có release tiếp trong horizon v1. Chưa nâng audit thành gate nếu chưa có regression cụ thể, ngưỡng từ ít nhất hai repo độc lập và ratchet thay cho ngưỡng tuyệt đối.
 
 ## B. Sprints theo milestone
@@ -103,29 +107,29 @@ CI cache tải Cargo theo OS/arch, Rust pin và `Cargo.lock`; native cache theo 
 
 | Sprint | Mục tiêu | Deliverable | ID | Chặn release |
 |---|---|---|---|---|
-| R3.S1 | Đưa Rust lên core floor ở đơn vị crate và vùng phụ thuộc bị ảnh hưởng. | `cargo xtask release-check rust-floor` — `cargo fmt`, Clippy/rustc, Cargo test, graph import module khai báo, fixture metadata/feature set và `doctor --coverage`. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
-| R3.S2 | Cưỡng chế seam theo UC đã khai mà không thay quyền duyệt scope. | `cargo xtask release-check seam` — bao `aw-swe scope seam derive --uc add-parser-variant --from main..HEAD` và check shared diff, deny/exclude, thiếu seam, nới seam có lý do. | `SCP-004` | Gate |
+| [R3.S1](plan/R3.S1.md) | Đưa Rust lên core floor ở đơn vị crate và vùng phụ thuộc bị ảnh hưởng. `done (9/9, batch 36f7f41)` | `cargo xtask release-check rust-floor` — `cargo fmt`, Clippy/rustc, Cargo test, graph import module khai báo, fixture metadata/feature set và `doctor --coverage`. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
+| [R3.S2](plan/R3.S2.md) | Cưỡng chế seam theo UC đã khai mà không thay quyền duyệt scope. `done (7/7, batch f6b157b + cutover ce7db8c)` | `cargo xtask release-check seam` — bao `aw-swe scope seam derive --uc add-parser-variant --from main..HEAD` và check shared diff, deny/exclude, thiếu seam, nới seam có lý do. | `SCP-004` | Gate |
 
 ### R4
 
 | Sprint | Mục tiêu | Deliverable | ID | Chặn release |
 |---|---|---|---|---|
-| R4.S1 | Cho host cưỡng chế convention riêng qua protocol v1 mà plugin không tự quyết policy, scope hay verdict. | `cargo xtask release-check plugin-v1` — plugin mẫu `plugins/acme-tools/` theo `75`, schema `schema/{context,result}.schema.json`, fixture `aw-swe plugin test` và load manifest/rule/code từ base; host validate output/runs, ghi severity theo policy và không hứa sandbox v1. | `CFG-001` | Gate |
-| R4.S2 | Phân phối cùng bản skill với binary để agent biết gọi và đọc gate. | `cargo xtask release-check skills-install` — kiểm `aw-swe skills install` nhúng/offline vào `~/.agents/skills`, `--source` override và `aw-swe skills status` đọc `.aw-swe-skills.json`, trong home fixture. | `infra` | Gate |
-| R4.S3 | Viết sáu skill theo trigger để agent kiểm phần quan sát được trước khi chuyển phần phán đoán cho reviewer. | `skills/<id>.md` — đúng sáu file tương ứng; mỗi file có trigger cụ thể và kết thúc bằng `aw-swe check --changed` theo `40` §3; `cargo xtask release-check skills-content` kiểm bundle sau cài, hash khớp và drift khi sửa tay. | `DEP-006`, `DEP-007`, `TST-003`, `TST-005`, `DOC-002`, `DOC-004` (skill, không bind) | Gate |
+| [R4.S1](plan/R4.S1.md) | Cho host cưỡng chế convention riêng qua protocol v1 mà plugin không tự quyết policy, scope hay verdict. | `cargo xtask release-check plugin-v1` — plugin mẫu `plugins/acme-tools/` theo `75`, schema `schema/{context,result}.schema.json`, fixture `aw-swe plugin test` và load manifest/rule/code từ base; host validate output/runs, ghi severity theo policy và không hứa sandbox v1. | `CFG-001` | Gate |
+| [R4.S2](plan/R4.S2.md) | Phân phối cùng bản skill với binary để agent biết gọi và đọc gate. | `cargo xtask release-check skills-install` — kiểm `aw-swe skills install` nhúng/offline vào `~/.agents/skills`, `--source` override và `aw-swe skills status` đọc `.aw-swe-skills.json`, trong home fixture. | `infra` | Gate |
+| [R4.S3](plan/R4.S3.md) | Viết sáu skill theo trigger để agent kiểm phần quan sát được trước khi chuyển phần phán đoán cho reviewer. | `skills/<id>.md` — đúng sáu file tương ứng; mỗi file có trigger cụ thể và kết thúc bằng `aw-swe check --changed "$base"` (kèm preamble đặt `base`) theo `40` §3; `cargo xtask release-check skills-content` kiểm bundle sau cài, hash khớp và drift khi sửa tay. | `DEP-006`, `DEP-007`, `TST-003`, `TST-005`, `DOC-002`, `DOC-004` (skill, không bind) | Gate |
 
 ### R5
 
 | Sprint | Mục tiêu | Deliverable | ID | Chặn release |
 |---|---|---|---|---|
-| R5.S1 | Đưa Java lên core floor ở bề mặt build và package/slice khai báo. | `cargo xtask release-check java-floor` — formatter đã pin, javac/Error Prone, Maven/Surefire, graph khai báo, suppression và `doctor --coverage`; không dùng ArchUnit để claim file-level. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
+| [R5.S1](plan/R5.S1.md) | Đưa Java lên core floor ở bề mặt build và package/slice khai báo. | `cargo xtask release-check java-floor` — formatter đã pin, javac/Error Prone, Maven/Surefire, graph khai báo, suppression và `doctor --coverage`; không dùng ArchUnit để claim file-level. `cargo xtask release-check r5` giữ các gate R4 và thêm nhóm Java. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
 
 ### R6
 
 | Sprint | Mục tiêu | Deliverable | ID | Chặn release |
 |---|---|---|---|---|
-| R6.S1 | Đưa C++ lên core floor với coverage phụ thuộc compilation database đã probe. | `cargo xtask release-check cpp-floor` — clang-format, compiler/clang-tidy, CTest, include extraction từ Clang, suppression và `doctor --coverage`. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
-| R6.S2 | Đo coupling và change surface mà không biến số đo thành gate. | `aw-swe audit --metrics` — report `Ca`, `Ce`, `I` và fan-in theo module đã khai (`undefined` nếu không có boundary), fan-out theo file và surface theo UC; không findings, counters hay verdict block. | `DEP-002`, `SCP-004` là nguồn dữ liệu; `DEP-008` chỉ là ứng viên | Cắt được |
+| [R6.S1](plan/R6.S1.md) | Đưa C++ lên core floor với coverage phụ thuộc compilation database đã probe. | `cargo xtask release-check cpp-floor` — clang-format, compiler/clang-tidy, CTest, include extraction từ Clang, suppression và `doctor --coverage`; `cargo xtask release-check r6` giữ các nhóm R5 và thêm C++ floor. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
+| [R6.S2](plan/R6.S2.md) | Đo coupling và change surface mà không biến số đo thành gate. | `aw-swe audit --metrics` — report `Ca`, `Ce`, `I` và fan-in theo module đã khai (`undefined` nếu không có boundary), fan-out theo file và surface theo UC; không findings, counters hay verdict block. | `DEP-002`, `SCP-004` là nguồn dữ liệu; `DEP-008` chỉ là ứng viên | Cắt được |
 
 ## Ngoài horizon v1
 
