@@ -672,6 +672,67 @@ a blocker such as an `SCP-004` finding, and `2` when a required
 run is incomplete — a missing seam included — which outranks
 blockers; while incomplete, no seam findings are reported.
 
+### Audit metrics: `aw-swe audit --metrics`
+
+Usage: `aw-swe audit --metrics --changed <base> [--head <head>] [--scope-task <task> --scope-ref <approved-oid>] [--json]`.
+Run it from inside the Git repository being measured. `--changed`
+is required; `--head` defaults to `HEAD`. Boundaries and
+bindings are read at the base commit only and graphs are built
+from the head tree, exactly as the declared-edge facts behind
+`DEP-002` are bound. The optional scope pair reads the use case
+and its approved seam at the approved commit, never from the
+candidate, and the resolved `--changed` base must match the
+approved manifest base.
+
+`audit --metrics` is report-only. It adds no finding, no
+counter, and no verdict to any `check` or `doctor` report, it
+is never called by them, and it changes none of their outcomes:
+the same `check` input produces the same verdict, findings,
+rows, and counters with or without an audit in between. There
+is no threshold and no gate — metric values never decide the
+exit code. Audit exits `0` whenever metrics are reported,
+whether observed or undefined, and `2` only for a usage error
+or input that cannot be resolved (repository, base, head, or
+an explicitly requested approved scope manifest).
+
+Units, per graph kind (Python and Cargo are always both
+reported): `ca` is the number of distinct source nodes outside
+a declared boundary with a direct edge into it, `ce` is the
+number of distinct target nodes outside the boundary that its
+nodes directly depend on, `fan_in` is the same count as `ca`
+under its other common name, and instability
+`I = Ce/(Ca+Ce)` is a unitless ratio in `[0, 1]`. Edges inside
+one boundary count for neither side, and repeated declarations
+of one directed node pair count once. File fan-out is the
+number of distinct direct target nodes declared from one
+source file (internal targets included), reported as a
+histogram over files and a top-20 ranking by fan-out
+descending, then file path ascending.
+
+The change surface counts distinct paths the resolved
+`base..head` diff actually touches — both ends of a rename or
+copy and deletions included, duplicates once — never the
+approved globs themselves. Each touched path is partitioned by
+the approved seam, in `exclude`, then `deny`, then `allow`
+order, into the reported `inside_seam`, `denied`, `outside_seam`,
+and `excluded` counts, alongside the entry count and the
+per-kind counts.
+
+A metric whose facts are missing is reported `undefined` with
+its reason, never as a fabricated `0` — that is distinct from
+an observed zero inside an observed report. Coupling is
+`undefined` when the base declares no boundary for that graph,
+when the graph cannot be built completely, or when a node
+cannot be classified into the declared boundaries; instability
+alone is `undefined` when `Ca + Ce` is zero. The change
+surface is `undefined` when no scope is requested or the
+manifest declares no use case, when the use case has no
+approved seam, or when the diff is not resolved. A repository
+that declares no boundary or use case therefore reports
+`undefined` metrics and needs nothing more for its floor to
+stay green — audit is never a dependency of `check`, `doctor`,
+or any required aggregate.
+
 ## Command-line binary (`aw-swe doctor`)
 
 Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`), and the opt-in schema-description record `DOC-005` — fourteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner or judges registered schemas. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per declared floor axis per language (`DEP-001`, `TST-006`, `SUP-003` for Python; `DEP-001`, `TST-006`, `SUP-001` for Rust; `DEP-001` package/slice import cycles,

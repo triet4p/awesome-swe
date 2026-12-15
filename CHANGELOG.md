@@ -4,6 +4,24 @@
 
 ### Added
 
+- Added `aw-swe audit --metrics`, a report-only measurement
+  command with no gate: per declared boundary it reports
+  coupling `Ca`, `Ce`, fan-in, and instability
+  `I = Ce/(Ca+Ce)`, plus per-file fan-out as a histogram and
+  top-20 ranking, from the direct-edge graph bound at the
+  base and built at the head; and per approved use case it
+  reports the change surface — the distinct paths the
+  resolved diff actually touches (both rename ends and
+  deletions included) partitioned by the approved seam. A
+  metric whose facts are missing (no declared boundary or
+  incomplete graph, no use case or approved seam, unresolved
+  diff; instability alone when `Ca + Ce` is zero) is reported
+  `undefined` with its reason, never as a fabricated zero,
+  while an observed zero stays a number. Metric values never
+  decide the exit code and never change a `check` or `doctor`
+  verdict, finding, row, or counter; only usage and
+  unresolvable-input errors exit `2`. No threshold is
+  introduced and no required harness or receipt is retired.
 - Added `cargo xtask release-check r6`, the fifteen-group
   aggregate that runs the fourteen `r5` groups in order
   followed by `cpp-floor`, each exactly once over one shared
