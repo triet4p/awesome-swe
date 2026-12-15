@@ -4,6 +4,54 @@
 
 ### Added
 
+- Added `cargo xtask release-check cpp-floor`, the standalone
+  prepared-group suite for the C++ floor. It builds `aw-swe`
+  once and runs it in protected-inputs mode and through
+  `doctor --coverage` over independent real-fixture base/head
+  commits under one pin and one scratch namespace: acyclic,
+  cycle-closing, and legacy include edges, measured zero and
+  unconfigurable CTest collection, stage-mapping drift,
+  broad and near-miss suppression, format drift, compiler
+  and tidy-only diagnostics, a partial compilation database,
+  a drifted pin, a missing-tool child, a head-side pin edit,
+  and a head-only declaration gaining no legs, plus doctor
+  clean, zero-gap, partial-database-gap, and undeclared
+  pairs. One joint fixture base declares all four floors
+  under a single policy and proves one real
+  `doctor --coverage` report over a clean four-language head
+  exiting `0` with every language/axis row covered, and a
+  head whose C++ include
+  extraction fails exiting `2` with only the C++ graph row
+  gapped. Exit is `0` when every case matched, `1` on
+  evidence mismatch attributed to its case, and `2` on
+  preflight, build, or unbuildable-case failure (including
+  an unresolvable pinned C++ toolchain), with infrastructure
+  failure outranking mismatch. It needs the exact Clang,
+  CMake, and Ninja executables pinned in
+  `tools/cpp-floor.lock` already provisioned locally; it
+  never downloads tools.
+- Added the opt-in C++ floor for the protected check. A base
+  `[cpp_floor]` declaration in `.swe/policy.toml` (CMake
+  project and recipe, build units and their directories,
+  the trusted style and tidy configs, one stage, and
+  `tools/cpp-floor.lock`) binds the pinned toolchain probe
+  (`CFG-002`), new direct-include cycles over the declared
+  units (`DEP-001`), broad `NOLINT` forms on changed lines
+  (`SUP-001`), format drift, compiler and clang-tidy
+  diagnostics, and fresh CTest collection listing plus stage
+  mapping as data (`TST-006`) at the base only; head-side
+  declaration, pin, workflow, recipe, or config edits gain
+  nothing and stay `CFG-001`. Missing or mismatched tools
+  and a missing, stale, or partial compilation database or
+  collection are required gaps (`2`) that keep measured
+  findings, while a new cycle, a broad suppression, a
+  format/compiler/tidy diagnostic, and a completed zero
+  collection are measured findings (`1`); listing never runs
+  test bodies. `doctor --coverage` reports the three C++
+  axes from the same runs — a language the base does not
+  declare contributes no rows, a missing unit or a measured
+  zero gaps only its own row, and a native pass on its own
+  never covers an axis.
 - Added `cargo xtask release-check r5`, the fourteen-group
   aggregate that runs the thirteen `r4` groups in order followed
   by `java-floor`, each exactly once over one shared preflight,

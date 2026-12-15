@@ -342,6 +342,59 @@ mode, and scratch snapshot are not a sandbox: Surefire runs
 candidate test code, so only enable the floor where that
 execution is trusted, as with any protected CI check.
 
+A `[cpp_floor]` subsection in the base `.swe/policy.toml` opts the
+same protected check into the C++ floor, independently of the
+Python, Rust, and Java floors; without it there are no C++
+legs and no C++ tooling is acquired. The declaration names
+the CMake project directory (`""` is the repository root)
+and its build recipe, the one pin lock
+`tools/cpp-floor.lock`, the trusted clang-format style and
+clang-tidy config paths, one workflow/job/step stage, the
+build units and the directories each owns, and the stage id.
+The declaration, the pin lock, the workflow text, the
+recipe, and the style/tidy configs are bound at the base
+only: a head-side declaration, pin, workflow, recipe, or
+config edit gains nothing and is a `CFG-001`
+protected-input change. With the floor bound, the verdict
+merges one required run per leg — the pinned
+Clang/CMake/Ninja toolchain probe (`CFG-002`, with a missing
+tool and a version mismatch kept distinct), new
+direct-include cycles over the declared units (`DEP-001`,
+judged from Clang include resolution in each unit's compile
+context, never from a flattened dependency list; an
+unchanged cycle and a new edge that closes no cycle pass,
+while a missing, stale, or partial compilation database is
+a gap, never a clean graph), broad `NOLINT` forms on
+changed lines (`SUP-001`; a named-check form and
+directive-like text inside a string literal pass),
+clang-format drift in check-only mode, compiler and
+clang-tidy diagnostics under the measured compile context
+(never rewriting a file), and fresh CTest collection
+listing for each affected unit/configuration (`TST-006`; a
+completed zero is a finding, while an unconfigurable or
+unobservable collection is incomplete (`2`), never a zero —
+listing never runs test bodies), plus the stage-to-CI
+mapping against the base workflow, matched as declared
+job/step identity only — the workflow shell is never
+executed. Scope follows the declared units: a changed
+header pulls in every unit that owns its directory and the
+unchanged translation units that include it, and runs
+record the requested `unit:`/`config:` tokens separately
+from the translation units and units actually covered. The
+pins name exact executables that must already be
+provisioned through `LLVM_HOME`, `CMAKE_HOME`, and
+`NINJA_HOME` (or found on `PATH`); resolution never
+downloads and never falls back to another tool when the
+pinned one is missing or mismatched, and a missing or
+mismatched tool is a required gap (`2`) that keeps findings
+already measured. Native configure and build runs execute
+offline over a snapshot materialized from the head commit,
+never the worktree, in a scratch build tree — but the pin,
+offline mode, and scratch snapshot are not a sandbox:
+generating build files can execute declared build logic, so
+only enable the floor where that execution is trusted, as
+with any protected CI check.
+
 A `[edge_policy]` subsection in the base `.swe/policy.toml` opts the
 same protected check into declared-edge topology (`DEP-002`,
 `rules/DEP-002.toml`): `[edge_policy.python]` (with an `import_root`)
@@ -623,10 +676,15 @@ blockers; while incomplete, no seam findings are reported.
 
 Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`), and the opt-in schema-description record `DOC-005` — fourteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner or judges registered schemas. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per declared floor axis per language (`DEP-001`, `TST-006`, `SUP-003` for Python; `DEP-001`, `TST-006`, `SUP-001` for Rust; `DEP-001` package/slice import cycles,
 `TST-006` stage/build scope, `SUP-001` source suppression for
-Java): bindings are read at the base, a language the base does not declare contributes no rows, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A Java collection that ran failing tests still covers its
+Java; `DEP-001` include graph, `TST-006` stage/build scope,
+`SUP-001` source suppression for C++): bindings are read at the base, a language the base does not declare contributes no rows, and a row is `covered` only when its binding resolves, its extraction succeeded, and an observed run completed over every requested target with nothing unsupported — otherwise the row is a `gap` with the missing evidence named, and doctor exits `2`. A Java collection that ran failing tests still covers its
 stage row — the finding blocks the check, not the coverage —
 while a completed collection that executed zero tests gaps
-its row. A native tool passing on its own never covers an axis.
+its row. A C++ collection that completes with zero measured
+tests gaps only the C++ stage row, and a C++ unit the
+compilation database cannot place gaps the C++ graph and
+stage rows, while other languages' rows are judged on their
+own runs. A native tool passing on its own never covers an axis.
 
 The pin rule's red fixture replay needs one more prerequisite: a
 real wrong-version Ruff supplied through the
@@ -876,6 +934,48 @@ as the fourteenth group of the `r5` aggregate below.
 
 ```powershell
 cargo xtask release-check java-floor
+```
+
+`cargo xtask release-check cpp-floor` runs the standalone C++
+floor suite. It builds `aw-swe` once from this checkout and
+runs it in `--protected-inputs` mode and through
+`doctor --coverage` over real fixture commits whose base
+declares `[cpp_floor]`: the tracked `fixtures/cpp-floor/`
+two-unit CMake project (core and util over a shared header
+directory) proves acyclic and cycle-closing include edges,
+an unchanged legacy cycle, measured zero and unconfigurable
+CTest collection, a drifted stage mapping, broad and
+near-miss suppression, format drift, a compiler diagnostic,
+a tidy-only diagnostic, a partial compilation database, a
+drifted pin, a missing-tool child, a head-side pin edit, a
+legacy broad suppression outside the changed lines, and a
+head-only declaration gaining no legs, plus doctor clean,
+zero-gap, partial-database-gap, and undeclared pairs. One
+joint fixture base declares the Python, Rust, Java, and
+C++ floors under a single policy: a single
+`doctor --coverage` report over one clean head touching all
+four languages must exit `0` with every language/axis row
+covered, and a head whose C++ header adds an include the
+pinned compile context cannot resolve must exit `2` with
+only the C++ graph row gapped while the other languages
+stay covered. It needs Git, the pinned Ruff first on `PATH` with
+a wrong-version Ruff through `AW_SWE_TEST_WRONG_RUFF` (the
+shared harness counter-proof), and the C++ toolchain pinned
+by `tools/cpp-floor.lock` — the exact Clang, CMake, and
+Ninja executables, provisioned in advance through
+`LLVM_HOME`, `CMAKE_HOME`, and `NINJA_HOME` (or on
+`PATH`); the joint doctor case additionally exercises the
+Python, Rust, and Java legs in the same report, so those
+toolchains must be provisioned as the `rust-floor` and
+`java-floor` suites require. It never downloads tools. It
+exits `0` only when every case ran and matched, `1` on
+evidence mismatch, and `2` when a case could not be built
+or run at all, including an unresolvable pinned toolchain
+at preflight. It is a standalone suite: it is not part of
+any aggregate or of the hosted gate job below.
+
+```powershell
+cargo xtask release-check cpp-floor
 ```
 
 `cargo xtask release-check seam` runs the standalone seam suite.
@@ -1234,7 +1334,7 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check java-floor`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check skills-content`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, `cargo xtask release-check r4`, `cargo xtask release-check r5`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check java-floor`, `cargo xtask release-check cpp-floor`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check skills-content`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, `cargo xtask release-check r4`, `cargo xtask release-check r5`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SCP-004` (seam narrowing for a declared use case), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.
