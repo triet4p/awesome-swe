@@ -1,0 +1,15 @@
+# Pinned C++ floor tool versions for the native aw-swe runs.
+# This file is the single source of the pins; the adapter embeds
+# it, so checks and gates share one pin per tool. The Clang,
+# CMake, and Ninja pins name the exact executables to probe; the
+# generator pin names the build generator CMake must invoke.
+# Provisioned and verified for offline use; do not downgrade or
+# re-pin without re-provisioning the tools. Resolution never
+# downloads anything.
+clang = "19.1.1"
+clang_format = "19.1.1"
+clang_tidy = "19.1.1"
+cmake = "4.1.3"
+ctest = "4.1.3"
+ninja = "1.12.1"
+generator = "Ninja"
