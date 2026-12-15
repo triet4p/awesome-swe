@@ -23,6 +23,7 @@ use swe_context::scope_diff;
 use swe_model::Report;
 use swe_policy::protected_inputs as selector;
 
+pub mod cpp_floor;
 pub mod plugin_bundle;
 pub mod plugin_lifecycle;
 pub mod plugin_spawn;
@@ -94,17 +95,13 @@ fn merge(
         None => (Vec::new(), Vec::new(), Vec::new(), Vec::new(), None),
     };
     let mut reason_parts: Vec<String> = Vec::new();
-    if let Some(reason) = &base_reason {
-        reason_parts.push(reason.clone());
-    }
+    reason_parts.extend(base_reason.iter().cloned());
     if let Some(parts) = &scope_extra {
         findings.extend(parts.findings.iter().cloned());
         runs.extend(parts.runs());
         counters.extend(parts.counters());
         warnings.extend(parts.warnings.iter().cloned());
-        if let Some(reason) = &parts.reason {
-            reason_parts.push(reason.clone());
-        }
+        reason_parts.extend(parts.reason.iter().cloned());
     }
     reason_parts.append(&mut reasons);
     findings.extend(cfg.findings.iter().cloned());
@@ -259,10 +256,11 @@ pub fn check_protected(
             return reason_only(Some(base_oid), Some(head_oid), reason);
         }
     };
-    let drift: Vec<String> = selector::protected_paths(diff.paths())
+    let mut drift: Vec<String> = selector::protected_paths(diff.paths())
         .iter()
         .map(|path| (*path).to_string())
         .collect();
+    let cpp_gate = cpp_floor::load_gate_and_augment(cwd, &base_oid, diff.paths(), &mut drift);
     let cfg = cfg_parts(&base_oid, &head_oid, &drift, review);
     let mut reasons: Vec<String> = Vec::new();
     if let Some(message) = &cfg.channel_error {
@@ -350,6 +348,8 @@ pub fn check_protected(
     let java_gate = java_floor::load_gate(cwd, &base_oid);
     let java_ctx = java_floor::context(cwd, &base_oid, &changeset, &diff);
     outcome.report = java_floor::apply_java_floor(outcome.report, &java_gate, &java_ctx);
+    let cpp_ctx = cpp_floor::context(cwd, &base_oid, &changeset, &diff);
+    outcome.report = cpp_floor::apply_cpp_floor(outcome.report, &cpp_gate, &cpp_ctx);
     outcome.report =
         edge_policy::apply_edge(outcome.report, &edge_gate, cwd, &head_oid, shared_head_ref);
     let hygiene_gate = change_hygiene::load_gate(cwd, &base_oid);
