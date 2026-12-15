@@ -227,7 +227,7 @@ fn glob_covers(coverer: &str, covered: &str) -> bool {
 /// Read and validate the seam for `uc` at one commit. `None` means
 /// no seam file is present there; `Some(Err)` means a present seam
 /// is unreadable, malformed, or belongs to another `uc`.
-fn read_seam(root: &Path, commit: &str, uc: &str) -> Option<Result<Seam, String>> {
+pub(crate) fn read_seam(root: &Path, commit: &str, uc: &str) -> Option<Result<Seam, String>> {
     let seam_path = Seam::seam_path(uc);
     let bytes = show_bytes(root, commit, &seam_path)?;
     let text = match String::from_utf8(bytes) {

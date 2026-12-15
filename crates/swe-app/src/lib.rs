@@ -12,6 +12,7 @@
 //! that cannot be resolved yields a report carrying the reason and
 //! no runs at all, never a pass and never a fabricated run.
 
+pub mod audit;
 pub mod base_bindings;
 pub mod change_hygiene;
 pub mod coverage;

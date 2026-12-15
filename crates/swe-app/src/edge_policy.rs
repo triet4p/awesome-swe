@@ -62,8 +62,8 @@ fn map_classify_error(graph: EdgeGraph, node: &str, err: PolicyEdgeError) -> Che
 
 macro_rules! policy_view {
     ($name:ident, $policy:ty, $graph:expr) => {
-        struct $name<'a> {
-            policy: &'a $policy,
+        pub(crate) struct $name<'a> {
+            pub(crate) policy: &'a $policy,
         }
         impl EdgePolicyView for $name<'_> {
             fn graph(&self) -> EdgeGraph {
