@@ -15,6 +15,8 @@ Commands:
   aw-swe scope seam derive --uc <slug> --from <base>..<head>
   aw-swe doctor [--catalog <root>] [--previous-catalog <root>] [--counters <file>]
              [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]
+  aw-swe audit --metrics --changed <base> [--head <head>]
+             [--scope-task <task> --scope-ref <approved-oid>] [--json]
   aw-swe plugin test <dir>
   aw-swe skills install [--source <dir>]
   aw-swe skills status
@@ -86,6 +88,27 @@ doctor:
   --changed <base>          Base rev for --coverage; bindings are read there.
   --head <head>             Head rev for --coverage (default HEAD).
 
+audit:
+  Report-only metrics over the declared facts, with no finding, counter, or verdict: module coupling
+  (ca = distinct outside source nodes with a direct edge in, ce = distinct outside target nodes directly
+  depended on, fan_in = ca, instability I = ce/(ca+ce)) and file fan-out (distinct direct targets per
+  source file, as a histogram and a top-20 ranking) from the graph bound at the base and built at the
+  head, plus the change surface per use case (distinct paths the resolved base..head diff actually
+  touches, both ends of a rename or copy and deletions included, partitioned by the approved seam into
+  inside, denied, outside, and excluded). A metric whose facts are missing is reported as undefined with
+  its reason, never as a fabricated zero: no declared boundary or an incomplete graph for coupling, and
+  no declared use case, no approved seam, or an unresolved diff for change surface. Instability alone is
+  undefined when ca + ce is zero. Audit never gates: metric values never decide the exit code and never
+  change a check or doctor outcome, and no threshold exists.
+  --metrics               Required. Present the metrics; audit has no other mode.
+  --changed <base>        Base rev; boundaries and bindings are read there (head defaults to HEAD).
+  --head <head>           Head rev whose graph and diff are measured.
+  --scope-task <task>     Approved scope task id. Must be given together with --scope-ref.
+  --scope-ref <oid>       Approved manifest and seam commit OID supplied by the caller; the use case and
+                          seam are read there, never from the candidate. The resolved --changed base
+                          must match the manifest base, otherwise exit 2.
+  --json                    Print the metrics as JSON, with each metric marked observed or undefined.
+
 plugin test:
   Runs the plugin at <dir> as trusted local code on fixture-local scenarios: each declared rule's green/red
   fixture trees from its rule record, or one empty scenario when no rule declares complete fixtures. Every
@@ -126,6 +149,8 @@ Exit codes:
                         or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
                         unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
                         axis gap or an incomplete mandatory session; 2 takes precedence.
+  audit:            0 metrics reported (observed or undefined; metric values never decide this code),
+                        2 usage error or unresolvable repository, base, head, or approved scope input.
   skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
                         manifest, a bundle path escaping the source or destination, an unresolvable home
                         directory, or a write failure); a failed install writes no success marker and

@@ -2,6 +2,7 @@ use std::ffi::OsString;
 use std::io::Read as _;
 use std::path::Path;
 use std::process::ExitCode;
+mod audit;
 mod coverage;
 mod plugin;
 mod seam_derive;
@@ -16,6 +17,7 @@ enum Command {
     ScopeCheck(ScopeCheckArgs),
     ScopeSeamDerive(seam_derive::Args),
     Doctor(DoctorArgs),
+    Audit(audit::Args),
     PluginTest(plugin::Args),
     Skills(skills::Args),
     Help,
@@ -72,11 +74,12 @@ fn parse(args: &[OsString]) -> Result<Command, String> {
         Some("check") => parse_check(&args[1..]),
         Some("scope") => parse_scope(&args[1..]),
         Some("doctor") => parse_doctor(&args[1..]),
+        Some("audit") => audit::parse(&args[1..]),
         Some("plugin") => plugin::parse(&args[1..]),
         Some("skills") => skills::parse(&args[1..]),
         Some("--help") | Some("-h") | Some("help") => Ok(Command::Help),
         _ => Err(format!(
-            "unknown command `{}`; expected `check`, `scope`, `doctor`, `plugin`, or `skills`",
+            "unknown command `{}`; expected `check`, `scope`, `doctor`, `audit`, `plugin`, or `skills`",
             command.to_string_lossy()
         )),
     }
@@ -531,6 +534,7 @@ fn main() -> ExitCode {
         Command::ScopeInit(args) => init_scope(&args),
         Command::ScopeSeamDerive(args) => seam_derive::run(&args),
         Command::Doctor(args) => run_doctor(&args),
+        Command::Audit(args) => audit::run(&args),
         Command::PluginTest(args) => plugin::run(&args),
         Command::Skills(args) => skills::run(&args),
     }
