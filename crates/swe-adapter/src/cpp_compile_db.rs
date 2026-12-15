@@ -403,7 +403,7 @@ fn canonical_root(path: &Path, what: &str) -> Result<PathBuf, CppCompileDbError>
 
 /// Drop the Windows verbatim (`\\?\`) prefix canonicalization adds,
 /// so canonical roots compare equal to paths derived from them.
-fn strip_verbatim(path: PathBuf) -> PathBuf {
+pub(crate) fn strip_verbatim(path: PathBuf) -> PathBuf {
     let text = path.to_string_lossy();
     let Some(rest) = text.strip_prefix(r"\\?\") else {
         return path;
