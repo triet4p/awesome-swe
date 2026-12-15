@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(cpp_floor_fixture CXX)
+enable_testing()
+add_library(core core/answer.cpp core/b.cpp)
+target_include_directories(core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(util util/util.cpp)
+target_include_directories(util PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME smoke COMMAND ${CMAKE_COMMAND} -E false)

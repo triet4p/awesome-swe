@@ -1,0 +1,7 @@
+name: cpp
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: ctest
+        run: ctest --test-dir build

@@ -1,0 +1,23 @@
+enabled = true
+strict = false
+
+[cpp_floor]
+project = "native"
+recipe = "native/CMakeLists.txt"
+pin_lock = "tools/cpp-floor.lock"
+style_file = "native/.clang-format"
+tidy_config = "native/.clang-tidy"
+workflow = ".github/workflows/fixture-cpp-stage.yml"
+job = "test"
+step = "ctest"
+
+[[cpp_floor.unit]]
+id = "core"
+directories = ["native/core", "native/common"]
+
+[[cpp_floor.unit]]
+id = "util"
+directories = ["native/util", "native/common"]
+
+[cpp_floor.stage]
+id = "unit"
