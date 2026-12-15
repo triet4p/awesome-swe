@@ -22,6 +22,8 @@
 //! match, so an invalid changed path falls through to the
 //! outside-seam finding rather than passing silently.
 
+pub mod change_surface;
+
 use std::collections::HashSet;
 
 /// Typed rule binding supplied by the caller from the rule catalog:
