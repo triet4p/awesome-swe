@@ -1,0 +1,70 @@
+enabled = true
+strict = false
+
+[python_floor]
+import_root = "src"
+type_root = "typed"
+workflow = ".github/workflows/fixture-stage.yml"
+job = "test"
+step = "pytest"
+
+[python_floor.stage]
+id = "unit"
+paths = ["tests/test_stage.txt"]
+
+[rust_floor]
+graph_roots = ["src"]
+workflow = ".github/workflows/fixture-rust-stage.yml"
+job = "test"
+step = "cargo-test"
+features = ["fixture"]
+
+[rust_floor.stage]
+id = "rust-unit"
+
+[java_floor]
+project = ""
+profiles = ["integration"]
+pin_lock = "tools/java-floor.lock"
+workflow = ".github/workflows/fixture-java-stage.yml"
+job = "test"
+step = "surefire"
+
+[java_floor.graph]
+source_roots = ["src/main/java"]
+
+[[java_floor.graph.slice]]
+name = "api"
+packages = ["com.example.api"]
+
+[[java_floor.graph.slice]]
+name = "core"
+packages = ["com.example.core"]
+
+[[java_floor.graph.slice]]
+name = "util"
+packages = ["com.example.util"]
+
+[java_floor.stage]
+id = "unit"
+
+[cpp_floor]
+project = "native"
+recipe = "native/CMakeLists.txt"
+pin_lock = "tools/cpp-floor.lock"
+style_file = "native/.clang-format"
+tidy_config = "native/.clang-tidy"
+workflow = ".github/workflows/fixture-cpp-stage.yml"
+job = "test"
+step = "ctest"
+
+[[cpp_floor.unit]]
+id = "core"
+directories = ["native/core", "native/common"]
+
+[[cpp_floor.unit]]
+id = "util"
+directories = ["native/util", "native/common"]
+
+[cpp_floor.stage]
+id = "unit"
