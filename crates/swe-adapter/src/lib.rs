@@ -1,6 +1,7 @@
 //! Native tool probing, argv construction, and output parsing for the workspace.
 
 pub mod cargo_test;
+pub mod cpp_toolchain;
 pub mod gitleaks;
 pub mod java_classpath;
 pub(crate) mod java_diagnostics;
