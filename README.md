@@ -971,8 +971,10 @@ toolchains must be provisioned as the `rust-floor` and
 exits `0` only when every case ran and matched, `1` on
 evidence mismatch, and `2` when a case could not be built
 or run at all, including an unresolvable pinned toolchain
-at preflight. It is a standalone suite: it is not part of
-any aggregate or of the hosted gate job below.
+at preflight. It also runs as the fifteenth group of the
+`r6` aggregate below, over that aggregate's one shared
+preflight, build, and scratch root; the standalone suite
+keeps its own scope and needs no other floor's toolchain.
 
 ```powershell
 cargo xtask release-check cpp-floor
@@ -1253,6 +1255,7 @@ rollout:
 cargo xtask release-check r3
 cargo xtask release-check r4
 cargo xtask release-check r5
+cargo xtask release-check r6
 ```
 
 `cargo xtask release-check r5` runs the fourteen-group
@@ -1269,6 +1272,20 @@ and attribution are as for `r2`, applied to all fourteen
 groups; `r2`, `r3`, and `r4` keep their scopes and need no
 Java toolchain, and a green `r5` is local evidence only, not
 a hosted rollout.
+
+`cargo xtask release-check r6` runs the fifteen-group
+aggregate: the fourteen `r5` groups in the same order, then
+`cpp-floor`, each exactly once over one shared preflight,
+build, and scratch root with a namespace per group. It needs
+everything `r5` needs plus the C++ toolchain pinned by
+`tools/cpp-floor.lock` — the exact Clang, CMake, and Ninja
+executables, provisioned in advance through `LLVM_HOME`,
+`CMAKE_HOME`, and `NINJA_HOME` (or on `PATH`) — validated at
+preflight before any group runs; it never downloads tools.
+Exit codes and attribution are as for `r2`, applied to all
+fifteen groups; `r2` through `r5` keep their scopes and need
+no C++ toolchain, and a green `r6` is local evidence only,
+not a hosted rollout.
 
 Any other input — an unknown subcommand or suite (for example
 `cargo xtask release-check bogus`), or extra arguments — writes a
