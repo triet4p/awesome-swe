@@ -1,3 +1,4 @@
+use super::cpp::CppCoverageFacts;
 use super::java::JavaCoverageFacts;
 use super::*;
 use crate::python_coverage::PythonCoverageFacts;
@@ -199,15 +200,32 @@ fn row<'a>(
         .unwrap_or_else(|| panic!("{language:?} {rule_id} row present in {report:?}"))
 }
 
+/// Evaluate with no C++ floor declared; the C++ cases live
+/// in the C++ coverage tests.
+fn evaluate(
+    report: &Report,
+    python: &PythonCoverageFacts,
+    rust: &RustCoverageFacts,
+    java: &JavaCoverageFacts,
+) -> CoverageReport {
+    evaluate_coverage(
+        report,
+        python,
+        rust,
+        java,
+        &CppCoverageFacts::default(),
+        Vec::new(),
+    )
+}
+
 #[test]
 fn two_language_matrix_is_fully_covered() {
     let runs = [python_runs(), rust_runs()].concat();
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], runs, None),
         &python_ok(),
         &rust_ok(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
     assert_eq!(evaluated.rows.len(), 6, "{evaluated:?}");
@@ -242,12 +260,11 @@ fn two_language_matrix_is_fully_covered() {
 
 #[test]
 fn python_only_declarations_keep_the_python_rows_including_sup_003() {
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], python_runs(), None),
         &python_ok(),
         &RustCoverageFacts::default(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
     assert_eq!(evaluated.rows.len(), 3, "{evaluated:?}");
@@ -270,12 +287,11 @@ fn rust_row_is_never_filled_by_python_row_or_native_pass() {
     // the Rust import-graph leg produced no run at all.
     let mut runs = [python_runs(), rust_runs(), native_runs()].concat();
     runs.retain(|run| run.tool != RUST_CYCLES_TOOL);
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], runs, None),
         &python_ok(),
         &rust_ok(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     let cycles = row(&evaluated, CoverageLanguage::Rust, "DEP-001");
     assert_eq!(cycles.status, CoverageStatus::Gap, "{cycles:?}");
@@ -299,12 +315,11 @@ fn unbound_rust_floor_gaps_each_rust_row_with_its_reason() {
     rust.floor_bound = false;
     rust.floor_detail = Some("cannot load the Rust floor declaration at base abc".into());
     let runs = rust_runs();
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], runs, None),
         &PythonCoverageFacts::default(),
         &rust,
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     for rule_id in ["DEP-001", "TST-006", "SUP-001"] {
         let row = row(&evaluated, CoverageLanguage::Rust, rule_id);
@@ -331,12 +346,11 @@ fn failed_rust_extraction_gaps_despite_python_coverage() {
             .into_iter()
             .filter(|run| run.tool != RUST_CYCLES_TOOL),
     );
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], runs, None),
         &python_ok(),
         &rust_ok(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     let cycles = row(&evaluated, CoverageLanguage::Rust, "DEP-001");
     assert_eq!(cycles.status, CoverageStatus::Gap, "{cycles:?}");
@@ -366,12 +380,11 @@ fn empty_stage_findings_gap_only_their_own_language() {
         runs.clone(),
         None,
     );
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &rust_zero,
         &python_ok(),
         &rust_ok(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     assert_eq!(
         row(&evaluated, CoverageLanguage::Rust, "TST-006").status,
@@ -390,12 +403,11 @@ fn empty_stage_findings_gap_only_their_own_language() {
     for paths in [vec![WORKFLOW.to_string()], Vec::new()] {
         let mut python = python_ok();
         python.stage_paths = paths;
-        let evaluated = evaluate_coverage(
+        let evaluated = evaluate(
             &rust_zero,
             &python,
             &rust_ok(),
             &JavaCoverageFacts::default(),
-            Vec::new(),
         );
         assert_eq!(
             row(&evaluated, CoverageLanguage::Rust, "TST-006").status,
@@ -418,12 +430,11 @@ fn empty_stage_findings_gap_only_their_own_language() {
         runs,
         None,
     );
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &python_zero,
         &python_ok(),
         &rust_ok(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     assert_eq!(
         row(&evaluated, CoverageLanguage::Python, "TST-006").status,
@@ -454,13 +465,7 @@ fn shared_workflow_mapping_finding_is_not_claimed_for_the_other_language() {
         runs.clone(),
         None,
     );
-    let evaluated = evaluate_coverage(
-        &shared,
-        &python,
-        &rust_ok(),
-        &JavaCoverageFacts::default(),
-        Vec::new(),
-    );
+    let evaluated = evaluate(&shared, &python, &rust_ok(), &JavaCoverageFacts::default());
     assert_eq!(
         row(&evaluated, CoverageLanguage::Python, "TST-006").status,
         CoverageStatus::Gap,
@@ -483,12 +488,11 @@ fn shared_workflow_mapping_finding_is_not_claimed_for_the_other_language() {
         runs,
         None,
     );
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &rust_owned,
         &python_ok(),
         &rust_ok(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     assert_eq!(
         row(&evaluated, CoverageLanguage::Rust, "TST-006").status,
@@ -514,12 +518,11 @@ fn unreadable_workflow_reason_is_attributed_per_language() {
         runs.clone(),
         Some("stage mapping incomplete: workflow root is not a mapping"),
     );
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &python_only,
         &python,
         &rust_ok(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     assert_eq!(
         row(&evaluated, CoverageLanguage::Rust, "TST-006").status,
@@ -535,13 +538,7 @@ fn unreadable_workflow_reason_is_attributed_per_language() {
                  stage mapping incomplete: workflow `jobs` is not a mapping",
         ),
     );
-    let evaluated = evaluate_coverage(
-        &both,
-        &python,
-        &rust_ok(),
-        &JavaCoverageFacts::default(),
-        Vec::new(),
-    );
+    let evaluated = evaluate(&both, &python, &rust_ok(), &JavaCoverageFacts::default());
     let stage = row(&evaluated, CoverageLanguage::Rust, "TST-006");
     assert_eq!(stage.status, CoverageStatus::Gap, "{stage:?}");
     assert!(
@@ -556,12 +553,11 @@ fn unreadable_workflow_reason_is_attributed_per_language() {
 #[test]
 fn three_language_matrix_is_fully_covered() {
     let runs = [python_runs(), rust_runs(), java_runs(), java_native_runs()].concat();
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], runs, None),
         &python_ok(),
         &rust_ok(),
         &java_ok(),
-        Vec::new(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
     assert_eq!(evaluated.rows.len(), 9, "{evaluated:?}");
@@ -583,12 +579,11 @@ fn three_language_matrix_is_fully_covered() {
 #[test]
 fn missing_java_opt_in_contributes_no_java_rows() {
     let runs = [python_runs(), rust_runs(), java_runs()].concat();
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], runs, None),
         &python_ok(),
         &rust_ok(),
         &JavaCoverageFacts::default(),
-        Vec::new(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
     assert_eq!(evaluated.rows.len(), 6, "{evaluated:?}");
@@ -607,12 +602,11 @@ fn java_row_is_never_filled_by_python_rust_or_native_pass() {
     // completed; the Java import-graph leg produced no run.
     let mut runs = [python_runs(), rust_runs(), java_runs(), java_native_runs()].concat();
     runs.retain(|run| run.tool != "dep-001:java-import-cycles");
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], runs, None),
         &python_ok(),
         &rust_ok(),
         &java_ok(),
-        Vec::new(),
     );
     let cycles = row(&evaluated, CoverageLanguage::Java, "DEP-001");
     assert_eq!(cycles.status, CoverageStatus::Gap, "{cycles:?}");
@@ -654,12 +648,11 @@ fn java_stage_missing_one_module_unit_gaps_despite_other_languages() {
         &["module:services/api", "module:services/web", "profile:ci"],
         &["module:services/api"],
     ));
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], runs, None),
         &python_ok(),
         &rust_ok(),
         &java_ok(),
-        Vec::new(),
     );
     let stage = row(&evaluated, CoverageLanguage::Java, "TST-006");
     assert_eq!(stage.status, CoverageStatus::Gap, "{stage:?}");
@@ -687,12 +680,11 @@ fn unbound_java_floor_gaps_each_java_row_with_its_reason() {
     let mut java = java_ok();
     java.floor_bound = false;
     java.floor_detail = Some("cannot load the Java floor declaration at base abc".into());
-    let evaluated = evaluate_coverage(
+    let evaluated = evaluate(
         &report(vec![], java_runs(), None),
         &PythonCoverageFacts::default(),
         &RustCoverageFacts::default(),
         &java,
-        Vec::new(),
     );
     for rule_id in ["DEP-001", "TST-006", "SUP-001"] {
         let row = row(&evaluated, CoverageLanguage::Java, rule_id);
@@ -719,7 +711,7 @@ fn java_zero_stage_finding_gaps_only_java() {
         runs.clone(),
         None,
     );
-    let evaluated = evaluate_coverage(&java_zero, &python_ok(), &rust_ok(), &java_ok(), Vec::new());
+    let evaluated = evaluate(&java_zero, &python_ok(), &rust_ok(), &java_ok());
     let stage = row(&evaluated, CoverageLanguage::Java, "TST-006");
     assert_eq!(stage.status, CoverageStatus::Gap, "{stage:?}");
     assert!(
@@ -740,7 +732,7 @@ fn java_zero_stage_finding_gaps_only_java() {
     // empty, still attributes the Java zero to Java only.
     let mut shared = python_ok();
     shared.stage_paths = vec![WORKFLOW.to_string()];
-    let evaluated = evaluate_coverage(&java_zero, &shared, &rust_ok(), &java_ok(), Vec::new());
+    let evaluated = evaluate(&java_zero, &shared, &rust_ok(), &java_ok());
     assert_eq!(
         row(&evaluated, CoverageLanguage::Python, "TST-006").status,
         CoverageStatus::Covered,
@@ -754,7 +746,7 @@ fn java_zero_stage_finding_gaps_only_java() {
 
     let mut empty = python_ok();
     empty.stage_paths = Vec::new();
-    let evaluated = evaluate_coverage(&java_zero, &empty, &rust_ok(), &java_ok(), Vec::new());
+    let evaluated = evaluate(&java_zero, &empty, &rust_ok(), &java_ok());
     assert_eq!(
         row(&evaluated, CoverageLanguage::Python, "TST-006").status,
         CoverageStatus::Covered,
@@ -776,7 +768,7 @@ fn java_zero_stage_finding_gaps_only_java() {
         runs,
         None,
     );
-    let evaluated = evaluate_coverage(&rust_zero, &python_ok(), &rust_ok(), &java_ok(), Vec::new());
+    let evaluated = evaluate(&rust_zero, &python_ok(), &rust_ok(), &java_ok());
     assert_eq!(
         row(&evaluated, CoverageLanguage::Java, "TST-006").status,
         CoverageStatus::Covered,
