@@ -3,6 +3,7 @@
 pub mod cargo_test;
 pub mod cpp_compile_db;
 pub(crate) mod cpp_compile_db_scan;
+pub mod cpp_scope;
 pub mod cpp_toolchain;
 pub mod gitleaks;
 pub mod java_classpath;

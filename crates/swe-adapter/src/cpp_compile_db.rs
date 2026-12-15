@@ -220,6 +220,23 @@ pub struct CppCompileDatabase {
 }
 
 impl CppCompileDatabase {
+    /// Assemble a validated database from already-parsed contexts.
+    /// Used by the loader; scope resolution consumes the same
+    /// shape without re-reading the database file.
+    pub(crate) fn from_contexts(
+        entries: Vec<CompileContext>,
+        database_path: PathBuf,
+        build_dir: PathBuf,
+        source_root: PathBuf,
+    ) -> Self {
+        Self {
+            entries,
+            database_path,
+            build_dir,
+            source_root,
+        }
+    }
+
     /// All entries, in database order.
     pub fn entries(&self) -> &[CompileContext] {
         &self.entries
@@ -510,12 +527,12 @@ fn parse_compile_database(
             database_dir,
         )?);
     }
-    Ok(CppCompileDatabase {
-        entries: contexts,
-        database_path: database_dir.join("compile_commands.json"),
-        build_dir: build_dir.to_path_buf(),
-        source_root: source_root.to_path_buf(),
-    })
+    Ok(CppCompileDatabase::from_contexts(
+        contexts,
+        database_dir.join("compile_commands.json"),
+        build_dir.to_path_buf(),
+        source_root.to_path_buf(),
+    ))
 }
 
 fn required_string<'a>(
