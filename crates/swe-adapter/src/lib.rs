@@ -7,6 +7,7 @@ pub mod cpp_compiler_diagnostics;
 pub mod cpp_format;
 pub mod cpp_include_graph;
 pub mod cpp_scope;
+pub mod cpp_test_collection;
 pub mod cpp_tidy_diagnostics;
 pub mod cpp_toolchain;
 pub mod gitleaks;
