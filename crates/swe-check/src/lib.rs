@@ -1,6 +1,7 @@
 //! Built-in predicates for the workspace.
 pub mod absolute_paths;
 pub mod commit_budget;
+pub mod coupling;
 pub mod cpp_suppression;
 pub mod tracked_paths;
 
