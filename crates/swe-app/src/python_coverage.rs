@@ -135,9 +135,10 @@ fn stage_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
     // stage path; scope the match to this floor's stage paths so
     // another language's empty stage never gaps this axis. The
     // Java leg stamps its empty stage at the workflow path with
-    // a per-module message and the Rust leg stamps its own at
-    // the workflow path with this leg's message shape, so
-    // exclude both producers' shapes explicitly: a shared
+    // a per-module message, the Rust leg stamps its own at
+    // the workflow path with this leg's message shape, and
+    // the C++ leg stamps its own with a per-unit message, so
+    // exclude those producers' shapes explicitly: a shared
     // workflow path (or an empty stage path list here) must not
     // let another language's zero gap this axis. The stage
     // token ties the finding to the declared stage id.
@@ -146,6 +147,7 @@ fn stage_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
         f.rule_id == python_floor::STAGE_RULE_ID
             && f.message.contains("collected zero")
             && !f.message.contains("in module '")
+            && !f.message.contains("in unit '")
             && facts.workflow.as_deref() != Some(f.path.as_str())
             && stage_token
                 .as_deref()
@@ -239,6 +241,7 @@ pub(crate) fn load_facts(dir: &std::path::Path, base_oid: &str) -> PythonCoverag
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::coverage::cpp::CppCoverageFacts;
     use crate::coverage::java::JavaCoverageFacts;
     use crate::coverage::{RustCoverageFacts, evaluate_coverage};
     use swe_model::{Finding, Run, RunStatus};
@@ -330,6 +333,7 @@ mod tests {
             facts,
             &RustCoverageFacts::default(),
             &JavaCoverageFacts::default(),
+            &CppCoverageFacts::default(),
             Vec::new(),
         )
     }
@@ -619,6 +623,7 @@ mod tests {
             &facts_ok(),
             &RustCoverageFacts::default(),
             &JavaCoverageFacts::default(),
+            &CppCoverageFacts::default(),
             diagnostics,
         );
         assert!(
