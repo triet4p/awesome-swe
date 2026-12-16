@@ -83,6 +83,27 @@ For the full command index — every lane's exact flags and exit
 codes, generated from the binary's own `--help` output — see the
 [CLI reference](docs/cli.md).
 
+Choosing a lane comes before choosing flags. Pick the lane by
+intent — verifying a change, creating or judging against an
+approved scope, drafting a seam, linting a catalog, reporting
+metrics, testing a plugin, or installing a skills bundle or
+reporting its drift — then take that lane's exact spelling and
+exit codes from the [CLI reference](docs/cli.md); do not
+reconstruct them from memory or borrow them from another lane.
+This README keeps the worked examples and trust guidance per
+lane rather than repeating the index. An agent about to run the
+binary should follow the [CLI skill guide](skills/aw-swe-cli.md)
+first: it covers choosing the base/head pair (including the
+protected-inputs pair, where both ends are full commit OIDs,
+bindings are read at the base, and the head cannot relax its own
+gate), keeping a derived seam draft distinct from an approved
+seam, and preserving the findings, diagnostics, and `runs[]` of
+a JSON report instead of reducing a result to its exit code.
+Exit codes are defined per lane in the reference: a completed
+check that blocks (`1`) is a result to report, not a tool
+failure, and an incomplete result (`2`) is never cured by
+dropping a required run or input.
+
 Usage: `aw-swe check --changed <base> [--head <head>] [--json]`. Run it
 from inside the Git repository you want to check. `--changed <base>` is
 a required commit ref and `--head <head>` defaults to `HEAD`. Both refs

@@ -15,6 +15,13 @@
 
 ### Added
 
+- Added agent guidance for choosing an `aw-swe` lane: this README
+  now leads from intent to the right lane and points at the CLI
+  reference for exact spellings, and the new `skills/aw-swe-cli.md`
+  guide covers choosing the base/head pair, keeping a derived seam
+  draft distinct from an approved seam, and preserving findings
+  and `runs[]` from JSON reports. The guide is installed only
+  through an explicit local bundle, not the embedded default.
 - Added `docs/cli.md`, a CLI reference generated from the
   `aw-swe --help` output of the current binary, with a short
   lane-choosing guide kept separate from the generated text.
