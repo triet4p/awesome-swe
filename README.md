@@ -79,6 +79,10 @@ cargo build --package swe-cli --bin aw-swe
 cargo run --quiet --package swe-cli --bin aw-swe -- check --changed <base> --json
 ```
 
+For the full command index — every lane's exact flags and exit
+codes, generated from the binary's own `--help` output — see the
+[CLI reference](docs/cli.md).
+
 Usage: `aw-swe check --changed <base> [--head <head>] [--json]`. Run it
 from inside the Git repository you want to check. `--changed <base>` is
 a required commit ref and `--head <head>` defaults to `HEAD`. Both refs

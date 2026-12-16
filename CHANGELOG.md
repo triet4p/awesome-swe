@@ -15,6 +15,13 @@
 
 ### Added
 
+- Added `docs/cli.md`, a CLI reference generated from the
+  `aw-swe --help` output of the current binary, with a short
+  lane-choosing guide kept separate from the generated text.
+  `cargo xtask docs cli` regenerates it and
+  `cargo xtask docs cli --check` fails on drift, so the
+  documented flags and exit codes cannot silently diverge
+  from the binary.
 - Added `aw-swe audit --metrics`, a report-only measurement
   command with no gate: per declared boundary it reports
   coupling `Ca`, `Ce`, fan-in, and instability
