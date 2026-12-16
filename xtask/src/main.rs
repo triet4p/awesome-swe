@@ -15,6 +15,7 @@ mod pilot_policy;
 mod pilot_policy_cases;
 mod plugin_v1;
 mod plugin_v1_cases;
+mod plugin_v1_drawio_cases;
 mod plugin_v1_required_cases;
 mod protected_inputs;
 mod protected_inputs_cases;

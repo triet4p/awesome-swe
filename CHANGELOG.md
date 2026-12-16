@@ -15,6 +15,14 @@
 
 ### Added
 
+- Added a sample protocol-1 plugin pack for draw.io diagrams
+  under `plugins/coding-agent-stacks/drawio/`: one predicate
+  (a cell id repeats within a single diagram page) with
+  green/red author fixtures, where an unchanged or cross-page
+  repeat is not a finding and unjudgeable source (broken XML or
+  compressed/non-editable diagrams) reports incomplete instead
+  of passing. It is sample data, not activated by default;
+  projects opt in by committing it under `.swe/plugins/drawio/`.
 - Added agent guidance for choosing an `aw-swe` lane: this README
   now leads from intent to the right lane and points at the CLI
   reference for exact spellings, and the new `skills/aw-swe-cli.md`

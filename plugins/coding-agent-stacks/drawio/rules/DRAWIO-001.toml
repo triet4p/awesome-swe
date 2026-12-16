@@ -1,0 +1,19 @@
+id = "DRAWIO-001"
+version = 1
+kind = "hard"
+claim = "a cell id appears at most once within one draw.io page"
+trigger = ["python"]
+applies = { include = ["**/*.drawio"], exclude = [] }
+verifier = "plugin"
+predicate = "for every offered .drawio file, within each diagram page the mxCell id values are unique; the same id on different pages is allowed. A file that cannot be judged under this predicate (unparseable XML, a non-mxfile root, compressed or otherwise non-editable source, a page without an editable graph model or root, or a cell without an id) makes the run incomplete, never a pass"
+binding = { gate = "pre-push", required = true, severity = "error" }
+precedence = "project"
+verdict = "code"
+bypass = [
+  "hiding a duplicate id inside a compressed diagram, which reports incomplete instead of a finding",
+  "placing a duplicate declaration only in a file the change did not touch",
+]
+fixtures = { red = "fixtures/DRAWIO-001/red", green = "fixtures/DRAWIO-001/green" }
+evidence = []
+status = "active"
+owner = "coding-agent-stacks"

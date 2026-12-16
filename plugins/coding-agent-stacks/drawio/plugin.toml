@@ -1,0 +1,12 @@
+name = "drawio"
+version = "0.1.0"
+protocol = 1
+command = ["python", "checks.py"]
+rules = [
+  "rules/DRAWIO-001.toml",
+]
+# Only editable draw.io sources are in scope. The host offers the
+# changed paths matching these patterns; the checker judges exactly
+# the offered set and nothing else in the tree.
+applies = ["**/*.drawio"]
+timeout_ms = 3000

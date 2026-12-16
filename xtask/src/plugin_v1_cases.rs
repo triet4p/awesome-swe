@@ -48,6 +48,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     protected_cases(suite, services, &repo, &base)?;
     crate::plugin_v1_required_cases::required_cases(suite, services)?;
     crate::plugin_v1_required_cases::author_cases(suite, services)?;
+    crate::plugin_v1_drawio_cases::run_drawio_cases(suite, services)?;
     Ok(())
 }
 
