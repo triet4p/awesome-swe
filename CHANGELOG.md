@@ -15,6 +15,14 @@
 
 ### Added
 
+- Added a versioned local skills bundle under
+  `plugins/coding-agent-stacks/skills-pilot/` carrying three skills
+  (`tester`, `implement-atomic-task`, `drawio-architecture-diagram`)
+  for explicit `aw-swe skills install --source` use: `tester` points
+  only at already-bound predicates, `implement-atomic-task` leaves
+  routing and gate authority with the caller, and the draw.io skill
+  reuses the shared checker pack. Installing it in an isolated home
+  is opt-in only; the embedded default bundle is unchanged.
 - Added a sample protocol-1 plugin pack for draw.io diagrams
   under `plugins/coding-agent-stacks/drawio/`: one predicate
   (a cell id repeats within a single diagram page) with

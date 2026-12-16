@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "files": [
+    "tester/SKILL.md",
+    "implement-atomic-task/SKILL.md",
+    "implement-atomic-task/references/_ARTIFACT_SUMMARY_TEMPLATE.md",
+    "drawio-architecture-diagram/SKILL.md"
+  ]
+}
