@@ -348,7 +348,7 @@ pub(crate) fn run_cases(
     suite.expect_exit("joint-doctor-clean-exit", out.exit, 0, &out.combined());
     if let Some(report) = parse_json(suite, "joint-doctor-clean", &out.stdout) {
         assert_doctor_covered(suite, &report, &joint_base, &clean_head);
-        assert_joint_rows(suite, "joint-doctor-clean", &report, 9);
+        assert_joint_rows(suite, "joint-doctor-clean", &report, 10);
         assert_rust_row_covered(
             suite,
             &report,
@@ -405,7 +405,7 @@ pub(crate) fn run_cases(
                 report.get("exit_code").cloned().unwrap_or(Value::Null)
             ),
         );
-        assert_joint_rows(suite, "joint-doctor-zero", &report, 8);
+        assert_joint_rows(suite, "joint-doctor-zero", &report, 9);
         assert_java_row_gap(
             suite,
             "joint-doctor-zero",
@@ -442,7 +442,7 @@ pub(crate) fn run_cases(
             &RUST_COLLECTION_TARGETS,
         );
         assert_rust_row_covered(suite, &report, "SUP-001", &[C_RS], &[C_RS]);
-        for rule in ["DEP-001", "TST-006", "SUP-003"] {
+        for rule in ["DEP-001", "TST-006", "SUP-001", "SUP-003"] {
             assert_row_covered_status(suite, "joint-doctor-zero", &report, rule, "python");
         }
     }
@@ -459,8 +459,9 @@ pub(crate) fn run_cases(
     Ok(())
 }
 
-/// Assert the report carries at least the nine language/axis
-/// rows of the three declared floors, with `covered` of them
+/// Assert the report carries at least the ten rows of the
+/// three declared floors (nine core axes plus the
+/// supplementary Python SUP-003 row), with `covered` of them
 /// covered.
 fn assert_joint_rows(suite: &mut Suite, name: &str, report: &Value, covered: usize) {
     let rows = report
@@ -474,10 +475,8 @@ fn assert_joint_rows(suite: &mut Suite, name: &str, report: &Value, covered: usi
         .count();
     suite.check(
         &format!("{name}-rows"),
-        rows.len() >= 9 && covered_count == covered,
-        &format!(
-            "expected at least nine language/axis rows with {covered} covered; rows: {rows:?}"
-        ),
+        rows.len() >= 10 && covered_count == covered,
+        &format!("expected at least ten language/axis rows with {covered} covered; rows: {rows:?}"),
     );
 }
 

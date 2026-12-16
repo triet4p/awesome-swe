@@ -122,6 +122,7 @@ fn python_ok() -> PythonCoverageFacts {
         cycles_binding: bound(),
         stage_binding: bound(),
         stale_binding: bound(),
+        suppression_binding: bound(),
         stage_mapping: Some(MappingFact::Matched),
         ruff_pin: Some(PIN.to_string()),
         stage_id: Some("unit".to_string()),
@@ -194,6 +195,7 @@ fn python_runs() -> Vec<Run> {
             &["tests/test_stage.txt"],
         ),
         lint,
+        run("sup-001:python-suppression", &["sample.py"], &["sample.py"]),
     ]
 }
 
@@ -283,7 +285,7 @@ fn clean_four_language_report_is_fully_covered_in_one_invocation() {
         &cpp_ok(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
-    assert_eq!(evaluated.rows.len(), 12, "{evaluated:?}");
+    assert_eq!(evaluated.rows.len(), 13, "{evaluated:?}");
     for row in &evaluated.rows {
         assert_eq!(row.status, CoverageStatus::Covered, "{row:?}");
     }

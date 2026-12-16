@@ -94,10 +94,10 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     };
 
     // Clean joint doctor: one head touching every language,
-    // so one report must carry all twelve covered
-    // language/axis rows (the Python SUP-003 supplementary
-    // row included in the Python set the shared checker
-    // asserts).
+    // so one report must carry all thirteen covered rows:
+    // the twelve core language/axis rows (three per language)
+    // plus the supplementary Python SUP-003 row, which never
+    // substitutes for the Python SUP-001 legibility axis.
     let clean_head = head_with(&joint_repo, &joint_base, "joint clean head", |repo| {
         write_joint_head(repo, false)
     })?;
@@ -105,7 +105,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     suite.expect_exit("joint-doctor-clean-exit", out.exit, 0, &out.combined());
     if let Some(report) = parse_json(suite, "joint-doctor-clean", &out.stdout) {
         assert_doctor_covered(suite, &report, &joint_base, &clean_head);
-        assert_joint_rows(suite, "joint-doctor-clean", &report, 12);
+        assert_joint_rows(suite, "joint-doctor-clean", &report, 13);
         assert_cpp_row_covered(suite, &report, "DEP-001", &["unit:core"], &[ANSWER_CPP]);
         assert_cpp_row_covered(suite, &report, "TST-006", &["unit:core"], &["unit:core"]);
         assert_cpp_row_covered(suite, &report, "SUP-001", &[B_H], &[B_H]);
@@ -166,7 +166,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
                 report.get("exit_code").cloned().unwrap_or(Value::Null)
             ),
         );
-        assert_joint_rows(suite, "joint-doctor-gap", &report, 11);
+        assert_joint_rows(suite, "joint-doctor-gap", &report, 12);
         assert_cpp_row_gap(
             suite,
             "joint-doctor-gap",
@@ -212,7 +212,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
             &RUST_COLLECTION_TARGETS,
         );
         assert_rust_row_covered(suite, &report, "SUP-001", &[C_RS], &[C_RS]);
-        for rule in ["DEP-001", "TST-006", "SUP-003"] {
+        for rule in ["DEP-001", "TST-006", "SUP-001", "SUP-003"] {
             assert_row_covered_status(suite, "joint-doctor-gap", &report, rule, "python");
         }
     }
@@ -229,9 +229,10 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     Ok(())
 }
 
-/// Assert the report carries at least the twelve
-/// language/axis rows of the four declared floors, with
-/// `covered` of them covered.
+/// Assert the report carries at least the thirteen rows of
+/// the four declared floors (twelve core axes plus the
+/// supplementary Python SUP-003 row), with `covered` of them
+/// covered.
 fn assert_joint_rows(suite: &mut Suite, name: &str, report: &Value, covered: usize) {
     let rows = report
         .get("rows")
@@ -244,9 +245,9 @@ fn assert_joint_rows(suite: &mut Suite, name: &str, report: &Value, covered: usi
         .count();
     suite.check(
         &format!("{name}-rows"),
-        rows.len() >= 12 && covered_count == covered,
+        rows.len() >= 13 && covered_count == covered,
         &format!(
-            "expected at least twelve language/axis rows with {covered} covered; rows: {rows:?}"
+            "expected at least thirteen language/axis rows with {covered} covered; rows: {rows:?}"
         ),
     );
 }

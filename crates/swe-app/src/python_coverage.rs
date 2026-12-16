@@ -14,13 +14,16 @@
 
 use swe_model::Report;
 use swe_policy::python_floor::{MappingVerdict, evaluate_mapping};
-use swe_registry::{VERIFIER_IMPORT_CYCLES, VERIFIER_STAGE_MAPPING, VERIFIER_STALE_NOQA};
+use swe_registry::{
+    VERIFIER_IMPORT_CYCLES, VERIFIER_STAGE_MAPPING, VERIFIER_STALE_NOQA, VERIFIER_SUPPRESSION,
+};
 
 use crate::base_bindings;
 use crate::coverage::{
     AxisBinding, CoverageLanguage, ExpectedAxis, MappingFact, RunShape, axis_row,
 };
 use crate::python_floor;
+use crate::suppression_run::{SUPPRESSION_RULE_ID, SUPPRESSION_TOOL};
 
 pub use crate::coverage::{CoverageReport, CoverageRow, CoverageStatus};
 
@@ -30,7 +33,6 @@ const CYCLES_TOOL: &str = "dep-001:import-cycles";
 const STAGE_TOOL: &str = "pytest";
 /// Tool name stamped on the shared lint run.
 const LINT_TOOL: &str = "ruff";
-
 const CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Python,
     path: "rules/DEP-001.toml",
@@ -49,6 +51,12 @@ const STALE_AXIS: ExpectedAxis = ExpectedAxis {
     id: python_floor::STALE_RULE_ID,
     verifier: VERIFIER_STALE_NOQA,
 };
+const SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
+    language: CoverageLanguage::Python,
+    path: "rules/SUP-001.toml",
+    id: SUPPRESSION_RULE_ID,
+    verifier: VERIFIER_SUPPRESSION,
+};
 
 /// Binding and extraction facts read from the base tree, beside
 /// the observed runs in the report. Absent means the base
@@ -62,6 +70,7 @@ pub struct PythonCoverageFacts {
     pub cycles_binding: AxisBinding,
     pub stage_binding: AxisBinding,
     pub stale_binding: AxisBinding,
+    pub suppression_binding: AxisBinding,
     pub stage_mapping: Option<MappingFact>,
     pub ruff_pin: Option<String>,
     pub stage_id: Option<String>,
@@ -113,6 +122,15 @@ pub(crate) fn rows(
             &facts.stale_binding,
             gap(),
             stale_gaps(report, facts),
+        ),
+        axis_row(
+            report,
+            &SUPPRESSION_AXIS,
+            SUPPRESSION_TOOL,
+            RunShape::Paths,
+            &facts.suppression_binding,
+            gap(),
+            Vec::new(),
         ),
     ]
 }
@@ -196,6 +214,13 @@ pub(crate) fn load_facts(dir: &std::path::Path, base_oid: &str) -> PythonCoverag
             STAGE_AXIS.path,
             STAGE_AXIS.id,
             Some(STAGE_AXIS.verifier),
+        ),
+        suppression_binding: crate::coverage::load_axis_binding(
+            dir,
+            base_oid,
+            SUPPRESSION_AXIS.path,
+            SUPPRESSION_AXIS.id,
+            Some(SUPPRESSION_AXIS.verifier),
         ),
         stale_binding: crate::coverage::load_axis_binding(
             dir,
@@ -295,6 +320,7 @@ mod tests {
             cycles_binding: bound(),
             stage_binding: bound(),
             stale_binding: bound(),
+            suppression_binding: bound(),
             stage_mapping: Some(MappingFact::Matched),
             ruff_pin: Some(PIN.to_string()),
             stage_id: Some("unit".to_string()),
@@ -322,6 +348,7 @@ mod tests {
                     &["tests/test_stage.txt"],
                 ),
                 lint,
+                run(SUPPRESSION_TOOL, &["sample.py"], &["sample.py"]),
             ],
             None,
         )
@@ -347,11 +374,16 @@ mod tests {
     }
 
     #[test]
-    fn full_triple_is_covered() {
+    fn full_set_is_covered() {
         let report = evaluate(&covered_report(), &facts_ok());
         assert_eq!(report.exit_code, 0, "{report:?}");
-        assert_eq!(report.rows.len(), 3, "{report:?}");
-        for rule_id in [CYCLES_AXIS.id, STAGE_AXIS.id, STALE_AXIS.id] {
+        assert_eq!(report.rows.len(), 4, "{report:?}");
+        for rule_id in [
+            CYCLES_AXIS.id,
+            STAGE_AXIS.id,
+            STALE_AXIS.id,
+            SUPPRESSION_AXIS.id,
+        ] {
             let row = row(&report, rule_id);
             assert_eq!(row.status, CoverageStatus::Covered, "{row:?}");
             assert_eq!(row.language, CoverageLanguage::Python, "{row:?}");
@@ -373,6 +405,72 @@ mod tests {
         );
         assert_eq!(report.exit_code, 2);
         assert_eq!(row(&report, CYCLES_AXIS.id).status, CoverageStatus::Covered);
+    }
+
+    #[test]
+    fn ruff_green_without_suppression_run_gaps_sup_001_only() {
+        // The stale axis is fully evidenced (bound Ruff run at
+        // the pin, no findings either way), but the report
+        // carries no broad-suppression run: SUP-001 gaps on
+        // the missing evidence alone, never inferred from the
+        // Ruff run, a zero finding count, or finding text.
+        let base = covered_report();
+        let runs: Vec<Run> = base
+            .runs()
+            .iter()
+            .filter(|run| run.tool != SUPPRESSION_TOOL)
+            .cloned()
+            .collect();
+        let report = Report::new(
+            Some("base".to_string()),
+            Some("head".to_string()),
+            vec![finding(
+                STALE_AXIS.id,
+                "sample.py",
+                "bound: Ruff 0.11.13 reports RUF100 for the inline form",
+            )],
+            runs,
+            None,
+        );
+        let evaluated = evaluate(&report, &facts_ok());
+        let suppression = row(&evaluated, SUPPRESSION_AXIS.id);
+        assert_eq!(suppression.status, CoverageStatus::Gap, "{suppression:?}");
+        assert!(
+            suppression
+                .gaps
+                .iter()
+                .any(|g| g.contains(SUPPRESSION_TOOL)),
+            "{suppression:?}"
+        );
+        assert_eq!(
+            row(&evaluated, STALE_AXIS.id).status,
+            CoverageStatus::Covered,
+            "{evaluated:?}"
+        );
+        assert_eq!(evaluated.exit_code, 2, "{evaluated:?}");
+    }
+
+    #[test]
+    fn missing_suppression_binding_gaps_even_when_its_run_completes() {
+        let mut facts = facts_ok();
+        facts.suppression_binding =
+            AxisBinding::invalid("rules/SUP-001.toml missing at base".into());
+        let report = evaluate(&covered_report(), &facts);
+        let suppression = row(&report, SUPPRESSION_AXIS.id);
+        assert_eq!(suppression.status, CoverageStatus::Gap, "{suppression:?}");
+        assert!(
+            suppression
+                .gaps
+                .iter()
+                .any(|g| g.contains("missing at base")),
+            "{suppression:?}"
+        );
+        assert_eq!(
+            row(&report, STALE_AXIS.id).status,
+            CoverageStatus::Covered,
+            "{report:?}"
+        );
+        assert_eq!(report.exit_code, 2, "{report:?}");
     }
 
     #[test]

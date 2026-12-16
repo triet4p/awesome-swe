@@ -35,6 +35,7 @@ const POLICY_PATH: &str = ".swe/policy.toml";
 const STAGE_TXT: &str = "tests/test_stage.txt";
 const SAMPLE_COPY: &str = "src/sample.py";
 const CYCLES_TOOL: &str = "dep-001:import-cycles";
+const SUPPRESSION_TOOL: &str = "sup-001:python-suppression";
 
 pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), String> {
     let fixture_rels = [
@@ -230,6 +231,15 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
             &["src/a.py", "src/sample.py"],
             &["src/a.py", "src/sample.py"],
         );
+        assert_run_coverage(
+            suite,
+            "full-green",
+            report,
+            SUPPRESSION_TOOL,
+            None,
+            &["src/a.py", "src/sample.py"],
+            &["src/a.py", "src/sample.py"],
+        );
     }
 
     // Suppression audits over the sample copy.
@@ -296,6 +306,15 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
         );
         assert_native_exit(suite, "sup001-red", report, "ruff", 0);
         assert_no_findings(suite, "sup001-red", report, "SUP-003");
+        assert_run_coverage(
+            suite,
+            "sup001-red",
+            report,
+            SUPPRESSION_TOOL,
+            None,
+            &[SAMPLE_COPY],
+            &[SAMPLE_COPY],
+        );
     }
 
     let head = head_with(&repo, &base, "specific suppression removed", |repo| {

@@ -288,7 +288,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
             "plugin-head-only-no-execution",
             tools
                 .iter()
-                .all(|tool| ["ruff", CFG_TOOL, "file-budget"].contains(tool)),
+                .all(|tool| ["ruff", CFG_TOOL, "sup-001:python-suppression", "file-budget"].contains(tool)),
             &format!("unexpected run tools (plugin bytes must not run): {tools:?}"),
         );
     }

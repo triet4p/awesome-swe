@@ -5,7 +5,7 @@ claim = "A broad Python lint suppression on a changed line (bare '# noqa', no co
 trigger = ["python"]
 applies = { include = ["**/*.py"], exclude = [] }
 verifier = "check:suppression/bare"
-predicate = "broad suppression comment tokens on changed lines (built-in predicate); the companion native Ruff run (F401, RUF100) checks unused imports and stale specific suppressions"
+predicate = "broad suppression comment tokens on changed lines (built-in predicate); the predicate's own completed run over the changed Python files is the SUP-001 legibility evidence, while the companion native Ruff run (F401, RUF100) checks unused imports and stale specific suppressions as SUP-003, never as SUP-001"
 
 binding = { gate = "pre-commit", required = true, severity = "error" }
 precedence = "floor"

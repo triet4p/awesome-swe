@@ -30,11 +30,11 @@ pub mod scope;
 pub mod seam_check;
 pub mod seam_derive;
 pub mod skills;
+pub(crate) mod suppression_run;
 pub(crate) mod tree_materialize;
 pub(crate) use scope::{ScopeParts, scope_parts};
 use std::path::{Path, PathBuf};
 use swe_adapter::ruff::{self, RuffRun, RuffRunStatus};
-use swe_check::suppression::{self, ChangedLineRange, SuppressionBinding};
 use swe_context::git::{self, ChangedPythonFile};
 use swe_model::counters::RuleCounters;
 use swe_model::{Finding, Report, Run, RunStatus};
@@ -400,41 +400,9 @@ where
     }
 
     let mut findings: Vec<Finding> = Vec::new();
-    let mut predicate_errors: Vec<String> = Vec::new();
-    let mut sup_fired: u64 = 0;
-    match sup_binding {
-        Some(info) => {
-            let binding = SuppressionBinding {
-                rule_id: &info.rule_id,
-                severity: &info.severity,
-            };
-            for file in files {
-                let ranges: Vec<ChangedLineRange> = file
-                    .head_ranges
-                    .iter()
-                    .map(|range| ChangedLineRange::new(range.start, range.count))
-                    .collect();
-                match suppression::check(&file.path, &file.content, &ranges, &binding) {
-                    Ok(found) => {
-                        sup_fired += found.len() as u64;
-                        findings.extend(found.into_iter().map(|finding| Finding {
-                            rule_id: finding.rule_id,
-                            severity: finding.severity,
-                            path: finding.path,
-                            line: finding.line,
-                            column: finding.column,
-                            message: finding.message,
-                        }));
-                    }
-                    Err(err) => predicate_errors.push(err.to_string()),
-                }
-            }
-        }
-        None => predicate_errors.push(format!(
-            "no active catalog binding for {VERIFIER_SUPPRESSION} resolves; \
-             suppression predicate did not run"
-        )),
-    }
+    let (sup_findings, sup_run, predicate_errors, sup_fired) =
+        crate::suppression_run::run_suppression_predicate(files, sup_binding);
+    findings.extend(sup_findings);
 
     if let Some(parts) = &scope_parts {
         findings.extend(parts.findings.iter().cloned());
@@ -445,7 +413,7 @@ where
     let (run, native_findings) = map_ruff_run(&ruff_run, pin_binding, expected_ruff_version);
     findings.extend(native_findings);
 
-    let mut runs = vec![run];
+    let mut runs = vec![run, sup_run];
     let mut reason_parts: Vec<String> = Vec::new();
     if !predicate_errors.is_empty() {
         reason_parts.push(format!(
@@ -751,9 +719,11 @@ mod tests {
         assert_eq!(report.findings().len(), 1);
         assert_eq!(report.findings()[0].rule_id, "SUP-001");
         assert_eq!(report.findings()[0].line, 1);
-        assert_eq!(report.runs().len(), 1);
+        assert_eq!(report.runs().len(), 2);
         assert_eq!(report.runs()[0].status, RunStatus::MissingTool);
         assert_eq!(report.runs()[0].native_exit, None);
+        assert_eq!(report.runs()[1].tool, "sup-001:python-suppression");
+        assert_eq!(report.runs()[1].status, RunStatus::Completed);
         let json = report.to_json_string().expect("report serializes");
         assert!(json.contains("\"verdict\": 2"), "{json}");
         assert!(json.contains("\"status\": \"missing_tool\""), "{json}");
@@ -788,7 +758,7 @@ mod tests {
         assert_eq!(pin.path, "sample.py");
         assert!(pin.message.contains(RUFF_VERSION), "{}", pin.message);
         assert!(pin.message.contains("9.9.9"), "{}", pin.message);
-        assert_eq!(report.runs().len(), 1);
+        assert_eq!(report.runs().len(), 2);
         let run = &report.runs()[0];
         assert!(run.required);
         assert_eq!(run.status, RunStatus::VersionMismatch);
@@ -898,9 +868,11 @@ mod tests {
         assert_eq!(report.findings().len(), 1);
         assert_eq!(report.findings()[0].path, "sample.py");
         assert_eq!(report.findings()[0].rule_id, "SUP-001");
-        assert_eq!(report.runs().len(), 1);
+        assert_eq!(report.runs().len(), 2);
         assert_eq!(report.runs()[0].status, RunStatus::Completed);
         assert_eq!(report.runs()[0].native_exit, Some(0));
+        assert_eq!(report.runs()[1].tool, "sup-001:python-suppression");
+        assert_eq!(report.runs()[1].status, RunStatus::Failed);
     }
 
     #[test]
@@ -1004,10 +976,12 @@ mod tests {
         assert_eq!(report.verdict().code(), 2);
         assert_eq!(report.findings().len(), 1);
         assert_eq!(report.findings()[0].rule_id, "SUP-001");
-        assert_eq!(report.runs().len(), 2);
+        assert_eq!(report.runs().len(), 3);
         assert_eq!(report.runs()[0].status, RunStatus::Completed);
-        assert_eq!(report.runs()[1].tool, "scope:task-parser");
-        assert_eq!(report.runs()[1].status, RunStatus::Failed);
+        assert_eq!(report.runs()[1].tool, "sup-001:python-suppression");
+        assert_eq!(report.runs()[1].status, RunStatus::Completed);
+        assert_eq!(report.runs()[2].tool, "scope:task-parser");
+        assert_eq!(report.runs()[2].status, RunStatus::Failed);
         let reason = report.reason().expect("scope reason recorded");
         assert!(reason.contains("stale"), "{reason}");
         assert_eq!(outcome.counters.len(), 3);
@@ -1232,7 +1206,13 @@ mod tests {
         let report = check(&repo.root, &base, Some(&head));
 
         assert_eq!(report.verdict(), Verdict::Blocked, "{report:?}");
-        assert_eq!(report.runs().len(), 2);
+        assert_eq!(report.runs().len(), 3);
+        let sup_run = report
+            .runs()
+            .iter()
+            .find(|run| run.tool == "sup-001:python-suppression")
+            .expect("suppression run recorded");
+        assert_eq!(sup_run.status, RunStatus::Completed);
         let run = report
             .runs()
             .iter()

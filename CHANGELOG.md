@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Python legibility coverage in `doctor --coverage` is now
+  bound to `SUP-001`: the broad-suppression predicate's own
+  completed run over the changed Python files is the
+  evidence (also stamped on check reports as
+  `sup-001:python-suppression`), so a green Ruff run no
+  longer substitutes for it. Stale inline `# noqa: F401`
+  findings remain bound to `SUP-003` as separate
+  supplementary evidence.
+
 ### Added
 
 - Added `aw-swe audit --metrics`, a report-only measurement
