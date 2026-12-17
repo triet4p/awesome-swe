@@ -726,7 +726,7 @@ fn unsupported_phase_is_incomplete_not_pass() {
         "--receipt",
         fx.outside.join("receipt.json").to_str().expect("utf8 path"),
         "--phase",
-        "review",
+        "pre-checkpoint",
     ]);
     assert_eq!(code, 2, "{value}");
     assert_eq!(value["verdict"], "incomplete", "{value}");

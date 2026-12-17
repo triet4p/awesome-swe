@@ -692,6 +692,7 @@ name = "swe-cli"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "sha2",
  "swe-app",
  "swe-report",
 ]

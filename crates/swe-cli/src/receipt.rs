@@ -8,6 +8,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use swe_app::receipt::bindings::{self, EvidenceRecord, ReviewRecord};
 use swe_app::receipt::snapshot::{self, Context, Receipt, SnapshotError, View};
 
 #[derive(Debug, PartialEq)]
@@ -21,6 +22,9 @@ pub(crate) enum Kind {
         context: PathBuf,
         receipt: PathBuf,
         phase: String,
+        evidence: Vec<PathBuf>,
+        review: Option<PathBuf>,
+        artifact_root: Option<PathBuf>,
     },
 }
 
@@ -135,6 +139,9 @@ fn parse_verify(args: &[OsString]) -> Result<crate::Command, String> {
     let mut context: Option<PathBuf> = None;
     let mut receipt: Option<PathBuf> = None;
     let mut phase: Option<String> = None;
+    let mut evidence: Vec<PathBuf> = Vec::new();
+    let mut review: Option<PathBuf> = None;
+    let mut artifact_root: Option<PathBuf> = None;
     let mut index = 0;
     while index < args.len() {
         let Some(arg) = args[index].to_str() else {
@@ -176,6 +183,21 @@ fn parse_verify(args: &[OsString]) -> Result<crate::Command, String> {
                 phase = Some(text.to_string());
                 index += 1;
             }
+            "--evidence" => {
+                evidence.push(flag_value(args, &mut index, "--evidence")?);
+            }
+            "--review" => {
+                if review.is_some() {
+                    return Err("repeated `--review`; pass it at most once".to_string());
+                }
+                review = Some(flag_value(args, &mut index, "--review")?);
+            }
+            "--artifact-root" => {
+                if artifact_root.is_some() {
+                    return Err("repeated `--artifact-root`; pass it at most once".to_string());
+                }
+                artifact_root = Some(flag_value(args, &mut index, "--artifact-root")?);
+            }
             _ if arg.starts_with('-') => return Err(format!("unknown option `{arg}`")),
             _ => return Err(format!("unexpected argument `{arg}`")),
         }
@@ -184,11 +206,20 @@ fn parse_verify(args: &[OsString]) -> Result<crate::Command, String> {
     let context = context.ok_or_else(|| "missing `--context <file>`".to_string())?;
     let receipt = receipt.ok_or_else(|| "missing `--receipt <file>`".to_string())?;
     let phase = phase.ok_or_else(|| "missing `--phase <phase>`".to_string())?;
+    if phase != "review" && (!evidence.is_empty() || review.is_some() || artifact_root.is_some()) {
+        return Err(
+            "`--evidence`, `--review`, and `--artifact-root` are only valid with `--phase review`"
+                .to_string(),
+        );
+    }
     Ok(crate::Command::Receipt(Args {
         kind: Kind::Verify {
             context,
             receipt,
             phase,
+            evidence,
+            review,
+            artifact_root,
         },
     }))
 }
@@ -235,7 +266,17 @@ pub(crate) fn run(args: &Args) -> ExitCode {
             context,
             receipt,
             phase,
-        } => run_verify(context, receipt, phase),
+            evidence,
+            review,
+            artifact_root,
+        } => run_verify(
+            context,
+            receipt,
+            phase,
+            evidence,
+            review.as_ref(),
+            artifact_root.as_ref(),
+        ),
     }
 }
 
@@ -269,18 +310,28 @@ fn run_capture(context_path: &PathBuf, view: View, head: Option<&str>) -> ExitCo
     }
 }
 
-fn run_verify(context_path: &PathBuf, receipt_path: &PathBuf, phase: &str) -> ExitCode {
-    if phase != "candidate" {
+fn run_verify(
+    context_path: &PathBuf,
+    receipt_path: &PathBuf,
+    phase: &str,
+    evidence: &[PathBuf],
+    review: Option<&PathBuf>,
+    artifact_root: Option<&PathBuf>,
+) -> ExitCode {
+    if phase != "candidate" && phase != "review" {
         print_diagnostic(
             "verify",
             &SnapshotError {
                 reason: "unsupported-phase".to_string(),
                 detail: format!(
-                    "phase {phase:?} is not available yet; only the candidate phase is implemented"
+                    "phase {phase:?} is not available yet; only the candidate and review phases are implemented"
                 ),
             },
         );
         return ExitCode::from(2);
+    }
+    if phase == "review" {
+        return run_verify_review(context_path, receipt_path, evidence, review, artifact_root);
     }
     let ctx = match read_context(context_path, "verify") {
         Ok(ctx) => ctx,
@@ -314,6 +365,120 @@ fn run_verify(context_path: &PathBuf, receipt_path: &PathBuf, phase: &str) -> Ex
         }
     };
     let report = snapshot::verify(&cwd, &ctx, &receipt);
+    match serde_json::to_string(&report) {
+        Ok(text) => println!("{text}"),
+        Err(err) => {
+            eprintln!("error: cannot serialize verify report: {err}");
+            return ExitCode::from(2);
+        }
+    }
+    ExitCode::from(report.exit_code())
+}
+
+fn read_receipt_file(path: &PathBuf) -> Result<Receipt, ExitCode> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) => {
+            print_diagnostic(
+                "verify",
+                &SnapshotError {
+                    reason: "receipt-unreadable".to_string(),
+                    detail: format!("cannot read receipt file {}: {err}", path.display()),
+                },
+            );
+            return Err(ExitCode::from(2));
+        }
+    };
+    snapshot::parse_receipt(&text).map_err(|err| {
+        print_diagnostic("verify", &err);
+        ExitCode::from(2)
+    })
+}
+
+fn read_evidence_file(path: &PathBuf) -> Result<EvidenceRecord, ExitCode> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) => {
+            print_diagnostic(
+                "verify",
+                &SnapshotError {
+                    reason: "evidence-unreadable".to_string(),
+                    detail: format!("cannot read evidence file {}: {err}", path.display()),
+                },
+            );
+            return Err(ExitCode::from(2));
+        }
+    };
+    bindings::parse_evidence(&text).map_err(|err| {
+        print_diagnostic("verify", &err);
+        ExitCode::from(2)
+    })
+}
+
+fn read_review_file(path: &PathBuf) -> Result<ReviewRecord, ExitCode> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) => {
+            print_diagnostic(
+                "verify",
+                &SnapshotError {
+                    reason: "review-unreadable".to_string(),
+                    detail: format!("cannot read review file {}: {err}", path.display()),
+                },
+            );
+            return Err(ExitCode::from(2));
+        }
+    };
+    bindings::parse_review(&text).map_err(|err| {
+        print_diagnostic("verify", &err);
+        ExitCode::from(2)
+    })
+}
+
+fn run_verify_review(
+    context_path: &PathBuf,
+    receipt_path: &PathBuf,
+    evidence_paths: &[PathBuf],
+    review_path: Option<&PathBuf>,
+    artifact_root: Option<&PathBuf>,
+) -> ExitCode {
+    let ctx = match read_context(context_path, "verify") {
+        Ok(ctx) => ctx,
+        Err(code) => return code,
+    };
+    let receipt = match read_receipt_file(receipt_path) {
+        Ok(receipt) => receipt,
+        Err(code) => return code,
+    };
+    let mut evidence: Vec<EvidenceRecord> = Vec::new();
+    for path in evidence_paths {
+        match read_evidence_file(path) {
+            Ok(record) => evidence.push(record),
+            Err(code) => return code,
+        }
+    }
+    let review = match review_path {
+        Some(path) => match read_review_file(path) {
+            Ok(record) => Some(record),
+            Err(code) => return code,
+        },
+        None => None,
+    };
+    let cwd = match std::env::current_dir() {
+        Ok(cwd) => cwd,
+        Err(err) => {
+            eprintln!("error: cannot determine current directory: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    let report = bindings::verify_review(
+        &cwd,
+        &ctx,
+        &receipt,
+        &evidence,
+        review.as_ref(),
+        artifact_root.map(PathBuf::as_path),
+    );
     match serde_json::to_string(&report) {
         Ok(text) => println!("{text}"),
         Err(err) => {
