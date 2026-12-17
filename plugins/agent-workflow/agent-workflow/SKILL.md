@@ -205,3 +205,6 @@ A capability's result is complete when all of these hold:
 - [`references/evidence-and-checkpoint.md`](./references/evidence-and-checkpoint.md)
   — evidence binding, Light/Full invariants, checkpoint conditions,
   and plug-in points in detail.
+- [`references/omp.md`](./references/omp.md) — mapping of this
+  contract onto OMP runtime roles, events, and references (adapter
+  only; no policy of its own).
