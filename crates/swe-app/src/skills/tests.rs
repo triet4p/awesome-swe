@@ -308,13 +308,16 @@ fn reinstalling_another_source_rewrites_the_marker_to_that_source() {
     );
 }
 
-const DEFAULT_INVENTORY: [&str; 6] = [
-    "DEP-006.md",
-    "DEP-007.md",
-    "DOC-002.md",
-    "DOC-004.md",
-    "TST-003.md",
-    "TST-005.md",
+const DEFAULT_INVENTORY: [&str; 9] = [
+    "aw-swe-catalog/SKILL.md",
+    "aw-swe-check/SKILL.md",
+    "aw-swe-check/references/protected-inputs.md",
+    "aw-swe-cli/SKILL.md",
+    "aw-swe-plugin/SKILL.md",
+    "aw-swe-receipt/SKILL.md",
+    "aw-swe-receipt/references/phases.md",
+    "aw-swe-scope/SKILL.md",
+    "aw-swe-skills-distribution/SKILL.md",
 ];
 
 #[test]
@@ -330,18 +333,27 @@ fn installs_embedded_default_with_binary_version_and_exact_inventory() {
     let recorded: Vec<&str> = outcome.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(recorded, DEFAULT_INVENTORY.to_vec());
 
-    // The installed inventory is exactly the six managed files
-    // plus the marker and the untouched user file.
-    let mut on_disk: Vec<String> = fs::read_dir(&dest)
-        .expect("read skills dir")
-        .map(|entry| {
-            entry
-                .expect("dir entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
+    // The installed inventory is exactly the nine managed files
+    // (seven folder skills plus two references) plus the marker
+    // and the untouched user file.
+    fn collect_relative(dir: &Path, base: &Path, out: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).expect("read skills dir") {
+            let entry = entry.expect("dir entry");
+            let path = entry.path();
+            if path.is_dir() {
+                collect_relative(&path, base, out);
+            } else {
+                out.push(
+                    path.strip_prefix(base)
+                        .expect("entry under dest")
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
+        }
+    }
+    let mut on_disk: Vec<String> = Vec::new();
+    collect_relative(&dest, &dest, &mut on_disk);
     on_disk.sort();
     let mut expected_on_disk: Vec<String> = DEFAULT_INVENTORY
         .iter()
@@ -419,7 +431,7 @@ fn explicit_source_is_never_confused_with_the_embedded_default() {
     );
 
     // Installing the default again restores its version and
-    // exact six-file inventory in the marker.
+    // exact nine-file inventory in the marker.
     let outcome = install_default(&fixture.home()).expect("reinstall the embedded default");
     assert_eq!(outcome.version, env!("CARGO_PKG_VERSION"));
     let recorded: Vec<&str> = outcome.files.iter().map(|f| f.path.as_str()).collect();
