@@ -331,6 +331,9 @@ fn rejects_missing_and_unknown_arguments() {
         args(&["scope"]),
         args(&["scope", "bogus"]),
         args(&["doctor", "--bogus"]),
+        args(&["--bogus"]),
+        args(&["--version", "extra"]),
+        args(&["-V", "extra"]),
     ] {
         assert!(parse(&invocation).is_err(), "{invocation:?}");
     }
@@ -366,6 +369,18 @@ fn rejects_repeated_options() {
         let message = parse(&invocation).expect_err("repeated option must be rejected");
         assert!(message.contains("repeated"), "{message}");
     }
+}
+
+#[test]
+fn version_is_a_command_and_renders_the_package_version() {
+    assert_eq!(parse(&args(&["--version"])), Ok(Command::Version));
+    assert_eq!(parse(&args(&["-V"])), Ok(Command::Version));
+    assert_eq!(
+        version_string(),
+        format!("aw-swe {}", env!("CARGO_PKG_VERSION"))
+    );
+    assert!(USAGE.contains("aw-swe --version"));
+    assert!(USAGE.contains("aw-swe -V"));
 }
 
 #[test]

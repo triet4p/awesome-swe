@@ -2,7 +2,7 @@
 
 Command index for the `aw-swe` binary, generated from its own
 `--help` output. This page answers "which command" and "what are
-its exact flags and exit codes"; the README keeps the worked
+its exact flags and exit codes"; the guide (`docs/guide.md`) keeps the worked
 examples and the trust guidance, and is not repeated here.
 
 ## Choosing a lane
@@ -52,6 +52,8 @@ Commands:
   aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase post-checkpoint
              [--review <file>] [--artifact-root <dir>] [--protected-report <file>]
   aw-swe --help
+  aw-swe --version
+  aw-swe -V
 
 check:
   --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).

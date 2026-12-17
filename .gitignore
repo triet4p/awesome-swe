@@ -2,3 +2,4 @@ artifacts/*
 /target
 .tmp/
 .swe/scope/
+/dist/

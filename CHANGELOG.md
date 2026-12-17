@@ -2,8 +2,18 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-17
+
 ### Changed
 
+- The workspace version is now `1.0.0`. Upgrading an existing
+  skills install: run `aw-swe skills install` again so the
+  install marker records `1.0.0`.
+- The README is now a short install and quickstart page; the
+  worked examples and trust guidance moved to `docs/guide.md`
+  and the build documentation to `docs/development.md`. The
+  command and rule references stay generated (`docs/cli.md`,
+  `docs/rules.md`).
 - The default skills payload embedded in `aw-swe skills install`
   is now seven folder skills under `skills/` (`aw-swe-cli` router
   plus `aw-swe-check`, `aw-swe-scope`, `aw-swe-receipt`,
@@ -53,6 +63,19 @@
 
 ### Added
 
+- `aw-swe --version` (alias `-V`) prints
+  `aw-swe 1.0.0`, taken from the package version.
+- `install.ps1` installs the pinned Windows x64 release zip:
+  it verifies the SHA-256 checksum before extracting, puts the
+  install directory on the user `PATH`, adds an `aw-swe`
+  profile function, and rolls back on failure. See
+  `docs/guide.md`.
+- `cargo xtask release-package [--output <dir>] [--allow-dirty]`
+  builds the locked release binary and writes
+  `aw-swe-cli-1.0.0.zip` (the executable plus README, changelog,
+  and docs at their real relative paths), its `.sha256`
+  sidecar, and a copy of `install.ps1`. It refuses a dirty
+  tracked tree unless `--allow-dirty` is passed.
 - Added a versioned first-party workflow bundle at
   `plugins/agent-workflow` (`bundle.json` plus `README.md`), carrying
   the canonical `agent-workflow` and `aw-swe-implement-atomic-task`
