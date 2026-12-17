@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>&lt;Project Name&gt; — UML Sequence Diagram (Vertical Slice)</title>
+  <style>
+    :root {
+      --bg: #f6f8fa; --surface: #ffffff; --surface-alt: #f0f4f8; --border: #d0d7de;
+      --text: #1f2328; --muted: #59636e; --primary: #0f766e; --primary-soft: #e6f4f1;
+      --shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .brand h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+    .brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    nav.top-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .nav-btn { text-decoration: none; font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); color: var(--text); background: var(--surface); }
+    .nav-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    main { max-width: 1480px; margin: 0 auto; padding: 20px 24px; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+    @media (max-width: 1120px) { main { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+    .toolbar { padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-alt); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+    .svg-wrap { padding: 14px; overflow-x: auto; }
+    svg { width: 100%; height: auto; min-width: 820px; display: block; }
+    .step-row { cursor: pointer; }
+    .step-row:hover rect.step-bg { fill: #f0fdfa; }
+    .step-row.selected rect.step-bg { fill: #e6f4f1; stroke: #0f766e; stroke-width: 1.4; }
+    .inspector { padding: 18px; }
+    .inspector h2 { margin: 0 0 8px; font-size: 16px; }
+    .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); color: var(--muted); margin-bottom: 10px; }
+    .inspector p { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
+    .inspector code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>&lt;Project Name&gt; · UML Sequence Diagram <span class="badge">Dynamic · Vertical Slice</span></h1>
+      <p>End-to-end call cadence across lifelines, return values, and branching decisions</p>
+    </div>
+    <nav class="top-links">
+      <a class="nav-btn" href="use-case-diagram.html">1. Use Case</a>
+      <a class="nav-btn" href="component-diagram.html">2. Component</a>
+      <a class="nav-btn active" href="sequence-diagram.html">3. Sequence</a>
+      <a class="nav-btn" href="trust-boundary-diagram.html">4. Trust Boundary</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="toolbar">
+        <span><strong>Pattern:</strong> Solid arrow = synchronous call · Dashed arrow = response / receipt</span>
+        <span>Click any step band to inspect handler &amp; invariants</span>
+      </div>
+      <div class="svg-wrap">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 660">
+          <defs>
+            <marker id="call-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#0f766e"/>
+            </marker>
+            <marker id="ret-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9" fill="none" stroke="#64748b" stroke-width="1.6"/>
+            </marker>
+          </defs>
+
+          <!-- Lifelines Header Boxes -->
+          <g font-size="13" font-weight="700" text-anchor="middle" fill="#0f172a">
+            <rect x="30" y="20" width="130" height="44" rx="8" fill="#f8fafc" stroke="#475569"/>
+            <text x="95" y="47">:Caller / User</text>
+
+            <rect x="200" y="20" width="145" height="44" rx="8" fill="#eff6ff" stroke="#1d4ed8"/>
+            <text x="272" y="47">:Client / Entry</text>
+
+            <rect x="390" y="20" width="145" height="44" rx="8" fill="#e6f4f1" stroke="#0f766e"/>
+            <text x="462" y="47">:Application API</text>
+
+            <rect x="580" y="20" width="145" height="44" rx="8" fill="#f5f3ff" stroke="#6d28d9"/>
+            <text x="652" y="47">:Domain Core</text>
+
+            <rect x="770" y="20" width="125" height="44" rx="8" fill="#ffffff" stroke="#334155"/>
+            <text x="832" y="47">:Local DB</text>
+
+            <rect x="920" y="20" width="125" height="44" rx="8" fill="#ffffff" stroke="#6d28d9"/>
+            <text x="982" y="47">:Primary Store</text>
+          </g>
+
+          <!-- Vertical Lifeline Dashed Stems -->
+          <g stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="5 5">
+            <line x1="95" y1="64" x2="95" y2="635"/>
+            <line x1="272" y1="64" x2="272" y2="635"/>
+            <line x1="462" y1="64" x2="462" y2="635"/>
+            <line x1="652" y1="64" x2="652" y2="635"/>
+            <line x1="832" y1="64" x2="832" y2="635"/>
+            <line x1="982" y1="64" x2="982" y2="635"/>
+          </g>
+
+          <!-- Step 1 -->
+          <g class="step-row selected" data-step="s1">
+            <rect class="step-bg" x="18" y="88" width="1030" height="78" rx="8" fill="transparent"/>
+            <text x="28" y="108" font-size="11.5" font-weight="700" fill="#0f766e">1. Context &amp; Handle Resolution</text>
+            <line x1="95" y1="126" x2="272" y2="126" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <line x1="272" y1="138" x2="462" y2="138" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="367" y="132" text-anchor="middle" font-size="11.5" fill="#1f2328">Select scope (handle, revision)</text>
+            <line x1="462" y1="152" x2="832" y2="152" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="647" y="147" text-anchor="middle" font-size="11.5" fill="#1f2328">Persist active selection</text>
+          </g>
+
+          <!-- Step 2 -->
+          <g class="step-row" data-step="s2">
+            <rect class="step-bg" x="18" y="180" width="1030" height="118" rx="8" fill="transparent"/>
+            <text x="28" y="200" font-size="11.5" font-weight="700" fill="#1d4ed8">2. Primary Intake &amp; Pre-Write Validation</text>
+            <line x1="95" y1="218" x2="272" y2="218" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <line x1="272" y1="234" x2="462" y2="234" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="367" y="228" text-anchor="middle" font-size="11.5" fill="#1f2328">POST command + Idempotency-Key</text>
+            <line x1="462" y1="252" x2="652" y2="252" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="557" y="246" text-anchor="middle" font-size="11.5" fill="#1f2328">Validate invariants &amp; schema</text>
+            <line x1="652" y1="272" x2="982" y2="272" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="817" y="266" text-anchor="middle" font-size="11.5" fill="#1f2328">Atomic conditional insert</text>
+            <line x1="982" y1="288" x2="272" y2="288" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#ret-arrow)"/>
+          </g>
+
+          <!-- Step 3 -->
+          <g class="step-row" data-step="s3">
+            <rect class="step-bg" x="18" y="312" width="1030" height="90" rx="8" fill="transparent"/>
+            <text x="28" y="332" font-size="11.5" font-weight="700" fill="#6d28d9">3. Optional Edit &amp; Pre-Decision Check</text>
+            <line x1="272" y1="354" x2="462" y2="354" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <line x1="462" y1="368" x2="832" y2="368" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="647" y="362" text-anchor="middle" font-size="11.5" fill="#1f2328">Append edit (expectedRevision)</text>
+            <line x1="462" y1="388" x2="652" y2="388" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="557" y="382" text-anchor="middle" font-size="11.5" fill="#1f2328">Run validation transition</text>
+          </g>
+
+          <!-- Alt Fragment: Step 4 -->
+          <g class="step-row" data-step="s4">
+            <rect class="step-bg" x="18" y="418" width="1030" height="196" rx="8" fill="transparent"/>
+            <rect x="24" y="424" width="1018" height="184" rx="8" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+            <rect x="24" y="424" width="52" height="22" fill="#e2e8f0" stroke="#94a3b8"/>
+            <text x="50" y="439" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">alt</text>
+            <text x="86" y="439" font-size="11.5" font-weight="700" fill="#0f172a">4. Decision / Commit Branch</text>
+
+            <text x="40" y="468" font-size="11.5" font-weight="600" fill="#b45309">[Branch A · Record Audit Receipt Only]</text>
+            <line x1="272" y1="484" x2="462" y2="484" stroke="#b45309" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <line x1="462" y1="500" x2="832" y2="500" stroke="#b45309" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="647" y="494" text-anchor="middle" font-size="11.5" fill="#78350f">Append hash-chained receipt (downstream blocked)</text>
+
+            <line x1="24" y1="524" x2="1042" y2="524" stroke="#94a3b8" stroke-dasharray="5 4"/>
+            <text x="40" y="544" font-size="11.5" font-weight="600" fill="#0f766e">[Branch B · Materialize Authoritative State]</text>
+            <line x1="272" y1="562" x2="462" y2="562" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <line x1="462" y1="578" x2="652" y2="578" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <line x1="652" y1="594" x2="982" y2="594" stroke="#0f766e" stroke-width="1.8" marker-end="url(#call-arrow)"/>
+            <text x="817" y="588" text-anchor="middle" font-size="11.5" fill="#0f172a">Promote validated item &amp; provenance</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <aside class="card inspector">
+      <span class="pill" id="seq-badge">Step 1</span>
+      <h2 id="seq-title">Context &amp; Handle Resolution</h2>
+      <p id="seq-desc">Click any step row in the sequence diagram to inspect the handler and invariants.</p>
+      <h3>Primary Anchor</h3>
+      <p><code id="seq-file">&lt;auth/context.*&gt;</code></p>
+      <h3>Concurrency / Safety Check</h3>
+      <p id="seq-guard"></p>
+    </aside>
+  </main>
+
+  <script>
+    const SEQ_DATA = {
+      s1: {
+        badge: "Step 1 · Context Setup",
+        title: "Context & Handle Resolution",
+        desc: "Establishes active scope server-side after verifying catalog revision and actor identity.",
+        file: "<routes/selection.*>",
+        guard: "Clear prior selection before validating the new one so failures fail closed."
+      },
+      s2: {
+        badge: "Step 2 · Atomic Intake",
+        title: "Primary Intake & Pre-Write Validation",
+        desc: "Normalizes client coordinates, validates schema in memory, and performs conditional insert.",
+        file: "<core/ingest.*>",
+        guard: "Check idempotency fingerprint so same key + different payload fails with 409."
+      },
+      s3: {
+        badge: "Step 3 · Review Prep",
+        title: "Optional Edit & Validation Transition",
+        desc: "Appends non-destructive metadata edits in local storage and runs domain validation rules.",
+        file: "<review/validation.*>",
+        guard: "Original source text remains immutable; optimistic revision prevents conflicting edits."
+      },
+      s4: {
+        badge: "Step 4 · Decision Fork",
+        title: "Branching: Audit Receipt vs Materialization",
+        desc: "Separates recording a human decision receipt from promoting items to authoritative state.",
+        file: "<review/decision.*>",
+        guard: "Enforce authorization boundary so one branch cannot bypass checks meant for the other."
+      }
+    };
+    const rows = document.querySelectorAll('.step-row');
+    function selectStep(id) {
+      rows.forEach(r => r.classList.toggle('selected', r.dataset.step === id));
+      const d = SEQ_DATA[id];
+      if (!d) return;
+      document.getElementById('seq-badge').textContent = d.badge;
+      document.getElementById('seq-title').textContent = d.title;
+      document.getElementById('seq-desc').textContent = d.desc;
+      document.getElementById('seq-file').textContent = d.file;
+      document.getElementById('seq-guard').textContent = d.guard;
+    }
+    rows.forEach(r => r.addEventListener('click', () => selectStep(r.dataset.step)));
+    selectStep('s1');
+  </script>
+</body>
+</html>
