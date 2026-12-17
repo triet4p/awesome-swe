@@ -135,7 +135,7 @@ CI cache tải Cargo theo OS/arch, Rust pin và `Cargo.lock`; native cache theo 
 
 ## Ngoài horizon v1
 
-- **[R7.S1 — Workflow agent first-party](plan/R7.S1.md)** — planned sau closeout R6; hợp đồng portable, receipt verification native và adapter OMP mỏng theo [quyết định CONS-OMP-FLOW-1](research/85-agent-workflow-decision.md). Không mở lại R1–R6 hoặc thay điều kiện nghiệm thu v1.
+- **[R7.S1 — Workflow agent first-party](plan/R7.S1.md)** — **closed**: T01–T09 done (T05 Light; T08 qua cycle C2 owner-authorized), checkpoint mỗi task Full; hợp đồng portable, receipt verification native (`aw-swe receipt capture/verify`), bundle một chiều và adapter OMP mỏng theo [quyết định CONS-OMP-FLOW-1](research/85-agent-workflow-decision.md). Repo cutover done; live home cutover vẫn là bước riêng cần owner cho phép. Không mở lại R1–R6 hoặc thay điều kiện nghiệm thu v1.
 
 | ID | Lý do chưa bind |
 |---|---|
