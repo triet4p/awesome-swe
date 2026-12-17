@@ -77,7 +77,7 @@ exit codes from the [CLI reference](cli.md); do not
 reconstruct them from memory or borrow them from another lane.
 This guide keeps the worked examples and trust guidance per
 lane rather than repeating the index. An agent about to run the
-binary should follow the [CLI router skill](../skills/aw-swe-cli/SKILL.md)
+binary should follow the [CLI router skill](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-cli/SKILL.md)
 first: it routes by intent to one domain skill covering choosing the base/head pair (including the
 protected-inputs pair, where both ends are full commit OIDs,
 bindings are read at the base, and the head cannot relax its own

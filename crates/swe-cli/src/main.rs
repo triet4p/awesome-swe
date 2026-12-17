@@ -23,6 +23,13 @@ enum Command {
     Skills(skills::Args),
     Receipt(receipt::Args),
     Help,
+    Version,
+}
+
+/// The one-line version banner printed for `--version` / `-V`.
+/// The version comes from the package manifest, never a literal.
+fn version_string() -> String {
+    format!("aw-swe {}", env!("CARGO_PKG_VERSION"))
 }
 #[derive(Debug, PartialEq)]
 struct CheckArgs {
@@ -72,6 +79,16 @@ fn parse(args: &[OsString]) -> Result<Command, String> {
     let Some(command) = args.first() else {
         return Err("missing subcommand; expected a command (see --help)".to_string());
     };
+    if matches!(command.to_str(), Some("--version") | Some("-V")) {
+        if args.len() == 1 {
+            return Ok(Command::Version);
+        }
+        return Err(format!(
+            "unexpected extra argument `{}` after `{}`",
+            args[1].to_string_lossy(),
+            command.to_string_lossy()
+        ));
+    }
     match command.to_str() {
         Some("check") => parse_check(&args[1..]),
         Some("scope") => parse_scope(&args[1..]),
@@ -496,6 +513,10 @@ fn main() -> ExitCode {
     match parsed {
         Command::Help => {
             println!("{USAGE}");
+            ExitCode::from(0)
+        }
+        Command::Version => {
+            println!("{}", version_string());
             ExitCode::from(0)
         }
         Command::Check(args) => {

@@ -99,6 +99,11 @@ these commands from the repository root.
 With no arguments, or with exactly one `--help` argument, `cargo xtask`
 prints usage to stdout, writes nothing to stderr, and exits with code 0.
 
+`cargo xtask release-package [--output <dir>] [--allow-dirty]` builds
+the locked Windows x64 binary and writes the versioned zip, its
+`.sha256` sidecar, and `install.ps1` (default `target/release-package`).
+It refuses a dirty tracked tree unless `--allow-dirty` is passed.
+
 `cargo xtask release-check pilot` runs the pilot suite. It builds
 `aw-swe` from this checkout, creates real commits in a scratch
 repository from the tracked `fixtures/SUP-001/` cases, runs
@@ -424,8 +429,8 @@ The workflow bundle and its consumer harness now live in CAS
 merged as `dfe9d22`): the `workflow` and `workflow-bundle`
 release-check gates are retired from this repository, along with
 the drawio cases in the `plugin-v1` gate. See decision
-[86](research/86-cli-connector-skills-decision.md): aw-swe
-owns the CLI and how to call it; CAS owns workflow orchestration
+[86](https://github.com/triet4p/awesome-swe/blob/main/docs/research/86-cli-connector-skills-decision.md):
+aw-swe owns the CLI and how to call it; CAS owns workflow orchestration
 and the drawio plugin.
 
 `cargo xtask release-check skills-content` runs the standalone

@@ -22,6 +22,7 @@ mod python_floor;
 mod python_floor_cases;
 mod r1;
 mod release_check;
+mod release_package;
 mod release_support;
 mod rust_floor;
 mod rust_floor_cases;
@@ -35,7 +36,7 @@ mod skills_content;
 mod skills_install;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]\n       cargo xtask release-package [--output <dir>] [--allow-dirty]";
 
 enum Decision {
     Help,
@@ -60,8 +61,16 @@ enum Decision {
     Seam,
     SkillsContent,
     SkillsInstall,
-    Docs { check: bool },
-    DocsCli { check: bool },
+    Docs {
+        check: bool,
+    },
+    DocsCli {
+        check: bool,
+    },
+    ReleasePackage {
+        output: Option<String>,
+        allow_dirty: bool,
+    },
     Unsupported(String),
 }
 
@@ -94,6 +103,44 @@ fn decide(args: &[OsString]) -> Decision {
         [Some("docs"), Some("rules"), Some("--check")] => Decision::Docs { check: true },
         [Some("docs"), Some("cli")] => Decision::DocsCli { check: false },
         [Some("docs"), Some("cli"), Some("--check")] => Decision::DocsCli { check: true },
+        [Some("release-package")] => Decision::ReleasePackage {
+            output: None,
+            allow_dirty: false,
+        },
+        [Some("release-package"), Some("--allow-dirty")] => Decision::ReleasePackage {
+            output: None,
+            allow_dirty: true,
+        },
+        [Some("release-package"), Some("--output"), Some(dir), Some("--allow-dirty")] => {
+            Decision::ReleasePackage {
+                output: Some(dir.to_string()),
+                allow_dirty: true,
+            }
+        }
+        [Some("release-package"), Some("--allow-dirty"), Some("--output"), Some(dir)] => {
+            Decision::ReleasePackage {
+                output: Some(dir.to_string()),
+                allow_dirty: true,
+            }
+        }
+        [Some("release-package"), Some("--output"), Some(dir)] => Decision::ReleasePackage {
+            output: Some(dir.to_string()),
+            allow_dirty: false,
+        },
+        [Some("release-package"), Some("--output")] => Decision::Unsupported(
+            "missing value for `--output`; expected `release-package [--output <dir>] [--allow-dirty]`"
+                .to_string(),
+        ),
+        [Some("release-package"), Some("--output"), None, ..] => {
+            Decision::Unsupported("invalid `--output` value".to_string())
+        }
+        [Some("release-package"), Some("--output"), Some(""), ..] => {
+            Decision::Unsupported("empty `--output` value".to_string())
+        }
+        [Some("release-package"), extra, ..] => Decision::Unsupported(format!(
+            "unexpected or unknown argument for `release-package`: {}; expected `release-package [--output <dir>] [--allow-dirty]`",
+            extra.unwrap_or("invalid UTF-8 argument")
+        )),
         [Some("--help"), extra, ..] => Decision::Unsupported(format!(
             "unexpected extra argument: {}",
             extra.unwrap_or("invalid UTF-8 argument")
@@ -185,6 +232,10 @@ fn main() {
         Decision::SkillsInstall => std::process::exit(skills_install::run()),
         Decision::Docs { check } => std::process::exit(docs::run(check)),
         Decision::DocsCli { check } => std::process::exit(docs::run_cli(check)),
+        Decision::ReleasePackage {
+            output,
+            allow_dirty,
+        } => std::process::exit(release_package::run(output, allow_dirty)),
         Decision::Unsupported(message) => {
             eprintln!("error: {message}\n{USAGE}");
             std::process::exit(2);

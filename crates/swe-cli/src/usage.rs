@@ -29,6 +29,8 @@ Commands:
   aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase post-checkpoint
              [--review <file>] [--artifact-root <dir>] [--protected-report <file>]
   aw-swe --help
+  aw-swe --version
+  aw-swe -V
 
 check:
   --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
