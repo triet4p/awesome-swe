@@ -22,6 +22,14 @@
 
 ### Added
 
+- Added a portable agent-workflow contract skill under
+  `plugins/agent-workflow/agent-workflow/` (coordination entry plus
+  role and evidence/checkpoint references) defining common
+  input/output identity, capability authority limits, and Light/Full
+  completion rules against existing `aw-swe` checks. The files are
+  source in the repo only: nothing installs them by default and the
+  embedded default bundle is unchanged. No receipt command is
+  advertised; receipt capture/verify remains a planned interface.
 - Added an opt-in local pack under
   `plugins/coding-agent-stacks/skills-omp/` (thirteen skills:
   the pilot three plus ten more, with their references and
