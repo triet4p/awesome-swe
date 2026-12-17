@@ -697,6 +697,52 @@ a blocker such as an `SCP-004` finding, and `2` when a required
 run is incomplete — a missing seam included — which outranks
 blockers; while incomplete, no seam findings are reported.
 
+### Receipt freeze: `aw-swe receipt capture` / `verify`
+
+`receipt capture` freezes the delta between an approved base commit
+and one observed view of the repository as a versioned JSON receipt
+with a domain-separated candidate digest: in-scope inventory entries
+(add/modify/delete tombstones carrying base and candidate mode +
+SHA-256) are kept separate from out-of-scope foreign delta, which is
+listed distinctly and never absorbed into the candidate. In the
+worktree view, a new file matching `.gitignore` is still captured
+when the approved scope covers it; ignored out-of-scope files are
+never treated as delta.
+`receipt verify` re-checks a frozen receipt under a fresh
+caller-supplied context: the receipt must match its own digest, bind
+field by field to the context (attempt, base, expected tip, scope
+commit and manifest digest, foreign allowance), and match a
+recaptured view entry by entry.
+
+```text
+aw-swe receipt capture --context <approved-context.json> --view worktree|index|head [--head <oid>]
+aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate
+```
+
+The context is supplied by the caller independently and carries the
+work/attempt/repo identity, the expected base, target ref, and tip,
+the approved scope commit whose manifest is read (never the
+candidate's copy), and any declared foreign paths. Expected values
+are never taken from the receipt itself, so a stale receipt replayed
+into a new context is a mismatch, not a pass. The three views hash
+different bytes and are never conflated: `--view worktree` hashes raw
+worktree bytes, `--view index` hashes the staged blob objects
+actually in the index, and `--view head` hashes blobs in a head
+tree. Staging normalization therefore shows up as different bytes,
+not as an equivalent path. Both commands are read-only: no clean
+filter runs, the index file is never refreshed or rewritten, and no
+ref moves. Keep the context and receipt files outside the worktree
+(or ignored), or they appear as foreign delta themselves. Declared
+foreign delta is reported distinctly and must match its frozen
+record; undeclared or forbidden delta fails
+verification even when it was already present at freeze time. Only
+the candidate phase is implemented; the `review`,
+`pre-checkpoint`, and `post-checkpoint` phases report incomplete.
+Exit codes: capture `0` receipt printed, `2` incomplete; verify `0`
+pass, `1` mismatch (digest, context binding, byte/mode/status drift,
+missing or unexpected paths, undeclared or changed foreign delta, a
+moved HEAD), `2` incomplete.
+
 ### Audit metrics: `aw-swe audit --metrics`
 
 Usage: `aw-swe audit --metrics --changed <base> [--head <head>] [--scope-task <task> --scope-ref <approved-oid>] [--json]`.

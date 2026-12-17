@@ -22,14 +22,26 @@
 
 ### Added
 
+- Added `aw-swe receipt capture` and `aw-swe receipt verify`
+  (candidate phase): capture freezes the delta between an approved
+  base and the raw worktree bytes, the staged index blobs, or a head
+  tree as a versioned JSON receipt with a domain-separated candidate
+  digest, keeping in-scope inventory (including delete tombstones)
+  separate from out-of-scope foreign delta. Verify binds the receipt
+  to a fresh caller-supplied context (attempt, base, tip, scope
+  commit and manifest digest) and recaptures the view, exiting `0`
+  on no drift, `1` on a distinct mismatch reason, and `2` when
+  inputs or the view are incomplete. Both commands are read-only:
+  no clean filters run, the index is never rewritten, and no ref
+  moves. The review and checkpoint phases are not implemented yet
+  and report incomplete.
 - Added a portable agent-workflow contract skill under
   `plugins/agent-workflow/agent-workflow/` (coordination entry plus
   role and evidence/checkpoint references) defining common
   input/output identity, capability authority limits, and Light/Full
   completion rules against existing `aw-swe` checks. The files are
   source in the repo only: nothing installs them by default and the
-  embedded default bundle is unchanged. No receipt command is
-  advertised; receipt capture/verify remains a planned interface.
+  embedded default bundle is unchanged.
 - Added an opt-in local pack under
   `plugins/coding-agent-stacks/skills-omp/` (thirteen skills:
   the pilot three plus ten more, with their references and
