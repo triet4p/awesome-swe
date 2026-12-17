@@ -44,7 +44,9 @@ Commands:
   aw-swe skills install [--source <dir>]
   aw-swe skills status
   aw-swe receipt capture --context <approved-context.json> --view worktree|index|head [--head <oid>]
-  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate|review|pre-checkpoint|post-checkpoint
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase review
+             [--evidence <file> ...] [--review <file>] [--artifact-root <dir>]
   aw-swe --help
 
 check:
@@ -177,11 +179,24 @@ receipt verify:
   caller-supplied context, printing a JSON diagnostic. The receipt is first checked against its own digest and
   then bound field by field to the context (attempt, base, tip, scope commit and manifest digest, foreign
   allowance) before any recapture, so a stale receipt replayed into a new context is a mismatch, never a pass.
-  Only the candidate phase is implemented; the other phases report incomplete. Verify never writes to the
-  repository: ref, index, and worktree are unchanged across the call.
-  --context <file>        Fresh approved context JSON (same shape as capture).
+  The candidate phase stops there. The review phase additionally binds caller-required machine evidence and
+  one reviewer record to the same candidate digest: every required run from the context must be present,
+  each evidence report pointer must match the exact bytes under the artifact root, and the review record
+  must bind the candidate digest, the caller criterion set, the exact evidence-set digest, the expected
+  reviewer and assessment, and a pass disposition. Reports are verified by digest under the caller-assigned
+  artifact root regardless of checkout location; no machine path enters a digest. The machine verdict and
+  the reviewer disposition are reported as separate fields: machine evidence never creates a reviewer
+  record, and a reviewer pass never erases a machine blocker or incomplete result. The pre-checkpoint and
+  post-checkpoint phases report incomplete. Verify never writes to the repository: ref, index, and worktree
+  are unchanged across the call.
+  --context <file>        Fresh approved context JSON (same shape as capture; the review phase also reads
+                          criteria, required_evidence, reviewer_id, and assessment_id from it).
   --receipt <file>        The frozen candidate receipt JSON printed by capture.
-  --phase <phase>         candidate (implemented), review, pre-checkpoint, or post-checkpoint (incomplete).
+  --phase <phase>         candidate or review (implemented), pre-checkpoint or post-checkpoint (incomplete).
+  --evidence <file>       Review phase only. One evidence record JSON; repeatable, one file per record.
+  --review <file>         Review phase only. The reviewer disposition record JSON. Without it the review
+                          phase reports missing-review even when every machine check passed.
+  --artifact-root <dir>   Review phase only. Root under which the portable report pointers resolve.
 
 skills status:
   Judges ~/.agents/skills against the ~/.agents/skills/.aw-swe-skills.json marker left by the last install: the marker
@@ -212,9 +227,14 @@ Exit codes:
                         Status never modifies any file. This 1 is the status command's own code, not a suite code.
   receipt capture:        0 receipt printed, 2 incomplete (unreadable context or scope manifest, unresolvable base/ref,
                         unsupported entry or view, or usage error).
-  receipt verify:         0 candidate matches (pass), 1 mismatch (digest, context binding, bytes/mode/status drift,
-                        missing or unexpected paths, undeclared or changed foreign delta, or a moved HEAD),
-                        2 incomplete (unsupported phase, unreadable inputs, or an unrecapturable view).
+  receipt verify:         0 candidate matches (pass) or, for the review phase, candidate plus required
+                        evidence plus reviewer disposition all bind (pass), 1 mismatch (digest, context
+                        binding, bytes/mode/status drift, missing or unexpected paths, undeclared or changed
+                        foreign delta, a moved HEAD, report or evidence-set digest mismatch, a criterion,
+                        reviewer, assessment or candidate binding mismatch, a machine blocker, or a
+                        non-pass reviewer disposition), 2 incomplete (unsupported phase, unreadable inputs,
+                        an unrecapturable view, missing required evidence or reviewer record, or a missing
+                        or unreadable report).
   plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
                         run, undeclared or duplicate rule, timeout, nondeterministic result, fixture write, or
                         green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or

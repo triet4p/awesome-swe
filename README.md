@@ -712,11 +712,24 @@ never treated as delta.
 caller-supplied context: the receipt must match its own digest, bind
 field by field to the context (attempt, base, expected tip, scope
 commit and manifest digest, foreign allowance), and match a
-recaptured view entry by entry.
+recaptured view entry by entry. With `--phase review` it
+additionally binds machine evidence and one reviewer record to
+the same candidate digest: the context names the criteria, the
+required evidence runs, and the expected reviewer and assessment;
+each evidence record binds its candidate digest and the exact
+report bytes (portable pointer plus SHA-256) stored under the
+caller-assigned artifact root; the reviewer record binds the
+candidate digest, the caller criterion set, the digest of the
+exact evidence set reviewed, and a pass disposition. The
+machine verdict and the reviewer disposition are reported as
+separate fields — machine evidence never creates a reviewer
+record, and a reviewer pass never erases a machine blocker or
+incomplete result.
 
 ```text
 aw-swe receipt capture --context <approved-context.json> --view worktree|index|head [--head <oid>]
 aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate
+aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase review [--evidence <file> ...] [--review <file>] [--artifact-root <dir>]
 ```
 
 The context is supplied by the caller independently and carries the
@@ -735,13 +748,21 @@ ref moves. Keep the context and receipt files outside the worktree
 (or ignored), or they appear as foreign delta themselves. Declared
 foreign delta is reported distinctly and must match its frozen
 record; undeclared or forbidden delta fails
-verification even when it was already present at freeze time. Only
-the candidate phase is implemented; the `review`,
-`pre-checkpoint`, and `post-checkpoint` phases report incomplete.
+verification even when it was already present at freeze time. The
+candidate and review phases are implemented; the
+`pre-checkpoint` and `post-checkpoint` phases report incomplete.
+Reports are verified by digest under the caller-assigned artifact
+root regardless of checkout location, and no machine path enters
+any digest; a self-declared `authority` claim inside a record is
+outside both record schemas and is rejected, never believed.
 Exit codes: capture `0` receipt printed, `2` incomplete; verify `0`
 pass, `1` mismatch (digest, context binding, byte/mode/status drift,
 missing or unexpected paths, undeclared or changed foreign delta, a
-moved HEAD), `2` incomplete.
+moved HEAD, report or evidence-set digest mismatch, criterion,
+reviewer, assessment, or candidate binding mismatch, a machine
+blocker, or a non-pass reviewer disposition), `2` incomplete
+(missing required evidence or reviewer record, missing or
+unreadable report, unreadable inputs, or an unrecapturable view).
 
 ### Audit metrics: `aw-swe audit --metrics`
 

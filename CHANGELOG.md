@@ -22,6 +22,22 @@
 
 ### Added
 
+- Added the review phase of `aw-swe receipt verify`
+  (`--phase review` with repeatable `--evidence`, one `--review`
+  record, and a caller-assigned `--artifact-root`): machine
+  evidence records bind to the frozen candidate digest and to the
+  exact report bytes under the artifact root, and a reviewer
+  record binds the candidate, the caller criterion set, and the
+  exact evidence set digest. The required evidence set, criteria,
+  and expected reviewer and assessment come from the caller
+  context, never from the records themselves. The machine verdict
+  and the reviewer disposition are reported separately, so a
+  machine pass never stands in for a reviewer record and a
+  reviewer pass never erases a machine blocker or incomplete
+  result. Altered report bytes, an altered criterion set, a
+  missing required run, a missing or non-pass reviewer record,
+  and reuse after candidate, attempt, or assessment changes each
+  fail with a distinct reason.
 - Added `aw-swe receipt capture` and `aw-swe receipt verify`
   (candidate phase): capture freezes the delta between an approved
   base and the raw worktree bytes, the staged index blobs, or a head
@@ -33,8 +49,8 @@
   on no drift, `1` on a distinct mismatch reason, and `2` when
   inputs or the view are incomplete. Both commands are read-only:
   no clean filters run, the index is never rewritten, and no ref
-  moves. The review and checkpoint phases are not implemented yet
-  and report incomplete.
+  moves. The checkpoint phases are not implemented yet and report
+  incomplete.
 - Added a portable agent-workflow contract skill under
   `plugins/agent-workflow/agent-workflow/` (coordination entry plus
   role and evidence/checkpoint references) defining common
