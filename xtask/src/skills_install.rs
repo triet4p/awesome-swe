@@ -212,26 +212,36 @@ fn workspace_version(root: &Path) -> Result<String, String> {
 }
 
 /// The default payload inventory from the checkout `skills/`
-/// directory: every top-level Markdown file, sorted, except
-/// `aw-swe-cli.md`, which is deliberately not in the binary's
-/// embedded default bundle (its own header says so; it installs
-/// only through an explicit local bundle naming it).
-fn default_inventory(root: &Path) -> Result<Vec<String>, String> {
-    let dir = root.join("skills");
-    let mut names = Vec::new();
-    let entries =
-        fs::read_dir(&dir).map_err(|err| format!("could not list {}: {err}", dir.display()))?;
-    for entry in entries {
-        let entry =
-            entry.map_err(|err| format!("could not read an entry of {}: {err}", dir.display()))?;
-        let path = entry.path();
-        if path.is_file() && path.extension().is_some_and(|ext| ext == "md") {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name != "aw-swe-cli.md" {
-                names.push(name);
+/// directory: every Markdown file under it, as a `/`-joined
+/// relative path, sorted. The tree holds one folder per skill
+/// (`<skill>/SKILL.md`, plus any `references/` files), and the
+/// embedded default bundle carries exactly this inventory.
+pub(crate) fn default_inventory(root: &Path) -> Result<Vec<String>, String> {
+    fn collect(dir: &Path, base: &Path, out: &mut Vec<String>) -> Result<(), String> {
+        let entries =
+            fs::read_dir(dir).map_err(|err| format!("could not list {}: {err}", dir.display()))?;
+        for entry in entries {
+            let entry = entry
+                .map_err(|err| format!("could not read an entry of {}: {err}", dir.display()))?;
+            let path = entry.path();
+            if path.is_dir() {
+                collect(&path, base, out)?;
+            } else if path.extension().is_some_and(|ext| ext == "md") {
+                out.push(
+                    path.strip_prefix(base)
+                        .map_err(|err| {
+                            format!("{} is not under {}: {err}", path.display(), base.display())
+                        })?
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
             }
         }
+        Ok(())
     }
+    let dir = root.join("skills");
+    let mut names = Vec::new();
+    collect(&dir, &dir, &mut names)?;
     names.sort();
     if names.is_empty() {
         return Err(format!("no default skill files under {}", dir.display()));
