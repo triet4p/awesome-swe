@@ -245,13 +245,13 @@ fn capture_cli_help(root: &Path) -> Result<String, String> {
 /// Hand-written part of `docs/cli.md`: choosing a lane by intent.
 /// Command names only -- exact flags and exit codes live solely in
 /// the generated help text below, and examples plus the trust
-/// boundary live in the README.
+/// boundary live in the guide (`docs/guide.md`).
 const CLI_GUIDE: &str = "\
 # `aw-swe` CLI reference
 
 Command index for the `aw-swe` binary, generated from its own
 `--help` output. This page answers \"which command\" and \"what are
-its exact flags and exit codes\"; the README keeps the worked
+its exact flags and exit codes\"; the guide (`docs/guide.md`) keeps the worked
 examples and the trust guidance, and is not repeated here.
 
 ## Choosing a lane
