@@ -47,10 +47,12 @@ checkout and binds to the candidate it judges:
    or candidate is not evidence for this assignment, however green it
    was there.
 
-Until a native receipt interface ships (planned interface, see
-"Deterministic plug-in points"), these bindings are carried by the
-ordinary review/manifest records the caller assigns; the contract
-requirements above do not change, only their carrier does.
+The native receipt interface has shipped (see "Deterministic plug-in
+points"): an assignment that names it and supplies the approved
+context carries these bindings in receipt records; otherwise they
+are carried by the ordinary review/manifest records the caller
+assigns. The contract requirements above do not change, only their
+carrier does.
 
 ## Light route invariants
 
@@ -145,14 +147,19 @@ Existing surfaces (runnable today):
   last install's inventory still matches; it does not prove the
   intended source pack, nor that any role was loaded.
 
-Planned interface (not shipped — do not invoke as runnable):
+Shipped receipt surfaces (runnable when an assignment names them and
+supplies the approved context):
 `aw-swe receipt capture --context <approved-context.json> --view
-worktree|index|head [--head <oid>]` and `aw-swe receipt verify
---context <approved-context.json> --receipt <file> --phase
-candidate|review|pre-checkpoint|post-checkpoint` are the intended
-native owners of candidate/evidence/review/checkpoint binding.
-Contract-level requirements they are expected to discharge, stated
-here so assignments can demand them of any carrier meanwhile:
+worktree|index|head [--head <oid>]` freezes the candidate delta for
+the named view, keeping in-scope inventory separate from declared
+foreign delta, and `aw-swe receipt verify --context
+<approved-context.json> --receipt <file> --phase
+candidate|review|pre-checkpoint|post-checkpoint` re-checks that
+candidate and, at the later phases, binds required evidence plus the
+reviewer disposition (review), the staged view (pre-checkpoint), or
+the tip/parent-chain/partition/cumulative/leftover observations
+(post-checkpoint) to the same context. Contract-level requirements
+these records discharge — demandable of any carrier meanwhile:
 
 - A candidate record binds work/attempt identity, trusted repo/base/
   ref and expected tip, the caller-approved scope reference, and a
@@ -166,18 +173,30 @@ here so assignments can demand them of any carrier meanwhile:
   outside the record), `assessment_id`, criterion set, candidate
   digest, and the digest of the evidence set examined — mutation of
   evidence after PASS breaks the binding.
-- A checkpoint record binds operator identity and grant (vouched for
-  by the caller outside the record), review and candidate digests,
+- A checkpoint observation binds the operator expectation carried in
+  the context (grant vouched for by the caller outside the record;
+  the verifier certifies no grant), review and candidate digests,
   base/ref, observed tip and parent chain, and the staged/post-commit
-  byte/mode/path comparison against the reviewed candidate.
-- Exit semantics are planned as `0` predicates hold, `1` determined
-  mismatch/blocker, `2` incomplete; no phase emits a reviewer
-  decision, a grant, or a commit. Hashes bind bytes; they do not
-  authenticate senders or confer authority.
+  byte/mode/path comparison against the reviewed candidate. Foreign
+  staging preservation binds the staged foreign record frozen from
+  the index at capture time — a worktree-only foreign change is
+  never reported as lost staging — and after checkpoint the leftover
+  staged delta must be exactly the declared foreign staging, with
+  nothing remaining beyond it.
+- Exit semantics as implemented: `0` the phase's predicates hold,
+  `1` determined mismatch/blocker (including a non-pass reviewer
+  disposition), `2` incomplete (unreadable inputs, missing required
+  evidence, reviewer record, operator expectation, checkpoint head,
+  or protected report). No phase emits a reviewer decision, a grant,
+  or a commit, and verify never writes to the repository. Hashes
+  bind bytes; they do not authenticate senders or confer authority.
 
-Until that interface ships and cutover is authorized, assignments must
-not require receipt output, and the records above are carried by the
-ordinary artifacts the caller names.
+An assignment may require receipt output only by naming the surface
+and supplying the approved context (and the artifact root where the
+phase needs it). Distribution of this pack as a bundle, and any
+cutover making receipt output the default carrier, are not yet
+shipped; where an assignment names ordinary records instead, the
+records above are carried by those artifacts.
 
 ## Completion conditions
 

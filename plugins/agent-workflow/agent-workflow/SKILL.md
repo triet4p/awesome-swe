@@ -147,13 +147,20 @@ must not be invoked as if it existed.
 | `aw-swe scope init` / `aw-swe scope check`, and `check --scope-task <task> --scope-ref <approved-oid>` | Assignment approval and scope-staleness judgement at the caller-named approved commit. | Proves the candidate judges against the approved scope manifest read at that commit. It does not freeze an uncommitted candidate. |
 | `aw-swe check --changed <B> --head <H> --protected-inputs --json` | Only when a valid full-OID base/head pair `B`/`H` already exists and the criterion assigns it. | Runs trusted policy/plugins from `B` over the whole `H` tree. It cannot judge a dirty candidate, and a missing `H` is reported incomplete — never faked, and never a reason to force a worker commit. |
 | `aw-swe skills install [--source <dir>]` / `aw-swe skills status` | Bundle installation into a home the operator controls, and drift judgement afterwards. | Proves the installed files match the last install's recorded inventory. It does not prove the intended source pack or that any role was loaded. |
+| `aw-swe receipt capture --context <approved-context.json> --view worktree\|index\|head [--head <oid>]` / `aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate\|review\|pre-checkpoint\|post-checkpoint` | Candidate freeze/recapture, evidence+review binding, and checkpoint reconciliation — only when the assignment names the surface and supplies the approved context (and, for review/checkpoint phases, the artifact root). | Binds candidate, evidence, review, and checkpoint observations by digest to that caller-supplied context. It is read-only: it stages, commits, and moves nothing, certifies no operator grant, and its machine verdict is never a reviewer disposition. Distribution of this pack as a bundle is not yet shipped. |
 
-Planned interface (not shipped, never presented as runnable):
-`aw-swe receipt capture` / `aw-swe receipt verify` are the intended
-native binding for candidate/evidence/review/checkpoint records. Until
-that interface ships and a cutover is explicitly authorized, the
-current handmade review and manifest records remain the gates, and no
-assignment may require receipt output as evidence.
+Receipt exits are `0` when the phase's predicates hold, `1` on a
+determined mismatch or blocker (including a non-pass reviewer
+disposition at the review phase), and `2` incomplete when required
+input is missing or unreadable (context, required evidence, reviewer
+record, operator expectation, checkpoint head, or protected report).
+The review phase reports the machine verdict and the reviewer
+disposition as separate fields; neither stands in for the other.
+Until distribution of this pack (and any cutover making receipt
+output the default carrier) ships, ordinary review and manifest
+records remain a valid carrier wherever the assignment names them;
+an assignment may require receipt output only by naming the surface
+and supplying its approved context.
 
 Machine verdicts (`pass`/`blocked`/`incomplete`, exit `0`/`1`/`2`) are
 evidence about a predicate; they are never a reviewer disposition and
