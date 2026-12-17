@@ -20,6 +20,8 @@ Commands:
   aw-swe plugin test <dir>
   aw-swe skills install [--source <dir>]
   aw-swe skills status
+  aw-swe receipt capture --context <approved-context.json> --view worktree|index|head [--head <oid>]
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate|review|pre-checkpoint|post-checkpoint
   aw-swe --help
 
 check:
@@ -131,6 +133,33 @@ skills install:
   that are not part of the bundle are left untouched. An explicit source must be a local directory
   in this build: a URL source is refused with a diagnostic rather than fetched.
 
+receipt capture:
+  Freezes the candidate delta between the approved base in the context and one observed view: raw worktree bytes
+  (--view worktree), the staged blob bytes actually in the index (--view index), or the blobs in a head tree
+  (--view head, --head <oid> defaults to HEAD). Output is one versioned JSON receipt on stdout with a
+  domain-separated candidate digest: in-scope inventory entries (add/modify/delete tombstones with base and
+  candidate mode + SHA-256) are kept separate from out-of-scope foreign delta, which is listed distinctly and is
+  never absorbed into the candidate. In the worktree view, an untracked file matching .gitignore is included only
+  when the approved scope (or its forbid list) covers it; ignored out-of-scope noise is never delta. Capture is read-only: it runs no clean filters, never refreshes or writes
+  the index, and moves no ref. Keep the context and receipt files outside the worktree (or ignored), or they
+  appear as foreign delta themselves.
+  --context <file>        Caller-supplied approved context JSON: identity, expected base/ref/tip, the approved
+                          scope commit whose manifest is read (never the candidate copy), and any declared
+                          foreign paths. Expected values are never taken from the receipt being produced.
+  --view <view>           worktree, index, or head.
+  --head <oid>            Full commit OID for --view head only.
+
+receipt verify:
+  Recaptures the receipt's view and compares it entry by entry against the frozen receipt under a fresh
+  caller-supplied context, printing a JSON diagnostic. The receipt is first checked against its own digest and
+  then bound field by field to the context (attempt, base, tip, scope commit and manifest digest, foreign
+  allowance) before any recapture, so a stale receipt replayed into a new context is a mismatch, never a pass.
+  Only the candidate phase is implemented; the other phases report incomplete. Verify never writes to the
+  repository: ref, index, and worktree are unchanged across the call.
+  --context <file>        Fresh approved context JSON (same shape as capture).
+  --receipt <file>        The frozen candidate receipt JSON printed by capture.
+  --phase <phase>         candidate (implemented), review, pre-checkpoint, or post-checkpoint (incomplete).
+
 skills status:
   Judges ~/.agents/skills against the ~/.agents/skills/.aw-swe-skills.json marker left by the last install: the marker
   version is reported and every marker-listed file is rehashed, so each path is reported matched, edited, or missing.
@@ -158,6 +187,11 @@ Exit codes:
   skills status:          0 clean (every marker-listed file matches), 1 drifted or missing/invalid marker (the check
                         ran and the reported paths are the finding), 2 usage error or unresolvable home directory.
                         Status never modifies any file. This 1 is the status command's own code, not a suite code.
+  receipt capture:        0 receipt printed, 2 incomplete (unreadable context or scope manifest, unresolvable base/ref,
+                        unsupported entry or view, or usage error).
+  receipt verify:         0 candidate matches (pass), 1 mismatch (digest, context binding, bytes/mode/status drift,
+                        missing or unexpected paths, undeclared or changed foreign delta, or a moved HEAD),
+                        2 incomplete (unsupported phase, unreadable inputs, or an unrecapturable view).
   plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
                         run, undeclared or duplicate rule, timeout, nondeterministic result, fixture write, or
                         green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or
