@@ -1,0 +1,35 @@
+{
+  "projectTitle": "<Project Name>",
+  "docsSubtitle": "Documentation",
+  "versionBadge": "v1.0.0",
+  "lang": "en",
+  "repoBlobUrl": "https://github.com/<owner>/<repo>/blob/main/",
+  "feedbackUrl": "https://github.com/<owner>/<repo>/issues",
+  "locals": ["assets", "diagrams"],
+  "starts": ["overview", "stage-1", "reference"],
+  "nav": {
+    "UML & Maps": {
+      "Overview": ["overview", "uml-page"]
+    },
+    "Deep-Dive Stages": {
+      "Execution Walkthroughs": ["stage-1"]
+    },
+    "Reference": {
+      "Quick Lookup": ["reference"]
+    }
+  },
+  "labels": {
+    "overview": "Overview & Learning Map",
+    "uml-page": "Interactive UML Diagram",
+    "stage-1": "Stage 1 · Core Vertical Slice",
+    "reference": "Runtime, Stores & Error Codes"
+  },
+  "ui": {
+    "skipToContent": "Skip to content",
+    "searchButton": "Search",
+    "searchSuffix": "docs",
+    "menuSummary": "Navigation",
+    "tocHeading": "On this page",
+    "feedbackLabel": "Docs feedback"
+  }
+}
