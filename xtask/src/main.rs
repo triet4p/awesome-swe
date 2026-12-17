@@ -1,3 +1,4 @@
+mod agent_workflow_bundle;
 mod change_hygiene;
 mod change_hygiene_cases;
 mod cpp_floor;
@@ -36,7 +37,7 @@ mod skills_content;
 mod skills_install;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask release-check workflow-bundle\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]";
 
 enum Decision {
     Help,
@@ -61,6 +62,7 @@ enum Decision {
     Seam,
     SkillsContent,
     SkillsInstall,
+    WorkflowBundle,
     Docs { check: bool },
     DocsCli { check: bool },
     Unsupported(String),
@@ -81,6 +83,7 @@ fn decide(args: &[OsString]) -> Decision {
         [Some("release-check"), Some("seam")] => Decision::Seam,
         [Some("release-check"), Some("skills-content")] => Decision::SkillsContent,
         [Some("release-check"), Some("skills-install")] => Decision::SkillsInstall,
+        [Some("release-check"), Some("workflow-bundle")] => Decision::WorkflowBundle,
         [Some("release-check"), Some("python-floor")] => Decision::PythonFloor,
         [Some("release-check"), Some("protected-inputs")] => Decision::ProtectedInputs,
         [Some("release-check"), Some("r1")] => Decision::R1,
@@ -100,8 +103,8 @@ fn decide(args: &[OsString]) -> Decision {
             extra.unwrap_or("invalid UTF-8 argument")
         )),
         [Some("release-check")] => Decision::Unsupported(
-            "missing suite; expected `change-hygiene`, `cpp-floor`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `r5`, `r6`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, or `skills-install`"
-                .to_string(),
+            "missing suite; expected `change-hygiene`, `cpp-floor`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `r5`, `r6`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, `skills-install`, or `workflow-bundle`"
+            .to_string(),
         ),
         | [Some("release-check"), Some("change-hygiene"), extra, ..]
         | [Some("release-check"), Some("cpp-floor"), extra, ..]
@@ -123,14 +126,15 @@ fn decide(args: &[OsString]) -> Decision {
         | [Some("release-check"), Some("scope-registry"), extra, ..]
         | [Some("release-check"), Some("seam"), extra, ..]
         | [Some("release-check"), Some("skills-content"), extra, ..]
-        | [Some("release-check"), Some("skills-install"), extra, ..] => {
+        | [Some("release-check"), Some("skills-install"), extra, ..]
+        | [Some("release-check"), Some("workflow-bundle"), extra, ..] => {
             Decision::Unsupported(format!(
                 "unexpected extra argument: {}",
                 extra.unwrap_or("invalid UTF-8 argument")
             ))
         }
         [Some("release-check"), Some(suite)] => Decision::Unsupported(format!(
-            "unknown suite `{suite}`; expected `change-hygiene`, `cpp-floor`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `r5`, `r6`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, or `skills-install`"
+            "unknown suite `{suite}`; expected `change-hygiene`, `cpp-floor`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `r5`, `r6`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, `skills-install`, or `workflow-bundle`"
         )),
         [Some("release-check"), None, ..] => {
             Decision::Unsupported("invalid suite argument".to_string())
@@ -184,6 +188,7 @@ fn main() {
         Decision::Seam => std::process::exit(seam::run()),
         Decision::SkillsContent => std::process::exit(skills_content::run()),
         Decision::SkillsInstall => std::process::exit(skills_install::run()),
+        Decision::WorkflowBundle => std::process::exit(agent_workflow_bundle::run()),
         Decision::Docs { check } => std::process::exit(docs::run(check)),
         Decision::DocsCli { check } => std::process::exit(docs::run_cli(check)),
         Decision::Unsupported(message) => {

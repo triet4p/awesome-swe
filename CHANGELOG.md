@@ -22,6 +22,16 @@
 
 ### Added
 
+- Added a versioned first-party workflow bundle at
+  `plugins/agent-workflow` (`bundle.json` plus `README.md`), carrying
+  the canonical `agent-workflow` and `aw-swe-implement-atomic-task`
+  skills for one-way install via
+  `aw-swe skills install --source plugins/agent-workflow`, and a
+  standalone `cargo xtask release-check workflow-bundle` gate proving
+  the isolated-home install against the canonical inventory, drift
+  refusal, wrong-source refusal without default fallback, sentinel
+  preservation, and wrong-source marker detection. The bundle is not
+  part of the embedded default bundle.
 - Added the checkpoint phases of `aw-swe receipt verify`
   (`--phase pre-checkpoint` and `--phase post-checkpoint`): the
   staged view is reconciled against the frozen candidate before

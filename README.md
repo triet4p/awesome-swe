@@ -1247,6 +1247,30 @@ below.
 cargo xtask release-check skills-install
 ```
 
+`cargo xtask release-check workflow-bundle` runs the standalone
+workflow-bundle gate. It builds `aw-swe` once and, in an isolated
+trial home per case (`HOME` and `USERPROFILE` both pinned to the
+trial root for the child only), installs the first-party workflow
+bundle with `aw-swe skills install --source plugins/agent-workflow`
+and compares the installed inventory, bundle version, and SHA-256
+digests directly against the canonical skill files under
+`plugins/agent-workflow/` and against the install marker it wrote.
+Edited or deleted payload files must make `skills status` exit `1`; a
+wrong explicit `--source` must be refused with exit `2` and no
+fallback to the embedded default bundle; neighboring files seeded in
+the trial home — a CAS-named skill, a roles-directory file, and a
+config file — must stay byte-identical; and after a different pack is
+installed into the same home, the canonical comparison must still
+reject its marker even though `skills status` is green for that pack.
+The bundle is one-way (`repository → bundle → install`) and is not
+part of the embedded default bundle; see
+`plugins/agent-workflow/README.md`. It is not a member of the `r2` or
+`r3` aggregates above or of the hosted gate job below.
+
+```powershell
+cargo xtask release-check workflow-bundle
+```
+
 `cargo xtask release-check skills-content` runs the standalone
 skills-content acceptance suite. It builds `aw-swe` once, copies
 the artifact into its own scratch namespace, and runs the real
