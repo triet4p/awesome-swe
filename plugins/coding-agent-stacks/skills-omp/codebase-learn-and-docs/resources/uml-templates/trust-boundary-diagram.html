@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>&lt;Project Name&gt; — Auth Modes &amp; Data Trust Boundary</title>
+  <style>
+    :root {
+      --bg: #f6f8fa; --surface: #ffffff; --surface-alt: #f0f4f8; --border: #d0d7de;
+      --text: #1f2328; --muted: #59636e; --primary: #0f766e; --primary-soft: #e6f4f1;
+      --shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .brand h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+    .brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    nav.top-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .nav-btn { text-decoration: none; font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); color: var(--text); background: var(--surface); }
+    .nav-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .grid { max-width: 1440px; margin: 0 auto; padding: 20px 24px; display: grid; grid-template-columns: 1fr; gap: 20px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+    .toolbar { padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-alt); font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .svg-wrap { padding: 14px; overflow-x: auto; }
+    svg { width: 100%; height: auto; min-width: 780px; display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>&lt;Project Name&gt; · Identity &amp; Data Trust Boundary <span class="badge">Security &amp; Modes</span></h1>
+      <p>How runtime modes inject actor/scope context and separate server-only secrets from client-safe responses</p>
+    </div>
+    <nav class="top-links">
+      <a class="nav-btn" href="use-case-diagram.html">1. Use Case</a>
+      <a class="nav-btn" href="component-diagram.html">2. Component</a>
+      <a class="nav-btn" href="sequence-diagram.html">3. Sequence</a>
+      <a class="nav-btn active" href="trust-boundary-diagram.html">4. Trust Boundary</a>
+    </nav>
+  </header>
+
+  <main class="grid">
+    <!-- Panel 1: Auth / Context Modes -->
+    <section class="card">
+      <div class="toolbar">Part 1 · Context Injection Across Deployment Modes (Local vs Production)</div>
+      <div class="svg-wrap">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 310">
+          <rect x="20" y="25" width="210" height="250" rx="10" fill="#fff1f2" stroke="#be123c" stroke-width="1.6"/>
+          <text x="125" y="54" text-anchor="middle" font-size="13.5" font-weight="700" fill="#be123c">Untrusted Client Zone</text>
+          <text x="125" y="82" text-anchor="middle" font-size="12" fill="#475569">Browser / SPA / CLI caller</text>
+          <rect x="40" y="108" width="170" height="72" rx="8" fill="#ffffff" stroke="#fda4af"/>
+          <text x="125" y="134" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">Spoofable headers stripped</text>
+          <text x="125" y="156" text-anchor="middle" font-size="11.5" fill="#64748b">Sends opaque handles only</text>
+
+          <rect x="280" y="25" width="740" height="250" rx="10" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.8"/>
+          <text x="650" y="52" text-anchor="middle" font-size="14" font-weight="700" fill="#0f766e">Server-Owned Context Middleware</text>
+
+          <rect x="310" y="76" width="320" height="84" rx="8" fill="#ffffff" stroke="#0f766e"/>
+          <text x="326" y="102" font-size="13" font-weight="700" fill="#0f172a">Mode A · Local / Experience</text>
+          <text x="326" y="124" font-size="12" fill="#475569">Injects local actor + server secret + DB scope</text>
+          <text x="326" y="144" font-size="11.5" fill="#0f766e">UI config allowed (encrypted in local DB)</text>
+
+          <rect x="310" y="176" width="320" height="84" rx="8" fill="#ffffff" stroke="#1d4ed8"/>
+          <text x="326" y="202" font-size="13" font-weight="700" fill="#0f172a">Mode B · Production / Multi-User</text>
+          <text x="326" y="224" font-size="12" fill="#475569">OIDC/SSO session cookie + membership check</text>
+          <text x="326" y="244" font-size="11.5" fill="#1d4ed8">UI secret mutation disabled (env/vault only)</text>
+
+          <rect x="680" y="110" width="310" height="110" rx="8" fill="#ffffff" stroke="#334155"/>
+          <text x="835" y="142" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Verified TrustedContext</text>
+          <text x="835" y="168" text-anchor="middle" font-size="12" fill="#475569">actor_id · project_id · permissions</text>
+          <text x="835" y="190" text-anchor="middle" font-size="11.5" fill="#64748b">Passed downstream to Core &amp; Stores</text>
+
+          <line x1="230" y1="120" x2="310" y2="120" stroke="#334155" stroke-width="1.8"/>
+          <line x1="230" y1="210" x2="310" y2="210" stroke="#334155" stroke-width="1.8"/>
+          <line x1="630" y1="120" x2="680" y2="155" stroke="#0f766e" stroke-width="1.8"/>
+          <line x1="630" y1="215" x2="680" y2="175" stroke="#1d4ed8" stroke-width="1.8"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Panel 2: Server Secret vs Client Safe -->
+    <section class="card">
+      <div class="toolbar">Part 2 · Server-Secret vs Client-Allowed Boundary &amp; Controlled Exceptions</div>
+      <div class="svg-wrap">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 280">
+          <rect x="20" y="20" width="320" height="240" rx="10" fill="#fff1f2" stroke="#be123c" stroke-width="1.6"/>
+          <text x="38" y="48" font-size="13.5" font-weight="700" fill="#be123c">Never Leave Server</text>
+          <text x="38" y="80" font-size="12" fill="#1f2328">• Raw API keys, tokens &amp; master encryption keys</text>
+          <text x="38" y="106" font-size="12" fill="#1f2328">• Internal database IDs / storage IRIs</text>
+          <text x="38" y="132" font-size="12" fill="#1f2328">• Unsanitized upstream errors / stack traces</text>
+          <text x="38" y="158" font-size="12" fill="#1f2328">• Server filesystem paths &amp; allowlists</text>
+
+          <rect x="370" y="20" width="310" height="240" rx="10" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.6"/>
+          <text x="388" y="48" font-size="13.5" font-weight="700" fill="#0f766e">Allowed to Client</text>
+          <text x="388" y="80" font-size="12" fill="#1f2328">• Opaque handles &amp; revision tokens</text>
+          <text x="388" y="106" font-size="12" fill="#1f2328">• Redacted metadata (configured: true/false)</text>
+          <text x="388" y="132" font-size="12" fill="#1f2328">• Safe display fields, excerpts &amp; citations</text>
+          <text x="388" y="158" font-size="12" fill="#1f2328">• Sanitized problem codes &amp; request IDs</text>
+
+          <rect x="710" y="20" width="310" height="240" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.6"/>
+          <text x="728" y="48" font-size="13.5" font-weight="700" fill="#b45309">Controlled Exceptions (Explicit Consent)</text>
+          <text x="728" y="80" font-size="12" fill="#1f2328">1. Authenticated session membership list</text>
+          <text x="728" y="108" font-size="12" fill="#1f2328">2. Destructive confirmation dialogs (e.g. delete)</text>
+          <text x="728" y="136" font-size="12" fill="#1f2328">3. Portable data exports (never secrets)</text>
+        </svg>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

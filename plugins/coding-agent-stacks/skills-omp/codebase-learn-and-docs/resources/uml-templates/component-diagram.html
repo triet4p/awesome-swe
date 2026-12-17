@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>&lt;Project Name&gt; — UML Component Diagram</title>
+  <style>
+    :root {
+      --bg: #f6f8fa; --surface: #ffffff; --surface-alt: #f0f4f8; --border: #d0d7de;
+      --text: #1f2328; --muted: #59636e; --primary: #0f766e; --primary-soft: #e6f4f1;
+      --shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .brand h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+    .brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    nav.top-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .nav-btn { text-decoration: none; font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); color: var(--text); background: var(--surface); }
+    .nav-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    main { max-width: 1480px; margin: 0 auto; padding: 20px 24px; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+    @media (max-width: 1120px) { main { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+    .toolbar { padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-alt); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+    .svg-wrap { padding: 14px; overflow-x: auto; }
+    svg { width: 100%; height: auto; min-width: 780px; display: block; }
+    .comp-node { cursor: pointer; }
+    .comp-node.selected > rect { stroke-width: 2.8px; filter: drop-shadow(0 3px 8px rgba(15, 118, 110, 0.22)); }
+    .inspector { padding: 18px; }
+    .inspector h2 { margin: 0 0 8px; font-size: 16px; }
+    .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); color: var(--muted); margin-bottom: 10px; }
+    .inspector p { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
+    .inspector h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .inspector code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>&lt;Project Name&gt; · UML Component Diagram <span class="badge">Static 2 · Runtime Boundaries</span></h1>
+      <p>Active runtime processes, protocols/ports, datastores, and non-active placeholder warnings</p>
+    </div>
+    <nav class="top-links">
+      <a class="nav-btn" href="use-case-diagram.html">1. Use Case</a>
+      <a class="nav-btn active" href="component-diagram.html">2. Component</a>
+      <a class="nav-btn" href="sequence-diagram.html">3. Sequence</a>
+      <a class="nav-btn" href="trust-boundary-diagram.html">4. Trust Boundary</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="toolbar">
+        <span><strong>Target Runtime:</strong> &lt;e.g. Windows Host / Container Stack / Monorepo Services&gt;</span>
+        <span>Click any component box to inspect write ownership</span>
+      </div>
+      <div class="svg-wrap">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 660">
+          <defs>
+            <g id="uml-comp-icon">
+              <rect x="0" y="0" width="18" height="22" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+              <rect x="-5" y="4" width="10" height="5" rx="1" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+              <rect x="-5" y="13" width="10" height="5" rx="1" fill="#ffffff" stroke="#475569" stroke-width="1.3"/>
+            </g>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#475569"/>
+            </marker>
+          </defs>
+
+          <!-- Host Environment -->
+          <rect x="18" y="18" width="1024" height="624" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+          <text x="36" y="44" font-size="14" font-weight="700" fill="#0f172a">&lt;&lt;environment&gt;&gt; Active Runtime Topology</text>
+
+          <!-- Presentation / Interface Layer -->
+          <g class="comp-node selected" data-comp="ui" transform="translate(50, 72)">
+            <rect width="290" height="90" rx="10" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8"/>
+            <use href="#uml-comp-icon" x="255" y="12"/>
+            <text x="16" y="28" font-size="11" font-weight="700" fill="#1d4ed8">&lt;&lt;client / interface&gt;&gt;</text>
+            <text x="16" y="50" font-size="15" font-weight="700" fill="#0f172a">&lt;Web SPA / CLI / Host&gt;</text>
+            <text x="16" y="72" font-size="12" fill="#475569">Opaque handles only · zero direct DB writes</text>
+          </g>
+
+          <!-- Supervisor / Runtime Orchestrator -->
+          <g class="comp-node" data-comp="supervisor" transform="translate(700, 72)">
+            <rect width="310" height="90" rx="10" fill="#fff7ed" stroke="#c2410c" stroke-width="1.8"/>
+            <use href="#uml-comp-icon" x="275" y="12"/>
+            <text x="16" y="28" font-size="11" font-weight="700" fill="#c2410c">&lt;&lt;supervisor / launcher&gt;&gt;</text>
+            <text x="16" y="50" font-size="15" font-weight="700" fill="#0f172a">&lt;Process / Container Manager&gt;</text>
+            <text x="16" y="72" font-size="12" fill="#475569">Lifecycle, readiness probes, backups</text>
+          </g>
+
+          <!-- Application API -->
+          <g class="comp-node" data-comp="api" transform="translate(50, 230)">
+            <rect width="420" height="120" rx="10" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.8"/>
+            <use href="#uml-comp-icon" x="385" y="12"/>
+            <text x="16" y="28" font-size="11" font-weight="700" fill="#0f766e">&lt;&lt;application-layer&gt;&gt; :&lt;port&gt;</text>
+            <text x="16" y="52" font-size="15" font-weight="700" fill="#0f172a">&lt;Application API / BFF&gt;</text>
+            <text x="16" y="76" font-size="12" fill="#334155">Auth context · Input validation · External adapters</text>
+            <text x="16" y="98" font-size="12" fill="#475569">Owns operational state, drafts &amp; job fences</text>
+          </g>
+
+          <!-- Domain / Core Engine -->
+          <g class="comp-node" data-comp="core" transform="translate(560, 230)">
+            <rect width="450" height="120" rx="10" fill="#f5f3ff" stroke="#6d28d9" stroke-width="1.8"/>
+            <use href="#uml-comp-icon" x="415" y="12"/>
+            <text x="16" y="28" font-size="11" font-weight="700" fill="#6d28d9">&lt;&lt;domain-engine&gt;&gt; :&lt;port&gt;</text>
+            <text x="16" y="52" font-size="15" font-weight="700" fill="#0f172a">&lt;Core Engine / Worker&gt;</text>
+            <text x="16" y="76" font-size="12" fill="#334155">Strict invariant checks · Atomic mutations</text>
+            <text x="16" y="98" font-size="12" fill="#475569">Single authoritative writer to core store</text>
+          </g>
+
+          <!-- Datastores -->
+          <g class="comp-node" data-comp="store-local" transform="translate(50, 420)">
+            <rect width="290" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.8"/>
+            <use href="#uml-comp-icon" x="255" y="12"/>
+            <text x="16" y="28" font-size="11" font-weight="700" fill="#334155">&lt;&lt;datastore&gt;&gt; Local / Cache</text>
+            <text x="16" y="52" font-size="14" font-weight="700" fill="#0f172a">&lt;Drafts &amp; Local State DB&gt;</text>
+            <text x="16" y="74" font-size="12" fill="#475569">Revisions, user selections, encrypted secrets</text>
+          </g>
+
+          <g class="comp-node" data-comp="store-audit" transform="translate(385, 420)">
+            <rect width="290" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.8"/>
+            <use href="#uml-comp-icon" x="255" y="12"/>
+            <text x="16" y="28" font-size="11" font-weight="700" fill="#334155">&lt;&lt;datastore&gt;&gt; Relational / Log</text>
+            <text x="16" y="52" font-size="14" font-weight="700" fill="#0f172a">&lt;Audit, Sessions &amp; Jobs DB&gt;</text>
+            <text x="16" y="74" font-size="12" fill="#475569">Append-only receipts, sync runs, cursors</text>
+          </g>
+
+          <g class="comp-node" data-comp="store-core" transform="translate(720, 420)">
+            <rect width="290" height="100" rx="10" fill="#ffffff" stroke="#6d28d9" stroke-width="1.8"/>
+            <use href="#uml-comp-icon" x="255" y="12"/>
+            <text x="16" y="28" font-size="11" font-weight="700" fill="#6d28d9">&lt;&lt;datastore&gt;&gt; Authoritative Store</text>
+            <text x="16" y="52" font-size="14" font-weight="700" fill="#0f172a">&lt;Primary Domain DB / Graph&gt;</text>
+            <text x="16" y="74" font-size="12" fill="#475569">Versioned entities, provenance, derived views</text>
+          </g>
+
+          <!-- Trap / Placeholder Callout -->
+          <g class="comp-node" data-comp="traps" transform="translate(50, 548)">
+            <rect width="960" height="72" rx="8" fill="#fff1f2" stroke="#be123c" stroke-dasharray="6 4" stroke-width="1.6"/>
+            <text x="18" y="28" font-size="12.5" font-weight="700" fill="#be123c">Placeholder / Decoy Warning (Document Explicit Traps Found in Phase 0)</text>
+            <text x="18" y="50" font-size="12" fill="#881337">List any `.gitkeep` folders, unused Dockerfiles, or deprecated scripts that are NOT part of the real runtime path.</text>
+          </g>
+
+          <!-- Arrows -->
+          <line x1="195" y1="162" x2="195" y2="230" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+          <text x="206" y="200" font-size="11" fill="#475569">HTTP/RPC</text>
+
+          <line x1="470" y1="290" x2="560" y2="290" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+          <text x="486" y="280" font-size="11" fill="#475569">Commands</text>
+
+          <line x1="195" y1="350" x2="195" y2="420" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+          <line x1="360" y1="350" x2="495" y2="420" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow)"/>
+          <line x1="840" y1="350" x2="840" y2="420" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#arrow)"/>
+        </svg>
+      </div>
+    </section>
+
+    <aside class="card inspector">
+      <span class="pill" id="comp-badge">Client / Interface</span>
+      <h2 id="comp-title">&lt;Web SPA / CLI / Host&gt;</h2>
+      <p id="comp-desc">Click any component box to inspect its real code location and write boundaries.</p>
+      <h3>Source Entrypoints</h3>
+      <p><code id="comp-path">&lt;apps/web/...&gt;</code></p>
+      <h3>Write Ownership &amp; Constraints</h3>
+      <p id="comp-owner"></p>
+    </aside>
+  </main>
+
+  <script>
+    const COMP_DATA = {
+      ui: {
+        badge: "Presentation Layer",
+        title: "Client / UI / Host Shell",
+        desc: "Renders views and collects user intent using only opaque handles.",
+        path: "<client-entrypoint>",
+        owner: "Cannot bypass API middleware or write directly to any datastore."
+      },
+      supervisor: {
+        badge: "Runtime Operations",
+        title: "Process / Environment Supervisor",
+        desc: "Starts dependencies in order, waits on health checks, and performs quiescent backups.",
+        path: "<scripts/ or infra/>",
+        owner: "Owns OS lifecycle, local ports, and safe shutdown signals."
+      },
+      api: {
+        badge: "Application Layer",
+        title: "Application API / BFF",
+        desc: "Enforces auth/tenant context, input normalization, external integrations, and maintenance fences.",
+        path: "<api/main.*>",
+        owner: "Direct writer to local operational DB, audit ledger, and raw evidence storage."
+      },
+      core: {
+        badge: "Domain Engine",
+        title: "Core Domain / Schema Engine",
+        desc: "Evaluates strict structural/semantic validation rules and executes atomic core updates.",
+        path: "<core/main.*>",
+        owner: "Sole authoritative writer to the primary domain database."
+      },
+      "store-local": {
+        badge: "Datastore · Local",
+        title: "Drafts & Operational State DB",
+        desc: "Stores fast-changing drafts, user workspace selections, and encrypted credentials.",
+        path: "<data/operational.db>",
+        owner: "Non-authoritative for published history; guarded by optimistic revisions."
+      },
+      "store-audit": {
+        badge: "Datastore · Relational",
+        title: "Audit & Operations Ledger",
+        desc: "Holds append-only decision receipts, connector sync runs, and sessions.",
+        path: "<migrations/>",
+        owner: "Append-only tables prevent silent history rewrites."
+      },
+      "store-core": {
+        badge: "Datastore · Core",
+        title: "Authoritative Domain Store",
+        desc: "Stores validated domain entities, provenance, and derived read views.",
+        path: "<schema/ or core-store/>",
+        owner: "Only reachable through the Domain Engine."
+      },
+      traps: {
+        badge: "Phase 0 Audit",
+        title: "Placeholder & Legacy Traps",
+        desc: "Directories or configs present in Git that look active by name but are empty or unmounted.",
+        path: "<verify actual entrypoints>",
+        owner: "Document explicitly so new readers do not waste hours tracing dead code."
+      }
+    };
+    const nodes = document.querySelectorAll('.comp-node');
+    function selectComp(id) {
+      nodes.forEach(n => n.classList.toggle('selected', n.dataset.comp === id));
+      const d = COMP_DATA[id];
+      if (!d) return;
+      document.getElementById('comp-badge').textContent = d.badge;
+      document.getElementById('comp-title').textContent = d.title;
+      document.getElementById('comp-desc').textContent = d.desc;
+      document.getElementById('comp-path').textContent = d.path;
+      document.getElementById('comp-owner').textContent = d.owner;
+    }
+    nodes.forEach(n => n.addEventListener('click', () => selectComp(n.dataset.comp)));
+    selectComp('ui');
+  </script>
+</body>
+</html>

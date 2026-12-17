@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>&lt;Project Name&gt; — UML Use Case Diagram</title>
+  <style>
+    :root {
+      --bg: #f6f8fa; --surface: #ffffff; --surface-alt: #f0f4f8; --border: #d0d7de;
+      --text: #1f2328; --muted: #59636e; --primary: #0f766e; --primary-soft: #e6f4f1;
+      --accent: #1d4ed8; --amber: #b45309; --purple: #6d28d9;
+      --shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 20; }
+    .brand h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+    .brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    nav.top-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .nav-btn { text-decoration: none; font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); color: var(--text); background: var(--surface); }
+    .nav-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    main { max-width: 1480px; margin: 0 auto; padding: 20px 24px; display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+    @media (max-width: 1120px) { main { grid-template-columns: 1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+    .toolbar { padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-alt); font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+    .svg-wrap { padding: 14px; overflow-x: auto; }
+    svg { width: 100%; height: auto; min-width: 780px; display: block; }
+    .uc-node { cursor: pointer; transition: filter 0.15s ease; }
+    .uc-node:hover ellipse { filter: drop-shadow(0 2px 6px rgba(15, 118, 110, 0.25)); }
+    .uc-node.selected ellipse { stroke-width: 2.8px; }
+    .inspector { padding: 18px; }
+    .inspector h2 { margin: 0 0 8px; font-size: 16px; }
+    .pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); color: var(--muted); margin-bottom: 10px; }
+    .inspector p { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
+    .inspector h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .inspector ul { margin: 0; padding-left: 18px; font-size: 13px; }
+    .inspector code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--surface-alt); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>&lt;Project Name&gt; · UML Use Case Map <span class="badge">Static 1 · Business Scope</span></h1>
+      <p>Actors, subsystem boundaries, core flows, and optional extensions</p>
+    </div>
+    <nav class="top-links">
+      <a class="nav-btn active" href="use-case-diagram.html">1. Use Case</a>
+      <a class="nav-btn" href="component-diagram.html">2. Component</a>
+      <a class="nav-btn" href="sequence-diagram.html">3. Sequence</a>
+      <a class="nav-btn" href="trust-boundary-diagram.html">4. Trust Boundary</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="toolbar">
+        <span><strong>Legend:</strong> Solid line = Actor association · Dashed arrow = &lt;&lt;include&gt;&gt; / &lt;&lt;extend&gt;&gt;</span>
+        <span>Click any Use Case oval to inspect source anchors</span>
+      </div>
+      <div class="svg-wrap">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 620">
+          <defs>
+            <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+              <path d="M 0 1 L 9 5 L 0 9" fill="none" stroke="#64748b" stroke-width="1.6"/>
+            </marker>
+            <marker id="inherit-arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto">
+              <path d="M 1 1 L 10 6 L 1 11 z" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+            </marker>
+          </defs>
+
+          <!-- System Boundary -->
+          <rect x="210" y="20" width="620" height="580" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+          <text x="230" y="48" font-size="15" font-weight="700" fill="#0f172a">&lt;System Name Boundary&gt;</text>
+
+          <!-- Subsystem Groups -->
+          <rect x="235" y="68" width="570" height="140" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+          <text x="250" y="88" font-size="12" font-weight="700" fill="#0f766e">Subsystem A · Intake &amp; Context</text>
+
+          <rect x="235" y="228" width="570" height="175" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+          <text x="250" y="248" font-size="12" font-weight="700" fill="#1d4ed8">Subsystem B · Core Workflow &amp; Verification</text>
+
+          <rect x="235" y="423" width="570" height="158" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="5 4"/>
+          <text x="250" y="443" font-size="12" font-weight="700" fill="#6d28d9">Subsystem C · Query, Sync &amp; Operations</text>
+
+          <!-- Primary Actor -->
+          <g transform="translate(80, 145)">
+            <circle cx="0" cy="-24" r="14" fill="#e6f4f1" stroke="#0f766e" stroke-width="2"/>
+            <line x1="0" y1="-10" x2="0" y2="26" stroke="#0f766e" stroke-width="2"/>
+            <line x1="-20" y1="6" x2="20" y2="6" stroke="#0f766e" stroke-width="2"/>
+            <line x1="0" y1="26" x2="-15" y2="50" stroke="#0f766e" stroke-width="2"/>
+            <line x1="0" y1="26" x2="15" y2="50" stroke="#0f766e" stroke-width="2"/>
+            <text x="0" y="70" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Primary User</text>
+          </g>
+
+          <!-- Admin Actor (inherits Primary User) -->
+          <g transform="translate(80, 445)">
+            <circle cx="0" cy="-24" r="14" fill="#f5f3ff" stroke="#6d28d9" stroke-width="2"/>
+            <line x1="0" y1="-10" x2="0" y2="26" stroke="#6d28d9" stroke-width="2"/>
+            <line x1="-20" y1="6" x2="20" y2="6" stroke="#6d28d9" stroke-width="2"/>
+            <line x1="0" y1="26" x2="-15" y2="50" stroke="#6d28d9" stroke-width="2"/>
+            <line x1="0" y1="26" x2="15" y2="50" stroke="#6d28d9" stroke-width="2"/>
+            <text x="0" y="70" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">Admin / Operator</text>
+          </g>
+          <line x1="80" y1="404" x2="80" y2="225" stroke="#334155" stroke-width="1.6" marker-end="url(#inherit-arrow)"/>
+
+          <!-- Secondary / External Actor -->
+          <g transform="translate(945, 295)">
+            <rect x="-72" y="-34" width="144" height="68" rx="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
+            <text x="0" y="-6" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">&lt;&lt;external&gt;&gt;</text>
+            <text x="0" y="14" text-anchor="middle" font-size="13" font-weight="700" fill="#1f2328">External Provider /</text>
+            <text x="0" y="30" text-anchor="middle" font-size="12" fill="#475569">Model / Upstream API</text>
+          </g>
+
+          <!-- Associations -->
+          <line x1="104" y1="150" x2="275" y2="145" stroke="#475569" stroke-width="1.4"/>
+          <line x1="104" y1="168" x2="275" y2="305" stroke="#475569" stroke-width="1.4"/>
+          <line x1="104" y1="185" x2="540" y2="495" stroke="#475569" stroke-width="1.4"/>
+          <line x1="104" y1="455" x2="275" y2="505" stroke="#475569" stroke-width="1.4"/>
+          <line x1="765" y1="305" x2="873" y2="295" stroke="#b45309" stroke-width="1.4" stroke-dasharray="4 3"/>
+          <line x1="765" y1="505" x2="873" y2="320" stroke="#b45309" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+          <!-- Include / Extend dashed lines -->
+          <line x1="455" y1="145" x2="535" y2="145" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#arrow-dashed)"/>
+          <text x="495" y="137" text-anchor="middle" font-size="10.5" fill="#475569">&lt;&lt;include&gt;&gt;</text>
+
+          <line x1="550" y1="312" x2="455" y2="312" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#arrow-dashed)"/>
+          <text x="502" y="304" text-anchor="middle" font-size="10.5" fill="#475569">&lt;&lt;extend&gt;&gt;</text>
+
+          <!-- Use Cases -->
+          <g class="uc-node selected" data-uc="UC1">
+            <ellipse cx="365" cy="145" rx="90" ry="30" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.8"/>
+            <text x="365" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">UC1 · Primary Input</text>
+            <text x="365" y="158" text-anchor="middle" font-size="11" fill="#475569">&lt;Capture / Command&gt;</text>
+          </g>
+
+          <g class="uc-node" data-uc="UC2">
+            <ellipse cx="645" cy="145" rx="110" ry="30" fill="#e6f4f1" stroke="#0f766e" stroke-width="1.8"/>
+            <text x="645" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">UC2 · Select Workspace</text>
+            <text x="645" y="158" text-anchor="middle" font-size="11" fill="#475569">&lt;Resolve Context / Auth&gt;</text>
+          </g>
+
+          <g class="uc-node" data-uc="UC3">
+            <ellipse cx="365" cy="312" rx="90" ry="32" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8"/>
+            <text x="365" y="309" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">UC3 · Validate &amp; Decide</text>
+            <text x="365" y="325" text-anchor="middle" font-size="11" fill="#475569">&lt;Approve / Publish&gt;</text>
+          </g>
+
+          <g class="uc-node" data-uc="UC4">
+            <ellipse cx="655" cy="312" rx="110" ry="32" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
+            <text x="655" y="309" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">UC4 · Optional Assistance</text>
+            <text x="655" y="325" text-anchor="middle" font-size="11" fill="#475569">&lt;Proposals Only / Guarded&gt;</text>
+          </g>
+
+          <g class="uc-node" data-uc="UC5">
+            <ellipse cx="365" cy="505" rx="90" ry="32" fill="#f5f3ff" stroke="#6d28d9" stroke-width="1.8"/>
+            <text x="365" y="502" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">UC5 · Configure &amp; Backup</text>
+            <text x="365" y="518" text-anchor="middle" font-size="11" fill="#475569">&lt;Secrets / Maintenance&gt;</text>
+          </g>
+
+          <g class="uc-node" data-uc="UC6">
+            <ellipse cx="655" cy="505" rx="110" ry="32" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8"/>
+            <text x="655" y="502" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">UC6 · Read Models &amp; Sync</text>
+            <text x="655" y="518" text-anchor="middle" font-size="11" fill="#475569">&lt;Query / External Pull&gt;</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <aside class="card inspector">
+      <span class="pill" id="detail-badge">UC1 · Primary Input</span>
+      <h2 id="detail-title">&lt;Select a Use Case&gt;</h2>
+      <p id="detail-desc">Click any Use Case oval in the SVG to inspect its business intent, owning stage, and verified source anchors.</p>
+      <h3>Source Anchors</h3>
+      <ul id="detail-files"></ul>
+      <h3>Key Invariant</h3>
+      <p id="detail-invariant"></p>
+    </aside>
+  </main>
+
+  <script>
+    const UC_DATA = {
+      UC1: {
+        badge: "UC1 · Subsystem A",
+        title: "Primary Input / Capture",
+        desc: "Deterministic entry flow for submitting raw domain inputs without bypassing verification boundaries.",
+        files: ["<ui/screen.*>", "<api/routes.*>", "<core/ingest.*>"],
+        invariant: "Enforce idempotency and canonical normalization before touching domain storage."
+      },
+      UC2: {
+        badge: "UC2 · Subsystem A",
+        title: "Select Workspace / Resolve Context",
+        desc: "Establishes trusted actor identity and active tenant/project scope on the server.",
+        files: ["<auth/middleware.*>", "<workspace/store.*>"],
+        invariant: "Client-supplied scope headers are untrusted; resolve opaque handles server-side."
+      },
+      UC3: {
+        badge: "UC3 · Subsystem B",
+        title: "Validate & Decide",
+        desc: "Runs domain/schema rules and records human approval decisions separately from raw inputs.",
+        files: ["<review/service.*>", "<audit/receipts.*>"],
+        invariant: "Validation passing is distinct from approval or downstream publication."
+      },
+      UC4: {
+        badge: "UC4 · Subsystem B",
+        title: "Optional External Assistance",
+        desc: "Calls external models/providers to emit editable proposals or explicit abstentions.",
+        files: ["<provider/gateway.*>", "<proposals/normalizer.*>"],
+        invariant: "External suggestions never auto-commit authoritative state."
+      },
+      UC5: {
+        badge: "UC5 · Subsystem C (Admin)",
+        title: "Configure Secrets & Maintenance",
+        desc: "Manages credentials, cross-store exports/deletions, and local runtime backups.",
+        files: ["<config/secret_store.*>", "<ops/maintenance.*>"],
+        invariant: "Write-only credentials stay server-side; multi-store operations hold write fences."
+      },
+      UC6: {
+        badge: "UC6 · Subsystem C",
+        title: "Read Models & External Sync",
+        desc: "Serves safe UI projections, grounded queries, and read-only connector pulls.",
+        files: ["<query/projection.*>", "<connectors/orchestrator.*>"],
+        invariant: "Internal storage IDs remain hidden; cursors advance only after target persistence succeeds."
+      }
+    };
+
+    const nodes = document.querySelectorAll('.uc-node');
+    function selectUC(id) {
+      nodes.forEach(n => n.classList.toggle('selected', n.dataset.uc === id));
+      const d = UC_DATA[id];
+      if (!d) return;
+      document.getElementById('detail-badge').textContent = d.badge;
+      document.getElementById('detail-title').textContent = d.title;
+      document.getElementById('detail-desc').textContent = d.desc;
+      document.getElementById('detail-invariant').textContent = d.invariant;
+      const list = document.getElementById('detail-files');
+      list.replaceChildren();
+      d.files.forEach(f => {
+        const li = document.createElement('li');
+        const code = document.createElement('code');
+        code.textContent = f;
+        li.appendChild(code);
+        list.appendChild(li);
+      });
+    }
+    nodes.forEach(n => n.addEventListener('click', () => selectUC(n.dataset.uc)));
+    selectUC('UC1');
+  </script>
+</body>
+</html>
