@@ -179,14 +179,15 @@ pub fn parse_evidence(text: &str) -> Result<EvidenceRecord> {
             ));
         }
     }
-    if let Some(command) = &record.command {
-        if command.is_empty() || command.trim() != command || command.chars().any(char::is_control)
-        {
-            return Err(SnapshotError::new(
-                "invalid-evidence",
-                "command must be a non-empty single-line string",
-            ));
-        }
+    if let Some(command) = &record.command
+        && (command.is_empty()
+            || command.trim() != command
+            || command.chars().any(char::is_control))
+    {
+        return Err(SnapshotError::new(
+            "invalid-evidence",
+            "command must be a non-empty single-line string",
+        ));
     }
     check_sha256(
         "candidate_digest",
@@ -518,14 +519,14 @@ pub fn verify_review(
             ));
         }
     }
-    if let Some(record) = review {
-        if review_digest(record) != record.review_digest {
-            findings.push(finding(
-                "review-digest-mismatch",
-                None,
-                "review record does not match its canonical digest".to_string(),
-            ));
-        }
+    if let Some(record) = review
+        && review_digest(record) != record.review_digest
+    {
+        findings.push(finding(
+            "review-digest-mismatch",
+            None,
+            "review record does not match its canonical digest".to_string(),
+        ));
     }
 
     let candidate = snapshot::verify(cwd, ctx, receipt);
@@ -622,7 +623,7 @@ pub fn verify_review(
             format!("required evidence missing for: {}", missing.join(", ")),
         );
     }
-    for ((criterion_id, check), _records) in &supplied {
+    for (criterion_id, check) in supplied.keys() {
         if !required.contains(&(*criterion_id, *check)) {
             findings.push(finding(
                 "unexpected-evidence",
@@ -657,17 +658,17 @@ pub fn verify_review(
     }
 
     for (criterion_id, check) in &required {
-        if let Some(records) = supplied.get(&(*criterion_id, *check)) {
-            if let Some(record) = records.first() {
-                check_report_bytes(
-                    artifact_root,
-                    &record.report,
-                    "report-digest-mismatch",
-                    "report-unreadable",
-                    &mut findings,
-                    &mut incomplete,
-                );
-            }
+        if let Some(records) = supplied.get(&(*criterion_id, *check))
+            && let Some(record) = records.first()
+        {
+            check_report_bytes(
+                artifact_root,
+                &record.report,
+                "report-digest-mismatch",
+                "report-unreadable",
+                &mut findings,
+                &mut incomplete,
+            );
         }
     }
 
@@ -678,23 +679,23 @@ pub fn verify_review(
             "a required machine check reported blocked; a reviewer pass does not erase it"
                 .to_string(),
         )),
-        "incomplete" => {
+        "incomplete"
             if evidence.iter().any(|r| {
                 required.contains(&(r.criterion_id.as_str(), r.check.as_str()))
                     && r.machine_verdict == "incomplete"
-            }) {
-                findings.push(finding(
-                    "machine-incomplete",
-                    None,
-                    "a required machine check reported incomplete; a reviewer pass does not erase it"
-                        .to_string(),
-                ));
-                set_incomplete(
-                    &mut incomplete,
-                    "machine-incomplete",
-                    "a required machine check reported incomplete".to_string(),
-                );
-            }
+            }) =>
+        {
+            findings.push(finding(
+                "machine-incomplete",
+                None,
+                "a required machine check reported incomplete; a reviewer pass does not erase it"
+                    .to_string(),
+            ));
+            set_incomplete(
+                &mut incomplete,
+                "machine-incomplete",
+                "a required machine check reported incomplete".to_string(),
+            );
         }
         _ => {}
     }
@@ -720,23 +721,23 @@ pub fn verify_review(
                     "review work/attempt differs from the context".to_string(),
                 ));
             }
-            if let Some(expected) = &ctx.assessment_id {
-                if record.assessment_id != *expected {
-                    findings.push(finding(
-                        "assessment-mismatch",
-                        None,
-                        "review assessment_id differs from the context assessment".to_string(),
-                    ));
-                }
+            if let Some(expected) = &ctx.assessment_id
+                && record.assessment_id != *expected
+            {
+                findings.push(finding(
+                    "assessment-mismatch",
+                    None,
+                    "review assessment_id differs from the context assessment".to_string(),
+                ));
             }
-            if let Some(expected) = &ctx.reviewer_id {
-                if record.reviewer_id != *expected {
-                    findings.push(finding(
-                        "reviewer-mismatch",
-                        None,
-                        "review reviewer_id differs from the caller-expected reviewer".to_string(),
-                    ));
-                }
+            if let Some(expected) = &ctx.reviewer_id
+                && record.reviewer_id != *expected
+            {
+                findings.push(finding(
+                    "reviewer-mismatch",
+                    None,
+                    "review reviewer_id differs from the caller-expected reviewer".to_string(),
+                ));
             }
             if record.candidate_digest != receipt.candidate_digest {
                 findings.push(finding(

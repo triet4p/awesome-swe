@@ -311,27 +311,27 @@ pub fn verify(cwd: &Path, ctx: &Context, receipt: &Receipt) -> VerifyReport {
             "foreign_allow differs between receipt and context".to_string(),
         ));
     }
-    if let Some(view) = ctx.view {
-        if view != receipt.view {
-            findings.push(finding(
-                "context-mismatch",
-                None,
-                format!(
-                    "view differs between receipt ({}) and context ({})",
-                    receipt.view.as_str(),
-                    view.as_str()
-                ),
-            ));
-        }
+    if let Some(view) = ctx.view
+        && view != receipt.view
+    {
+        findings.push(finding(
+            "context-mismatch",
+            None,
+            format!(
+                "view differs between receipt ({}) and context ({})",
+                receipt.view.as_str(),
+                view.as_str()
+            ),
+        ));
     }
-    if let Some(expected) = &receipt.expected_head_oid {
-        if *expected != receipt.head_oid {
-            findings.push(finding(
-                "context-mismatch",
-                None,
-                "expected_head_oid differs from the frozen head_oid".to_string(),
-            ));
-        }
+    if let Some(expected) = &receipt.expected_head_oid
+        && *expected != receipt.head_oid
+    {
+        findings.push(finding(
+            "context-mismatch",
+            None,
+            "expected_head_oid differs from the frozen head_oid".to_string(),
+        ));
     }
     if !findings.is_empty() {
         return report(receipt, "mismatch", findings, None);
