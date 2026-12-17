@@ -713,7 +713,7 @@ fn tampered_receipt_fails_its_own_digest() {
 }
 
 #[test]
-fn unsupported_phase_is_incomplete_not_pass() {
+fn checkpoint_phase_without_operator_context_is_incomplete() {
     let fx = new_fixture(None);
     fx.write("src/owned.txt", b"v2\n");
     fx.capture("receipt.json", "worktree", None);
@@ -730,7 +730,7 @@ fn unsupported_phase_is_incomplete_not_pass() {
     ]);
     assert_eq!(code, 2, "{value}");
     assert_eq!(value["verdict"], "incomplete", "{value}");
-    assert_eq!(value["reason"], "unsupported-phase", "{value}");
+    assert_eq!(value["incomplete_reason"], "missing-operator", "{value}");
 }
 
 #[test]
