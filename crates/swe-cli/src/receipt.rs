@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use swe_app::receipt::bindings::{self, EvidenceRecord, ReviewRecord};
+use swe_app::receipt::checkpoint;
 use swe_app::receipt::snapshot::{self, Context, Receipt, SnapshotError, View};
 
 #[derive(Debug, PartialEq)]
@@ -25,6 +26,7 @@ pub(crate) enum Kind {
         evidence: Vec<PathBuf>,
         review: Option<PathBuf>,
         artifact_root: Option<PathBuf>,
+        protected_report: Option<PathBuf>,
     },
 }
 
@@ -142,6 +144,7 @@ fn parse_verify(args: &[OsString]) -> Result<crate::Command, String> {
     let mut evidence: Vec<PathBuf> = Vec::new();
     let mut review: Option<PathBuf> = None;
     let mut artifact_root: Option<PathBuf> = None;
+    let mut protected_report: Option<PathBuf> = None;
     let mut index = 0;
     while index < args.len() {
         let Some(arg) = args[index].to_str() else {
@@ -198,6 +201,12 @@ fn parse_verify(args: &[OsString]) -> Result<crate::Command, String> {
                 }
                 artifact_root = Some(flag_value(args, &mut index, "--artifact-root")?);
             }
+            "--protected-report" => {
+                if protected_report.is_some() {
+                    return Err("repeated `--protected-report`; pass it at most once".to_string());
+                }
+                protected_report = Some(flag_value(args, &mut index, "--protected-report")?);
+            }
             _ if arg.starts_with('-') => return Err(format!("unknown option `{arg}`")),
             _ => return Err(format!("unexpected argument `{arg}`")),
         }
@@ -206,9 +215,18 @@ fn parse_verify(args: &[OsString]) -> Result<crate::Command, String> {
     let context = context.ok_or_else(|| "missing `--context <file>`".to_string())?;
     let receipt = receipt.ok_or_else(|| "missing `--receipt <file>`".to_string())?;
     let phase = phase.ok_or_else(|| "missing `--phase <phase>`".to_string())?;
-    if phase != "review" && (!evidence.is_empty() || review.is_some() || artifact_root.is_some()) {
+    if phase != "review" && !evidence.is_empty() {
+        return Err("`--evidence` is only valid with `--phase review`".to_string());
+    }
+    if phase != "post-checkpoint" && protected_report.is_some() {
         return Err(
-            "`--evidence`, `--review`, and `--artifact-root` are only valid with `--phase review`"
+            "`--protected-report` is only valid with `--phase post-checkpoint`".to_string(),
+        );
+    }
+    if phase == "candidate" && (review.is_some() || artifact_root.is_some()) {
+        return Err(
+            "`--review` and `--artifact-root` are only valid with `--phase review`, \
+             `pre-checkpoint`, or `post-checkpoint`"
                 .to_string(),
         );
     }
@@ -220,6 +238,7 @@ fn parse_verify(args: &[OsString]) -> Result<crate::Command, String> {
             evidence,
             review,
             artifact_root,
+            protected_report,
         },
     }))
 }
@@ -269,6 +288,7 @@ pub(crate) fn run(args: &Args) -> ExitCode {
             evidence,
             review,
             artifact_root,
+            protected_report,
         } => run_verify(
             context,
             receipt,
@@ -276,6 +296,7 @@ pub(crate) fn run(args: &Args) -> ExitCode {
             evidence,
             review.as_ref(),
             artifact_root.as_ref(),
+            protected_report.as_ref(),
         ),
     }
 }
@@ -317,21 +338,20 @@ fn run_verify(
     evidence: &[PathBuf],
     review: Option<&PathBuf>,
     artifact_root: Option<&PathBuf>,
+    protected_report: Option<&PathBuf>,
 ) -> ExitCode {
-    if phase != "candidate" && phase != "review" {
-        print_diagnostic(
-            "verify",
-            &SnapshotError {
-                reason: "unsupported-phase".to_string(),
-                detail: format!(
-                    "phase {phase:?} is not available yet; only the candidate and review phases are implemented"
-                ),
-            },
-        );
-        return ExitCode::from(2);
-    }
     if phase == "review" {
         return run_verify_review(context_path, receipt_path, evidence, review, artifact_root);
+    }
+    if phase == "pre-checkpoint" || phase == "post-checkpoint" {
+        return run_verify_checkpoint(
+            context_path,
+            receipt_path,
+            phase,
+            review,
+            artifact_root,
+            protected_report,
+        );
     }
     let ctx = match read_context(context_path, "verify") {
         Ok(ctx) => ctx,
@@ -433,6 +453,83 @@ fn read_review_file(path: &PathBuf) -> Result<ReviewRecord, ExitCode> {
         print_diagnostic("verify", &err);
         ExitCode::from(2)
     })
+}
+
+fn run_verify_checkpoint(
+    context_path: &PathBuf,
+    receipt_path: &PathBuf,
+    phase: &str,
+    review_path: Option<&PathBuf>,
+    artifact_root: Option<&PathBuf>,
+    protected_report_path: Option<&PathBuf>,
+) -> ExitCode {
+    let ctx = match read_context(context_path, "verify") {
+        Ok(ctx) => ctx,
+        Err(code) => return code,
+    };
+    let receipt = match read_receipt_file(receipt_path) {
+        Ok(receipt) => receipt,
+        Err(code) => return code,
+    };
+    let review = match review_path {
+        Some(path) => match read_review_file(path) {
+            Ok(record) => Some(record),
+            Err(code) => return code,
+        },
+        None => None,
+    };
+    let protected_bytes = match protected_report_path {
+        Some(path) => match std::fs::read(path) {
+            Ok(bytes) => Some(bytes),
+            Err(err) => {
+                print_diagnostic(
+                    "verify",
+                    &SnapshotError {
+                        reason: "protected-report-unreadable".to_string(),
+                        detail: format!(
+                            "cannot read protected report file {}: {err}",
+                            path.display()
+                        ),
+                    },
+                );
+                return ExitCode::from(2);
+            }
+        },
+        None => None,
+    };
+    let cwd = match std::env::current_dir() {
+        Ok(cwd) => cwd,
+        Err(err) => {
+            eprintln!("error: cannot determine current directory: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    let report = if phase == "pre-checkpoint" {
+        checkpoint::verify_pre_checkpoint(
+            &cwd,
+            &ctx,
+            &receipt,
+            review.as_ref(),
+            artifact_root.map(PathBuf::as_path),
+        )
+    } else {
+        checkpoint::verify_post_checkpoint(
+            &cwd,
+            &ctx,
+            &receipt,
+            review.as_ref(),
+            artifact_root.map(PathBuf::as_path),
+            protected_bytes.as_deref(),
+        )
+    };
+    match serde_json::to_string(&report) {
+        Ok(text) => println!("{text}"),
+        Err(err) => {
+            eprintln!("error: cannot serialize verify report: {err}");
+            return ExitCode::from(2);
+        }
+    }
+    ExitCode::from(report.exit_code())
 }
 
 fn run_verify_review(
