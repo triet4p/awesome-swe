@@ -212,7 +212,10 @@ fn workspace_version(root: &Path) -> Result<String, String> {
 }
 
 /// The default payload inventory from the checkout `skills/`
-/// directory: every top-level Markdown file, sorted.
+/// directory: every top-level Markdown file, sorted, except
+/// `aw-swe-cli.md`, which is deliberately not in the binary's
+/// embedded default bundle (its own header says so; it installs
+/// only through an explicit local bundle naming it).
 fn default_inventory(root: &Path) -> Result<Vec<String>, String> {
     let dir = root.join("skills");
     let mut names = Vec::new();
@@ -223,7 +226,10 @@ fn default_inventory(root: &Path) -> Result<Vec<String>, String> {
             entry.map_err(|err| format!("could not read an entry of {}: {err}", dir.display()))?;
         let path = entry.path();
         if path.is_file() && path.extension().is_some_and(|ext| ext == "md") {
-            names.push(entry.file_name().to_string_lossy().into_owned());
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name != "aw-swe-cli.md" {
+                names.push(name);
+            }
         }
     }
     names.sort();
