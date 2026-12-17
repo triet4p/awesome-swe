@@ -264,6 +264,15 @@ fn begin(
         |findings: Vec<Finding>| make_report(ctx, receipt, phase, findings, None, None, None);
     let incomplete =
         |err: SnapshotError| make_report(ctx, receipt, phase, Vec::new(), Some(err), None, None);
+        Box::new(make_report(
+            ctx,
+            receipt,
+            phase,
+            Vec::new(),
+            Some(err),
+            None,
+            None,
+        ))
     if candidate_digest(receipt) != receipt.candidate_digest {
         return Err(mismatch(vec![finding(
             "receipt-digest-mismatch",
@@ -302,23 +311,23 @@ fn begin(
             "foreign_allow differs".into(),
         ));
     }
-    if let Some(view) = ctx.view {
-        if view != receipt.view {
-            findings.push(finding(
-                "context-mismatch",
-                None,
-                "view differs between receipt and context".into(),
-            ));
-        }
+    if let Some(view) = ctx.view
+        && view != receipt.view
+    {
+        findings.push(finding(
+            "context-mismatch",
+            None,
+            "view differs between receipt and context".into(),
+        ));
     }
-    if let Some(expected) = &receipt.expected_head_oid {
-        if *expected != receipt.head_oid {
-            findings.push(finding(
-                "context-mismatch",
-                None,
-                "expected_head_oid differs from frozen head_oid".into(),
-            ));
-        }
+    if let Some(expected) = &receipt.expected_head_oid
+        && *expected != receipt.head_oid
+    {
+        findings.push(finding(
+            "context-mismatch",
+            None,
+            "expected_head_oid differs from frozen head_oid".into(),
+        ));
     }
     if !findings.is_empty() {
         return Err(mismatch(findings));
@@ -396,7 +405,7 @@ pub fn verify_pre_checkpoint(
 ) -> CheckpointReport {
     let ready = match begin(cwd, ctx, receipt, "pre-checkpoint", review, artifact_root) {
         Ok(ready) => ready,
-        Err(report) => return report,
+        Err(report) => return *report,
     };
     let Ready {
         mut findings,
@@ -460,7 +469,7 @@ pub fn verify_post_checkpoint(
 ) -> CheckpointReport {
     let ready = match begin(cwd, ctx, receipt, "post-checkpoint", review, artifact_root) {
         Ok(ready) => ready,
-        Err(report) => return report,
+        Err(report) => return *report,
     };
     let Ready {
         mut findings,
@@ -490,14 +499,14 @@ pub fn verify_post_checkpoint(
         Ok(oid) => oid,
         Err(err) => return done(findings, Some(err), None),
     };
-    if let Some(expected) = &ctx.expected_tip_oid {
-        if *expected != tip_oid {
-            findings.push(finding(
-                "wrong-tip",
-                None,
-                format!("target ref tip {tip_oid} differs from expected {expected}"),
-            ));
-        }
+    if let Some(expected) = &ctx.expected_tip_oid
+        && *expected != tip_oid
+    {
+        findings.push(finding(
+            "wrong-tip",
+            None,
+            format!("target ref tip {tip_oid} differs from expected {expected}"),
+        ));
     }
     let (chain, broken) = match walk_chain(&root, &tip_oid, &base_oid) {
         Ok(pair) => pair,

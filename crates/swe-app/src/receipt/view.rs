@@ -584,14 +584,13 @@ pub(super) fn compare_present(
     findings
 }
 
+pub(super) type ParentChain = Vec<(String, Vec<String>)>;
+
 /// Walk first parents from `tip` back to `base` (excluded). Returns
 /// the chain newest-first with each commit's parents, plus whether
 /// the walk ran out of parents before reaching the base.
-pub(super) fn walk_chain(
-    root: &Path,
-    tip: &str,
-    base: &str,
 ) -> Result<(Vec<(String, Vec<String>)>, bool)> {
+pub(super) fn walk_chain(root: &Path, tip: &str, base: &str) -> Result<(ParentChain, bool)> {
     let mut chain = Vec::new();
     let mut cursor = tip.to_string();
     while cursor != base {
@@ -702,18 +701,18 @@ pub(super) fn check_preserved_staged(
                 path,
                 format!("undeclared staged delta at {path:?}"),
             );
-        } else if let Some(recorded) = frozen_foreign.get(path.as_str()) {
-            if *state != candidate_end(recorded) {
-                push(
-                    findings,
-                    "foreign-changed",
-                    path,
-                    format!("declared foreign staged path {path:?} changed"),
-                );
-            }
+        } else if let Some(recorded) = frozen_foreign.get(path.as_str())
+            && *state != candidate_end(recorded)
+        {
+            push(
+                findings,
+                "foreign-changed",
+                path,
+                format!("declared foreign staged path {path:?} changed"),
+            );
         }
     }
-    for (path, _recorded) in &frozen_foreign {
+    for path in frozen_foreign.keys() {
         if !staged_delta.contains_key(*path) {
             push(
                 findings,
