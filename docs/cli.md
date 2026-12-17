@@ -2,7 +2,7 @@
 
 Command index for the `aw-swe` binary, generated from its own
 `--help` output. This page answers "which command" and "what are
-its exact flags and exit codes"; the README keeps the worked
+its exact flags and exit codes"; the guide (`docs/guide.md`) keeps the worked
 examples and the trust guidance, and is not repeated here.
 
 ## Choosing a lane
