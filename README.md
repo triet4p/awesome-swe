@@ -92,8 +92,8 @@ exit codes from the [CLI reference](docs/cli.md); do not
 reconstruct them from memory or borrow them from another lane.
 This README keeps the worked examples and trust guidance per
 lane rather than repeating the index. An agent about to run the
-binary should follow the [CLI skill guide](skills/aw-swe-cli.md)
-first: it covers choosing the base/head pair (including the
+binary should follow the [CLI router skill](skills/aw-swe-cli/SKILL.md)
+first: it routes by intent to one domain skill covering choosing the base/head pair (including the
 protected-inputs pair, where both ends are full commit OIDs,
 bindings are read at the base, and the head cannot relax its own
 gate), keeping a derived seam draft distinct from an approved
@@ -570,10 +570,15 @@ declarations inside the tested plugin are rejected as above.
 `aw-swe skills install` installs a skills bundle into
 `~/.agents/skills` (the home directory is resolved from `HOME`,
 then `USERPROFILE`). Without `--source` it installs the default
-bundle embedded in the binary — the six files in `skills/`
-(`DEP-006.md`, `DEP-007.md`, `DOC-002.md`, `DOC-004.md`,
-`TST-003.md`, `TST-005.md`) at the binary's own version — with
-no source tree and no network access needed:
+bundle embedded in the binary — the seven folder skills in
+`skills/` (`aw-swe-cli`, `aw-swe-check`, `aw-swe-scope`,
+`aw-swe-receipt`, `aw-swe-catalog`, `aw-swe-plugin`,
+`aw-swe-skills-distribution`, nine files including two
+references) at the binary's own version — with no source tree
+and no network access needed. Upgrading a home that carries
+the previous payload: the new bundle overwrites its own listed
+paths but does not delete legacy files it no longer lists, so
+remove those by hand after checking the new marker inventory:
 
 ```
 aw-swe skills install
@@ -790,7 +795,7 @@ report without a declared digest, missing or unreadable
 report, unreadable inputs, or an unrecapturable view).
 
 For new assignments started from the first-party workflow entry
-in this repository, receipt capture/verify is the canonical
+(now maintained in CAS), receipt capture/verify is the canonical
 freeze and verification carrier across the candidate, evidence,
 review, and checkpoint phases; the reviewer and the checkpoint
 operator keep their own records and dispositions, and a receipt
@@ -800,10 +805,11 @@ capture/verify is incomplete or unproven and then only with a
 fresh review and snapshot on the current candidate — a PASS is
 never grandfathered onto changed bytes. The approved scope
 manifest read at the scope commit remains a canonical input the
-receipt binds. See the rollback recipe in
-`plugins/agent-workflow/README.md`. This cutover changes the
-repository entry point only; it does not install into or rewrite
-a live home.
+receipt binds. See the rollback recipe carried with the
+workflow pack, now maintained in CAS
+([triet4p/coding-agent-stacks#1](https://github.com/triet4p/coding-agent-stacks/pull/1)).
+This cutover changes the repository entry point only; it does
+not install into or rewrite a live home.
 
 ### Audit metrics: `aw-swe audit --metrics`
 
@@ -1263,47 +1269,14 @@ below.
 cargo xtask release-check skills-install
 ```
 
-`cargo xtask release-check workflow` runs the standalone
-workflow gate: a non-OMP consumer harness that drives the built
-`aw-swe` binary with plain JSON context and receipt files and
-Git only, over the WF-01–WF-08 scenario matrix shared with
-`plugins/agent-workflow/README.md`. Since the repo cutover the
-harness is receipt-primary: the receipt is the canonical freeze
-and verification carrier, stale-PASS replay and staging drift
-(by index or worktree surface, including post-review mutation)
-are blocked by the canonical receipt phases, and the candidate
-manifest comparison survives only as explicitly labelled
-rollback-path coverage proving the fallback carrier still blocks
-drift. It is not a member of the `r2` or `r3` aggregates above or
-of the hosted gate job below.
-
-```powershell
-cargo xtask release-check workflow
-```
-
-`cargo xtask release-check workflow-bundle` runs the standalone
-workflow-bundle gate. It builds `aw-swe` once and, in an isolated
-trial home per case (`HOME` and `USERPROFILE` both pinned to the
-trial root for the child only), installs the first-party workflow
-bundle with `aw-swe skills install --source plugins/agent-workflow`
-and compares the installed inventory, bundle version, and SHA-256
-digests directly against the canonical skill files under
-`plugins/agent-workflow/` and against the install marker it wrote.
-Edited or deleted payload files must make `skills status` exit `1`; a
-wrong explicit `--source` must be refused with exit `2` and no
-fallback to the embedded default bundle; neighboring files seeded in
-the trial home — a CAS-named skill, a roles-directory file, and a
-config file — must stay byte-identical; and after a different pack is
-installed into the same home, the canonical comparison must still
-reject its marker even though `skills status` is green for that pack.
-The bundle is one-way (`repository → bundle → install`) and is not
-part of the embedded default bundle; see
-`plugins/agent-workflow/README.md`. It is not a member of the `r2` or
-`r3` aggregates above or of the hosted gate job below.
-
-```powershell
-cargo xtask release-check workflow-bundle
-```
+The workflow bundle and its consumer harness now live in CAS
+([triet4p/coding-agent-stacks#1](https://github.com/triet4p/coding-agent-stacks/pull/1),
+merged as `dfe9d22`): the `workflow` and `workflow-bundle`
+release-check gates are retired from this repository, along with
+the drawio cases in the `plugin-v1` gate. See decision
+[86](docs/research/86-cli-connector-skills-decision.md): aw-swe
+owns the CLI and how to call it; CAS owns workflow orchestration
+and the drawio plugin.
 
 `cargo xtask release-check skills-content` runs the standalone
 skills-content acceptance suite. It builds `aw-swe` once, copies
@@ -1312,25 +1285,15 @@ the artifact into its own scratch namespace, and runs the real
 home — the child's `HOME` and `USERPROFILE` both point at that
 home, so your own home and environment are never touched — from
 an empty working directory outside the checkout. It then judges
-the installed payload: exactly the six managed skill files are
-present and recorded in the install marker, every installed
-file matches the checkout bytes with independently recomputed
-SHA-256 digests, and each installed file carries the required
-shape (front matter naming its slug with a concrete
-`Use when …` description trigger, a body within budget, a
-non-binding statement, a `For verifier usage, run aw-swe --help`
-pointer with no stale `aw-swe explain` reference, and an
-instruction to set `base` before verifying).
-The final verify line is part of that shape: the last non-empty
-line of the final code block must be exactly
-`aw-swe check --changed "$base"`, preceded by a preamble telling
-the reader to set the shell variable `base` to the intended
-commit or ref and run from the target repository. The bare form
-`aw-swe check --changed` is a mismatch under this contract and
-fails naming the file, because the CLI requires a base value.
-The suite never runs `aw-swe explain` (no such command exists);
-it judges the help pointer, the absence of stale explain
-references, and the final line as installed text.
+the installed payload: exactly the checkout `skills/` tree (the
+seven folder skills and their references) is present and
+recorded in the install marker, every installed file matches
+the checkout bytes with independently recomputed SHA-256
+digests, and each installed `SKILL.md` carries the required
+shape (front matter whose `name` equals its folder, a concrete
+`Use when …` description trigger, a body within its line cap —
+30 lines for the router, 60 for domain skills — and every
+internal `references/…` pointer resolving to an installed file).
 Finally it checks a clean `skills status` reporting every
 installed file matched, hand-edits one installed file, and
 requires status to report drift for exactly that path. It
@@ -1594,5 +1557,5 @@ outside the candidate.
 - `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
-- `skills/` — the six default skill files embedded in the binary for `aw-swe skills install`.
+- `skills/` — the seven default folder skills (nine files with references) embedded in the binary for `aw-swe skills install`.
 - `plugins/acme-tools/` — the sample protocol-1 plugin (with the frozen `template-v1/` replay plugin), exercised by `aw-swe plugin test` and committed into fixture repositories under `.swe/plugins/acme-tools/` for protected checks.

@@ -1,5 +1,13 @@
 # 85 — Quyết định tích hợp workflow agent vào aw-swe (post-v1, accepted)
 
+> **Superseded partially by [86](86-cli-connector-skills-decision.md):**
+> ownership, entry point, and distribution of the workflow inside
+> aw-swe no longer hold — the workflow pack and drawio plugin moved
+> to CAS (PR triet4p/coding-agent-stacks#1, merged `dfe9d22`), and
+> aw-swe's embedded payload is now the seven CLI connector skills.
+> The receipt, exact-snapshot, and machine/reviewer/operator
+> separation decisions below are kept. Body otherwise untouched.
+
 ```text
 status: accepted (owner ruling)
 consultation: CONS-OMP-FLOW-1

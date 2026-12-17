@@ -4,6 +4,25 @@
 
 ### Changed
 
+- The default skills payload embedded in `aw-swe skills install`
+  is now seven folder skills under `skills/` (`aw-swe-cli` router
+  plus `aw-swe-check`, `aw-swe-scope`, `aw-swe-receipt`,
+  `aw-swe-catalog`, `aw-swe-plugin`, and
+  `aw-swe-skills-distribution`; nine files including two
+  references). The previous six flat rule files and the flat CLI
+  guide are gone from the payload; a home already carrying them
+  keeps those legacy files (the new bundle does not delete files
+  it no longer lists) — remove them by hand after comparing the
+  new install marker.
+- Workflow orchestration and the drawio plugin moved to CAS
+  ([triet4p/coding-agent-stacks#1](https://github.com/triet4p/coding-agent-stacks/pull/1),
+  merged as `dfe9d22`): `plugins/agent-workflow/` and
+  `plugins/coding-agent-stacks/` are removed here, the `workflow`
+  and `workflow-bundle` release-check gates are retired, and the
+  drawio cases left the `plugin-v1` gate (the sample
+  `plugins/acme-tools/` plugin stays). See decision 86 in
+  `docs/research/86-cli-connector-skills-decision.md`, which
+  supersedes the ownership parts of decision 85.
 - For new assignments started from the first-party workflow entry
   in this repository, `aw-swe receipt` capture/verify is now the
   canonical freeze and verification carrier across the candidate,
