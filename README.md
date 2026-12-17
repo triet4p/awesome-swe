@@ -9,8 +9,9 @@ guidance per lane live in the [guide](docs/guide.md).
 ## Install
 
 Recommended on Windows x64: the PowerShell installer from the
-1.0.0 release. It verifies the zip checksum, sets your user
-`PATH`, and adds an `aw-swe` profile alias.
+1.0.0 release. It verifies the zip checksum before touching
+anything, sets your user `PATH`, and adds an `aw-swe`
+function to your PowerShell profile.
 
 ```powershell
 Invoke-WebRequest https://github.com/triet4p/awesome-swe/releases/download/v1.0.0/install.ps1 -OutFile install.ps1

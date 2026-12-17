@@ -18,6 +18,43 @@ longer lists are not deleted automatically; remove legacy files
 by hand after checking the new marker inventory (see
 *Skills install* below).
 
+## Install (recommended: `install.ps1`)
+
+On Windows x64, install `aw-swe` 1.0.0 with the PowerShell installer
+from the release page. It downloads the pinned portable zip and its
+`.sha256`, verifies the checksum before extracting anything, and
+runs the staged binary once as a smoke check before changing anything.
+
+```powershell
+Invoke-WebRequest https://github.com/triet4p/awesome-swe/releases/download/v1.0.0/install.ps1 -OutFile install.ps1
+.\install.ps1
+aw-swe --help
+```
+
+Defaults: `-Version 1.0.0`; install directory
+`%LOCALAPPDATA%\Programs\aw-swe` (`aw-swe.exe` at its root);
+the directory appended once to your user `PATH`
+(`HKCU:\Environment`); an `aw-swe` function block in your profile.
+
+The profile block sits between `# >>> aw-swe >>>` and
+`# <<< aw-swe <<<` markers. Re-running replaces it, never
+duplicates it, and leaves an already-correct `PATH` value
+untouched, so a second run changes nothing.
+
+Overrides: `-InstallDir`, `-BaseUrl` (an http(s) or `file://` URL,
+or a local directory holding the zip and checksum, for pre-release
+testing), `-ProfilePath`, and `-PathKey`. `-WhatIf` prints the plan
+and changes nothing. Afterwards open a new terminal, or run `. $PROFILE`.
+
+If the checksum does not match, or the staged binary fails its
+smoke check, the installer exits non-zero before touching the
+install directory, `PATH`, or profile.
+
+To uninstall, delete the install directory, remove it from the
+user `PATH`, and delete the marker block from your profile. The
+portable zip alternative and the developer build path are in the
+[README](../README.md) and [development](development.md).
+
 ## Command-line binary (`aw-swe check`)
 
 The workspace builds the `aw-swe` binary from the `swe-cli` package:
