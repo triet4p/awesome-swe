@@ -135,6 +135,8 @@ CI cache tải Cargo theo OS/arch, Rust pin và `Cargo.lock`; native cache theo 
 
 ## Ngoài horizon v1
 
+- **[R7.S1 — Workflow agent first-party](plan/R7.S1.md)** — planned sau closeout R6; hợp đồng portable, receipt verification native và adapter OMP mỏng theo [quyết định CONS-OMP-FLOW-1](research/85-agent-workflow-decision.md). Không mở lại R1–R6 hoặc thay điều kiện nghiệm thu v1.
+
 | ID | Lý do chưa bind |
 |---|---|
 | `TST-004` | `50` §2 giữ protocol cho regression fix, không auto-revert. Chưa đưa vào gate v1 khi chưa có workflow chỉ định consumer disposition record base/head, lệnh và kết quả fail/pass ở bước review; record chỉ có shape không đủ theo `55` §B.3b. |
