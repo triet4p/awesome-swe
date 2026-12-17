@@ -15,8 +15,8 @@ use crate::protected_inputs::{ReviewInput, check_protected};
 
 static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-struct TestRepo {
-    root: PathBuf,
+pub(super) struct TestRepo {
+    pub(super) root: PathBuf,
 }
 
 impl TestRepo {
@@ -56,7 +56,7 @@ impl TestRepo {
         output.stdout
     }
 
-    fn write(&self, relative: &str, content: &str) {
+    pub(super) fn write(&self, relative: &str, content: &str) {
         let dest = self.root.join(relative);
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).expect("create parent dir");
@@ -80,7 +80,7 @@ impl Drop for TestRepo {
     }
 }
 
-fn plugin_rule_text(id: &str, severity: &str, required: bool) -> String {
+pub(super) fn plugin_rule_text(id: &str, severity: &str, required: bool) -> String {
     format!(
         "id = \"{id}\"\n\
          version = 1\n\
@@ -101,7 +101,7 @@ fn plugin_rule_text(id: &str, severity: &str, required: bool) -> String {
     )
 }
 
-struct PluginSpec {
+pub(super) struct PluginSpec {
     name: &'static str,
     script: String,
     rule_id: &'static str,
@@ -111,7 +111,12 @@ struct PluginSpec {
 }
 
 impl PluginSpec {
-    fn new(name: &'static str, script: String, rule_id: &'static str, rule_text: String) -> Self {
+    pub(super) fn new(
+        name: &'static str,
+        script: String,
+        rule_id: &'static str,
+        rule_text: String,
+    ) -> Self {
         Self {
             name,
             script,
@@ -123,7 +128,10 @@ impl PluginSpec {
     }
 }
 
-fn repo_with(specs: &[PluginSpec], head_writes: &[(&str, &str)]) -> (TestRepo, String, String) {
+pub(super) fn repo_with(
+    specs: &[PluginSpec],
+    head_writes: &[(&str, &str)],
+) -> (TestRepo, String, String) {
     let repo = TestRepo::new();
     for spec in specs {
         let dir = format!(".swe/plugins/{}", spec.name);
@@ -165,7 +173,7 @@ fn repo_with(specs: &[PluginSpec], head_writes: &[(&str, &str)]) -> (TestRepo, S
     (repo, base, head)
 }
 
-fn lifecycle(repo: &TestRepo, base: &str, head: &str) -> PluginOutcome {
+pub(super) fn lifecycle(repo: &TestRepo, base: &str, head: &str) -> PluginOutcome {
     let diff = scope_diff::collect_trees(&repo.root, base, head).expect("collect diff");
     run_plugins(&repo.root, base, head, &diff)
 }
@@ -205,7 +213,7 @@ fn script_finding(
     )
 }
 
-fn namespaced(name: &str, id: &str) -> String {
+pub(super) fn namespaced(name: &str, id: &str) -> String {
     format!("local/{name}/{id}")
 }
 
@@ -716,4 +724,54 @@ fn protected_check_reports_base_plugin_and_ignores_head_only_plugin() {
             .all(|run| !run.tool.contains("head-only")),
         "head-only plugin never ran"
     );
+}
+/// Judges offered bytes under context `repo` (fires on `BAD`).
+fn script_reads_offered_bytes(namespaced_id: &str) -> String {
+    r#"import json, sys, pathlib
+ctx = json.load(sys.stdin)
+files = sorted(ctx["files"])
+findings = []
+if files and "BAD" in pathlib.Path(ctx["repo"], files[0]).read_text():
+    findings.append({"rule": "NS", "severity": "error", "locations": [{"role": "primary", "path": files[0], "span": [1, 1]}], "message": "bad bytes", "evidence": {"observed": "BAD", "expected": "no BAD"}, "remediation": {"action": "remove BAD", "verify": "re-run check"}})
+result = {"findings": findings, "runs": [{"rule": "NS", "status": "completed", "reason": None, "covered": files}]}
+sys.stdout.write(json.dumps(result))
+"#
+    .replace("NS", namespaced_id)
+}
+
+#[test]
+fn offered_content_comes_from_head_not_worktree() {
+    let id = namespaced("acme-tools", "LOCAL-001");
+    // (head bytes, uncommitted worktree bytes, expected findings):
+    // a worktree equal to head and a tampered worktree must give
+    // the same verdict, dictated by the head bytes alone.
+    for (head_bytes, worktree_bytes, expected) in [
+        ("BAD = 1\n", "VALUE = 1\n", 1),
+        ("VALUE = 9\n", "BAD = 1\n", 0),
+    ] {
+        let spec = PluginSpec::new(
+            "acme-tools",
+            script_reads_offered_bytes(&id),
+            "LOCAL-001",
+            plugin_rule_text("LOCAL-001", "error", true),
+        );
+        let (repo, base, head) = repo_with(&[spec], &[("acme/tools/a.py", head_bytes)]);
+        for tamper in [false, true] {
+            if tamper {
+                repo.write("acme/tools/a.py", worktree_bytes);
+            }
+            let outcome = lifecycle(&repo, &base, &head);
+            assert!(
+                outcome.findings.len() == expected
+                    && outcome.reasons.is_empty()
+                    && outcome
+                        .runs
+                        .iter()
+                        .all(|run| run.status == ModelRunStatus::Completed),
+                "head={head_bytes:?} tamper={tamper}: findings={} reasons={:?}",
+                outcome.findings.len(),
+                outcome.reasons
+            );
+        }
+    }
 }

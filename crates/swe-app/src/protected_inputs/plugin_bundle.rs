@@ -407,6 +407,30 @@ fn set_executable(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// A scratch tree holding a materialized head tree, removed on
+/// drop. The plugin spawn runs with this as its working
+/// directory and context `repo`, so every byte it reads — the
+/// offered files and the unchanged repository files a check
+/// reads around them — comes from the named head tree, never
+/// from the candidate working tree.
+pub(crate) struct HeadView(pub(crate) PathBuf);
+
+impl Drop for HeadView {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Create a fresh empty scratch directory for a head view. The
+/// caller materializes the head tree into it; a failure anywhere
+/// in materialization removes the scratch tree on drop, so no
+/// partial view is ever handed to a spawn.
+pub(crate) fn create_head_view() -> Result<HeadView, String> {
+    let root = create_scratch_dir()
+        .map_err(|err| format!("plugin-head-view: cannot create scratch directory: {err}"))?;
+    Ok(HeadView(root))
+}
+
 /// Rewrite one declared command argument against the bundle. A
 /// bundle file named relative to the plugin directory or by its
 /// repository path becomes its materialized path. Position 0 may
@@ -417,9 +441,9 @@ fn set_executable(_path: &Path) -> io::Result<()> {
 /// other argument must name a bundle file. Anything else — a
 /// plain-word script or module name, a bundle file missing at
 /// the base, a parent escape, or an absolute form — fails
-/// closed, because the spawn runs with the candidate repository
-/// as its working directory and an unmatched name could resolve
-/// to head or worktree content there.
+/// closed, because the spawn runs in a host-materialized tree
+/// and an unmatched name could resolve to host or other
+/// candidate content there.
 pub(crate) fn resolve_arg(
     bundle_dir: &str,
     files: &[BundleFile],

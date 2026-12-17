@@ -11,11 +11,15 @@
 //! nothing. The host computes the changed set and the `files`
 //! map matching each plugin's `applies` patterns; the plugin
 //! never chooses its own requested scope. Spawn working
-//! directory and context `repo` are the candidate repository the
-//! checked data lives in, while code paths in the resolved argv
-//! point at the materialized bundle, and a bare interpreter name
-//! is resolved on the host `PATH` with candidate entries (and
-//! relative entries) skipped, never from the candidate tree.
+//! directory and context `repo` are a scratch materialization of
+//! the whole head tree: the plugin reads offered content and any
+//! unchanged repository file it consults from that tree, never
+//! from the candidate working tree, so an uncommitted edit cannot
+//! change the verdict for the named head. Code paths in the
+//! resolved argv point at the materialized bundle, and a bare
+//! interpreter name is resolved on the host `PATH` with candidate
+//! entries (and relative entries) skipped, never from the
+//! candidate tree.
 //!
 //! Trust rules for one plugin turn: a finding survives only when
 //! its rule was declared at the base, the result had no wire
@@ -46,8 +50,9 @@ use swe_verifier::wire::{
     PluginRunStatus,
 };
 
-use super::plugin_bundle::{BundleRule, PluginBundle, load_plugin_bundles};
+use super::plugin_bundle::{BundleRule, PluginBundle, create_head_view, load_plugin_bundles};
 use super::plugin_spawn::{TurnOutcome, spawn_turn};
+use crate::tree_materialize::materialize_tree_at_oid;
 use crate::{BindingInfo, counter_row};
 
 /// One declared plugin rule: its namespaced id and the record the
@@ -91,15 +96,6 @@ pub(crate) fn run_plugins(
     if trusted.bundles.is_empty() {
         return outcome;
     }
-    let repo_root = match git::repo_root(cwd) {
-        Ok(root) => root,
-        Err(err) => {
-            outcome
-                .reasons
-                .push(format!("plugin-repo-unresolved: cannot resolve the repository root the plugin data lives in: {err}"));
-            return outcome;
-        }
-    };
     let changed: Vec<ChangedFile> = diff
         .entries()
         .map(|entry| ChangedFile {
@@ -148,10 +144,32 @@ pub(crate) fn run_plugins(
         if declared.is_empty() {
             continue;
         }
-        let offered = offered_files(cwd, head_oid, &changed, &bundle.manifest.applies);
+        let (offered, offered_reasons) = offered_files(
+            cwd,
+            head_oid,
+            &changed,
+            &bundle.manifest.applies,
+            &bundle.name,
+        );
+        outcome.reasons.extend(offered_reasons);
         let expected = expected_paths(&declared, &offered);
-        let context = build_context(&repo_root, base_oid, &changed, &declared, &offered);
-        let turn = spawn_turn(bundle, &repo_root, &context);
+        let head_view = match create_head_view() {
+            Ok(view) => view,
+            Err(reason) => {
+                fail_plugin(&mut outcome, &declared, &expected, reason);
+                continue;
+            }
+        };
+        if let Err(err) = materialize_tree_at_oid(cwd, head_oid, &head_view.0) {
+            let reason = format!(
+                "plugin-head-view: plugin {} cannot judge head {head_oid} from a materialized tree: {err}",
+                bundle.name
+            );
+            fail_plugin(&mut outcome, &declared, &expected, reason);
+            continue;
+        }
+        let context = build_context(&head_view.0, base_oid, &changed, &declared, &offered);
+        let turn = spawn_turn(bundle, &head_view.0, &context);
         let parts = evaluate_turn(bundle, &declared, &expected, &offered, turn);
         outcome.findings.extend(parts.findings);
         outcome.runs.extend(parts.runs);
@@ -258,14 +276,18 @@ fn bound_required(record: &RuleRecord) -> bool {
 /// Changed paths (present at head) matching any of the plugin's
 /// `applies` patterns, with host-computed file info from the
 /// head tree. Deletions offer nothing; their change still rides
-/// in the context `changed` list.
+/// in the context `changed` list. A matching path whose head
+/// blob is unreadable, missing, or non-regular is an
+/// incompleteness reason, never a silent skip.
 fn offered_files(
     cwd: &Path,
     head_oid: &str,
     changed: &[ChangedFile],
     patterns: &[String],
-) -> BTreeMap<String, PluginFileInfo> {
+    plugin_name: &str,
+) -> (BTreeMap<String, PluginFileInfo>, Vec<String>) {
     let mut offered = BTreeMap::new();
+    let mut reasons = Vec::new();
     for file in changed {
         if file.status == ChangedStatus::Deleted {
             continue;
@@ -276,28 +298,44 @@ fn offered_files(
         {
             continue;
         }
-        let Ok(Some(blob)) = git::read_snapshot_blob_at_oid(cwd, head_oid, &file.path) else {
-            continue;
+        let blob = match git::read_snapshot_blob_at_oid(cwd, head_oid, &file.path) {
+            Ok(Some(blob)) => blob,
+            Ok(None) => {
+                reasons.push(format!(
+                    "plugin-head-missing: plugin {plugin_name} cannot judge {}: missing at head {head_oid}",
+                    file.path
+                ));
+                continue;
+            }
+            Err(err) => {
+                reasons.push(format!(
+                    "plugin-head-unreadable: plugin {plugin_name} cannot judge {} at head {head_oid}: {err}",
+                    file.path
+                ));
+                continue;
+            }
         };
         if blob.kind != SnapshotBlobKind::Regular {
+            reasons.push(format!(
+                "plugin-head-nonregular: plugin {plugin_name} cannot judge {} at head {head_oid}: not a regular file",
+                file.path
+            ));
             continue;
         }
         let lang = lang_of(&file.path);
-        offered.insert(
-            file.path.clone(),
-            PluginFileInfo {
-                imports: if lang == "python" {
-                    python_imports(&blob.content)
-                } else {
-                    Vec::new()
-                },
-                lang,
-                size: blob.content.len() as u64,
-                hash: sha256_hex(&blob.content),
+        let info = PluginFileInfo {
+            imports: if lang == "python" {
+                python_imports(&blob.content)
+            } else {
+                Vec::new()
             },
-        );
+            lang,
+            size: blob.content.len() as u64,
+            hash: sha256_hex(&blob.content),
+        };
+        offered.insert(file.path.clone(), info);
     }
-    offered
+    (offered, reasons)
 }
 
 pub(crate) fn expected_paths(
@@ -437,6 +475,20 @@ fn rule_counter(rule: &DeclaredRule, applicable: u64, executed: u64, fired: u64)
         executed,
         fired,
     )
+}
+
+/// Fail every declared rule of one plugin (never spawned).
+fn fail_plugin(
+    outcome: &mut PluginOutcome,
+    declared: &[DeclaredRule],
+    expected: &BTreeMap<String, Vec<String>>,
+    reason: String,
+) {
+    let mut parts = PluginOutcome::default();
+    fail_all_rules(&mut parts, declared, expected, reason.clone());
+    outcome.runs.extend(parts.runs);
+    outcome.counters.extend(parts.counters);
+    outcome.reasons.push(reason);
 }
 
 fn fail_all_rules(
@@ -742,3 +794,7 @@ pub(crate) fn evaluate_turn(
 #[cfg(test)]
 #[path = "plugin_lifecycle_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plugin_lifecycle_head_tests.rs"]
+mod head_tests;
