@@ -48,11 +48,14 @@ checkout and binds to the candidate it judges:
    was there.
 
 The native receipt interface has shipped (see "Deterministic plug-in
-points"): an assignment that names it and supplies the approved
-context carries these bindings in receipt records; otherwise they
-are carried by the ordinary review/manifest records the caller
-assigns. The contract requirements above do not change, only their
-carrier does.
+points") and is, for new assignments from the repo entry point, the
+canonical carrier of these bindings: the caller supplies the
+approved context and these bindings are carried in receipt records.
+The candidate manifest is the fallback/rollback carrier only,
+invoked when receipt capture/verify is incomplete or unproven and
+always with a fresh review and snapshot on the current candidate.
+The contract requirements above do not change across carriers; a
+PASS made under either carrier never transfers to changed bytes.
 
 ## Light route invariants
 
@@ -147,8 +150,9 @@ Existing surfaces (runnable today):
   last install's inventory still matches; it does not prove the
   intended source pack, nor that any role was loaded.
 
-Shipped receipt surfaces (runnable when an assignment names them and
-supplies the approved context):
+Receipt surfaces (the canonical freeze/verification carrier for new
+assignments from the repo entry point; the caller supplies the
+approved context):
 `aw-swe receipt capture --context <approved-context.json> --view
 worktree|index|head [--head <oid>]` freezes the candidate delta for
 the named view, keeping in-scope inventory separate from declared
@@ -159,7 +163,8 @@ candidate and, at the later phases, binds required evidence plus the
 reviewer disposition (review), the staged view (pre-checkpoint), or
 the tip/parent-chain/partition/cumulative/leftover observations
 (post-checkpoint) to the same context. Contract-level requirements
-these records discharge — demandable of any carrier meanwhile:
+these records discharge; on the rollback path the manifest carrier
+must discharge the same requirements with a fresh review:
 
 - A candidate record binds work/attempt identity, trusted repo/base/
   ref and expected tip, the caller-approved scope reference, and a
@@ -191,12 +196,19 @@ these records discharge — demandable of any carrier meanwhile:
   or a commit, and verify never writes to the repository. Hashes
   bind bytes; they do not authenticate senders or confer authority.
 
-An assignment may require receipt output only by naming the surface
-and supplying the approved context (and the artifact root where the
-phase needs it). Distribution of this pack as a bundle, and any
-cutover making receipt output the default carrier, are not yet
-shipped; where an assignment names ordinary records instead, the
-records above are carried by those artifacts.
+For a new assignment from the repo entry point, receipt output is
+the canonical carrier: the assignment supplies the approved context
+(and the artifact root where the phase needs it) and the phases run
+candidate → evidence → review → checkpoint. Reviewer and operator
+records and dispositions remain their own; the receipt binds them
+by digest and manufactures none of them. Only when receipt
+capture/verify is incomplete or unproven does the assignment fall
+back to the manifest carrier (rollback path), and then only with a
+fresh review and snapshot on the current candidate — never a
+grandfathered PASS on changed bytes, and never a parallel
+hand-entered manifest beside a receipt. Live-home deployment of
+this entry is a separate owner-permissioned step afterward;
+nothing here installs into or rewrites a live home.
 
 ## Completion conditions
 

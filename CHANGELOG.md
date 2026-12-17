@@ -4,6 +4,18 @@
 
 ### Changed
 
+- For new assignments started from the first-party workflow entry
+  in this repository, `aw-swe receipt` capture/verify is now the
+  canonical freeze and verification carrier across the candidate,
+  evidence, review, and checkpoint phases (reviewer and operator
+  keep their own records and dispositions). The candidate
+  manifest is demoted to a fallback/rollback carrier, used only
+  when receipt verification is incomplete or unproven and always
+  with a fresh review on the current candidate; the `workflow`
+  release-check harness is receipt-primary, with manifest
+  comparison kept only as labelled rollback-path coverage. This
+  changes the repository entry point only and installs nothing
+  into a live home.
 - Python legibility coverage in `doctor --coverage` is now
   bound to `SUP-001`: the broad-suppression predicate's own
   completed run over the changed Python files is the

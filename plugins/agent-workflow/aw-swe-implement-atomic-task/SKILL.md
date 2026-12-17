@@ -126,11 +126,13 @@ this brief, however green it looked there; and any later change to
 candidate or evidence bytes invalidates an assessment made on them,
 including your own submitted freeze.
 
-When the brief assigns a native receipt surface, run it only as
-named: `aw-swe receipt capture` freezes a candidate for the phase
-the brief names, and `aw-swe receipt verify` in its candidate phase
-re-checks that candidate. Both require the caller-approved context
-the brief supplies — never invent one. Later receipt phases belong
+For new assignments from the repo entry point the receipt is the
+canonical freeze carrier; when the brief names a native receipt
+surface, run it only as named: `aw-swe receipt capture` freezes a
+candidate for the phase the brief names, and `aw-swe receipt verify`
+in its candidate phase re-checks that candidate. Both require the
+caller-approved context the brief supplies — never invent one.
+Later receipt phases belong
 to the reviewer and the checkpoint operator, not to you, and no
 receipt verdict is a review disposition or a commit. Likewise run
 scope or protected-input checks only when a criterion assigns them

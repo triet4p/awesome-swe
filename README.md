@@ -789,6 +789,22 @@ a missing checkpoint head or protected report, a protected
 report without a declared digest, missing or unreadable
 report, unreadable inputs, or an unrecapturable view).
 
+For new assignments started from the first-party workflow entry
+in this repository, receipt capture/verify is the canonical
+freeze and verification carrier across the candidate, evidence,
+review, and checkpoint phases; the reviewer and the checkpoint
+operator keep their own records and dispositions, and a receipt
+never manufactures them. The candidate manifest is a
+fallback/rollback carrier only, invoked when receipt
+capture/verify is incomplete or unproven and then only with a
+fresh review and snapshot on the current candidate — a PASS is
+never grandfathered onto changed bytes. The approved scope
+manifest read at the scope commit remains a canonical input the
+receipt binds. See the rollback recipe in
+`plugins/agent-workflow/README.md`. This cutover changes the
+repository entry point only; it does not install into or rewrite
+a live home.
+
 ### Audit metrics: `aw-swe audit --metrics`
 
 Usage: `aw-swe audit --metrics --changed <base> [--head <head>] [--scope-task <task> --scope-ref <approved-oid>] [--json]`.
@@ -1245,6 +1261,24 @@ below.
 
 ```powershell
 cargo xtask release-check skills-install
+```
+
+`cargo xtask release-check workflow` runs the standalone
+workflow gate: a non-OMP consumer harness that drives the built
+`aw-swe` binary with plain JSON context and receipt files and
+Git only, over the WF-01–WF-08 scenario matrix shared with
+`plugins/agent-workflow/README.md`. Since the repo cutover the
+harness is receipt-primary: the receipt is the canonical freeze
+and verification carrier, stale-PASS replay and staging drift
+(by index or worktree surface, including post-review mutation)
+are blocked by the canonical receipt phases, and the candidate
+manifest comparison survives only as explicitly labelled
+rollback-path coverage proving the fallback carrier still blocks
+drift. It is not a member of the `r2` or `r3` aggregates above or
+of the hosted gate job below.
+
+```powershell
+cargo xtask release-check workflow
 ```
 
 `cargo xtask release-check workflow-bundle` runs the standalone

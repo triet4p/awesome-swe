@@ -5,9 +5,12 @@
 //! ids; the parity case proves each id is listed there):
 //! `WF-01` Light, no Git authority; `WF-02` identity/stale
 //! rejected; `WF-03` PASS reuse blocked; `WF-04` no default
-//! Git rights; `WF-05` receipt/manifest agreement; `WF-06`
-//! staging drift and `WF-07` post-review drift blocked by
-//! both carriers; `WF-08` isolated install, no role surface.
+//! Git rights; `WF-05` receipt-primary freeze (the candidate
+//! manifest comparison survives only as labelled rollback-path
+//! coverage); `WF-06` staging drift and `WF-07` post-review
+//! drift blocked by the canonical receipt phases, with the
+//! manifest recomputation kept as rollback-path coverage;
+//! `WF-08` isolated install, no role surface.
 //! Exits: 0 matched, 1 mismatched, 2 could not run.
 
 use std::collections::BTreeMap;
@@ -78,7 +81,7 @@ fn run_inner() -> Result<Suite, String> {
     case_light(&mut suite, &ctx)?;
     case_identity(&mut suite, &ctx)?;
     case_pass_reuse(&mut suite, &ctx)?;
-    case_agreement(&mut suite, &ctx)?;
+    case_receipt_primary(&mut suite, &ctx)?;
     drift_case(&mut suite, &ctx, "wf06-staging", "WF-06", false)?;
     drift_case(&mut suite, &ctx, "wf07-postreview", "WF-07", true)?;
     crate::agent_workflow_cases::case_isolated_install(&mut suite, &ctx)?;
@@ -449,6 +452,10 @@ fn expected_entries(manifest_sha: String) -> BTreeMap<String, (String, Option<St
     ])
 }
 
+/// Rollback-path coverage only: freeze the candidate manifest the
+/// receipt carrier replaced, so the WF-05–WF-07 manifest
+/// comparisons can prove the fallback carrier still blocks drift.
+/// This is not a canonical output beside the receipt.
 fn write_manifest(fx: &Fixture) -> Result<BTreeMap<String, Option<String>>, String> {
     let manifest_sha = sha256_hex(&fx.manifest_bytes_at_scope()?);
     let entries: Vec<Value> = expected_entries(manifest_sha)
@@ -600,14 +607,18 @@ fn case_pass_reuse(suite: &mut Suite, ctx: &Ctx) -> Result<(), String> {
     Ok(())
 }
 
-fn case_agreement(suite: &mut Suite, ctx: &Ctx) -> Result<(), String> {
-    let fx = new_fixture(ctx, "wf05-agree")?;
+/// WF-05 — receipt is the canonical freeze/verification carrier.
+/// The frozen candidate manifest is written here only as
+/// rollback-path coverage; the valid candidate must pass verify
+/// on the receipt alone.
+fn case_receipt_primary(suite: &mut Suite, ctx: &Ctx) -> Result<(), String> {
+    let fx = new_fixture(ctx, "wf05-primary")?;
     make_candidate(&fx)?;
     let receipt = fx.capture(ctx, &fx.context())?;
     let frozen = write_manifest(&fx)?;
     expect(
         suite,
-        "WF-05: valid candidate passes verify",
+        "WF-05: valid candidate passes receipt-primary verify",
         fx.verify(ctx, "candidate", &fx.context(), &[])?,
         0,
     );
@@ -633,12 +644,12 @@ fn case_agreement(suite: &mut Suite, ctx: &Ctx) -> Result<(), String> {
         );
     }
     suite.check(
-        "WF-05: receipt inventory equals frozen manifest",
+        "WF-05 rollback-path: receipt inventory equals frozen manifest",
         receipt_entries == expected_entries(sha256_hex(&fx.manifest_bytes_at_scope()?)),
         &format!("{receipt_entries:?}"),
     );
     suite.check(
-        "WF-05: manifest recomputed from worktree agrees",
+        "WF-05 rollback-path: manifest recomputed from worktree agrees",
         manifest_matches(&fx, &frozen, false),
         "worktree recomputation disagrees",
     );
@@ -680,7 +691,7 @@ fn drift_case(
             0,
         );
         suite.check(
-            &format!("{id}: index matches manifest before drift"),
+            &format!("{id} rollback-path: index matches manifest before drift"),
             manifest_matches(&fx, &frozen, true),
             "staged blobs disagree",
         );
@@ -707,13 +718,13 @@ fn drift_case(
         verify_bound(ctx, &fx, &bound, "pre-checkpoint", &checkpoint)?,
     );
     suite.check(
-        &format!("{id}: manifest from index blocks the drift"),
+        &format!("{id} rollback-path: manifest from index blocks the drift"),
         !manifest_matches(&fx, &frozen, true),
         "drift still matches manifest",
     );
     if post_review {
         suite.check(
-            &format!("{id}: manifest from worktree blocks the drift"),
+            &format!("{id} rollback-path: manifest from worktree blocks the drift"),
             !manifest_matches(&fx, &frozen, false),
             "drift still matches manifest",
         );

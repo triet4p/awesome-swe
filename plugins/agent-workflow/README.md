@@ -108,21 +108,31 @@ in this README, so the matrix cannot silently drift apart.
 | `WF-02` | Full identity mismatch / stale attempt | A context naming another attempt, another reviewer, or another assessment is rejected (`context-mismatch` / review rejection, non-zero exit) — never silently re-bound. |
 | `WF-03` | PASS reuse after candidate mutation | The bound evidence + reviewer PASS verifies once; the same records replayed against a mutated candidate fail at the review phase and at the candidate phase. |
 | `WF-04` | No default Git rights | Capture and verify (candidate and review phases) leave HEAD, the symbolic ref, the index bytes, and `git status` unchanged: nothing is staged, committed, or moved by the verifier. |
-| `WF-05` | Receipt shadow ↔ current manifest agree | On a valid candidate the receipt's scope-manifest digest equals the approved manifest bytes at the scope commit, and the receipt inventory equals the current-manifest record. A context bound to a different scope commit is refused. |
-| `WF-06` | Drift at staging | A correct stage passes pre-checkpoint and matches the manifest from the index; restaging different bytes fails pre-checkpoint **and** disagrees with the manifest record. |
-| `WF-07` | Drift after review | A post-PASS mutation fails the review replay, fails pre-checkpoint once staged, and disagrees with the manifest from both the index and the worktree. |
+| `WF-05` | Receipt-primary freeze; manifest agreement is rollback-path only | On a valid candidate the receipt is the canonical freeze: the receipt's scope-manifest digest equals the approved manifest bytes at the scope commit, and candidate-phase verify passes on the receipt alone. A context bound to a different scope commit is refused. Receipt inventory equals the frozen candidate-manifest record only as rollback-path coverage (see below), never as a parallel canonical output. |
+| `WF-06` | Drift at staging | A correct stage passes the canonical pre-checkpoint receipt phase; restaging different bytes fails pre-checkpoint. As rollback-path coverage only, the manifest record from the index likewise disagrees after the restage. |
+| `WF-07` | Drift after review | A post-PASS mutation fails the review replay, fails pre-checkpoint once staged (canonical receipt phases). As rollback-path coverage only, the manifest record likewise disagrees from both the index and the worktree. |
 | `WF-08` | Isolated install, no role surface | Installing this pack into a trial home creates exactly the payload files and the install marker; neighbouring files (including any role-directory sentinel) are byte-identical. Installation proves nothing about role discovery. |
 
-"Current manifest" names the two carriers the current flow
-already produces: the approved scope manifest read at the
-scope commit (whose digest the receipt binds), and the
-candidate manifest record (path → status + SHA-256) frozen
-per candidate. "Receipt shadow" is the `aw-swe receipt`
-capture/verify output produced alongside those carriers. The
-pilot claim is narrow: on a valid candidate both carriers
-agree, and injected drift is blocked by both — in the non-OMP
-gate from the index/worktree surfaces, in the OMP recipe from
-the same surfaces via the same CLI.
+Cutover semantics: for new assignments from this repo entry point,
+`aw-swe receipt` capture/verify is the canonical freeze and
+verification carrier (candidate → evidence → review → checkpoint
+phases). Reviewer and operator keep their own records and
+dispositions; a receipt binds them by digest and manufactures none
+of them. Two different manifests must not be conflated: the
+**approved scope manifest** read at the scope commit is a canonical
+input whose digest the receipt binds, while the **candidate
+manifest record** (path → status + SHA-256) is a fallback/rollback
+carrier only — invoked when receipt capture/verify is incomplete
+or unproven, and then only with a fresh review and snapshot on the
+current candidate, never a grandfathered PASS on changed bytes.
+The retired term "receipt shadow" named the pre-cutover dual-write
+pilot, in which receipt output was compared against a hand-frozen
+candidate manifest; that comparison now survives only as explicit
+rollback-path coverage in WF-05–WF-07. There is one canonical
+output (the receipt) and no parallel hand-entered manifest beside
+it. Injected drift is blocked by the canonical receipt phases — in
+the non-OMP gate from the index/worktree surfaces, in the OMP
+recipe from the same surfaces via the same CLI.
 
 ### Non-OMP caller (deterministic gate)
 
@@ -201,10 +211,11 @@ pack prescribes no role files and copies none.
    operator dispatch — completion without review or checkpoint
    is by construction, not by omission at runtime. Recognise
    completion only from a `completed` result whose echoed
-   identity matches the brief in force. Where the assignment
-   names the receipt surface, freeze and verify the candidate
-   with `receipt capture` / `receipt verify --phase candidate`;
-   HEAD and index must be unchanged afterwards (WF-04). The
+   identity matches the brief in force. For a new assignment,
+   freeze and verify the candidate canonically with
+   `receipt capture` / `receipt verify --phase candidate` under
+   the caller-supplied approved context (never invented by the
+   worker); HEAD and index must be unchanged afterwards (WF-04). The
    context file is caller-supplied JSON; the Light/candidate
    shape is:
 
@@ -226,19 +237,19 @@ pack prescribes no role files and copies none.
    reviewer under a fresh assessment identity; then, only
    after a matching PASS, a **fresh** operator for the
    checkpoint. The evaluator of a candidate never executes
-   its checkpoint. At each boundary apply the receipt phases
-   the assignment names (`candidate`, `review`,
-   `pre-checkpoint`, `post-checkpoint`) with fresh
-   caller-supplied contexts, and check shadow ↔ manifest
-   agreement on the valid candidate (WF-05): receipt scope
-   digest equals the approved manifest bytes, receipt
-   inventory equals the current-manifest record. Exercise
+   its checkpoint. At each boundary apply the canonical receipt
+   phases (`candidate`, `review`, `pre-checkpoint`,
+   `post-checkpoint`) with fresh caller-supplied contexts
+   (WF-05): on a valid candidate candidate-phase verify passes
+   on the receipt alone, and the receipt scope digest equals
+   the approved scope manifest bytes. Do not hand-enter a
+   parallel candidate manifest. Exercise
    drift exactly as the matrix states: restage different
    bytes after a correct stage (WF-06) and mutate after the
-   reviewer PASS (WF-07); both the receipt phases and the
-   manifest recomputation (from the index surface for
-   staging, from the worktree surface post-review) must
-   block. Replay the PASS records against a mutated candidate
+   reviewer PASS (WF-07); the canonical receipt phases must
+   block. Manifest recomputation (from the index surface for
+   staging, from the worktree surface post-review) is exercised
+   only as rollback-path coverage. Replay the PASS records against a mutated candidate
    to confirm WF-03, and confirm a stale-attempt or
    wrong-reviewer context is refused (WF-02). Example
    caller-supplied contexts for the later phases — the
@@ -284,6 +295,54 @@ pack prescribes no role files and copies none.
    and re-enumerate to confirm the role is back. Record
    (a)–(e) outputs as the WF-08 discovery evidence.
 
+### Rollback to the manifest carrier
+
+Use this recipe only when receipt capture/verify is incomplete or
+unproven for a candidate (for example a view that cannot be
+recaptured safely). It never runs beside the receipt as a parallel
+canonical output:
+
+1. **Stop new receipt-carrier assignments.** Do not dispatch, freeze,
+   review, or checkpoint any new assignment on the receipt carrier
+   until the receipt fault is understood; assignments not yet
+   dispatched are held, in-flight ones keep the carrier they
+   started under (no migration of an open review or a changed
+   expected candidate).
+2. **Preserve existing evidence.** Keep every receipt, evidence,
+   review, and checkpoint record byte-identical under its artifact
+   root; record the receipt failure (phase, exit, reason) as new
+   evidence rather than overwriting the failed record.
+3. **Return to the manifest carrier on the current bytes.** Freeze
+   a fresh candidate manifest (path → status + SHA-256, computed
+   from the worktree surface before staging and from the index
+   surface at staging) for the candidate exactly as it now stands,
+   and obtain a **fresh** independent review bound to that current
+   candidate and evidence set. A PASS made under the receipt
+   carrier — or under an older manifest — is never reused on
+   changed bytes; if the bytes are unchanged, the fresh review
+   still re-binds the current snapshot rather than inheriting the
+   old PASS silently.
+4. **Checkpoint only from that fresh PASS**, by a fresh operator,
+   exactly as on the receipt path; a missing or mismatched
+   checkpoint after PASS remains `commit_pending`, never a route
+   downgrade.
+5. **Roll the repo back as a new reviewed change** when the entry
+   text itself must revert: edit the canonical tree in a new
+   change, review it, and commit it as its own commit. Never rewrite
+   history, amend a checkpoint, or reuse a PASS from the reverted
+   candidate. Re-running earlier gates still applies:
+   `cargo xtask release-check workflow` (receipt-primary cases
+   plus the labelled rollback-path manifest coverage),
+   `cargo xtask release-check workflow-bundle`, and
+   `cargo xtask release-check protected-inputs`.
+6. **Live-home boundary.** Rolling back a live installation is a
+   separate owner-permissioned step afterward, outside this
+   recipe: this repo cutover does not touch a live home. If an
+   owner later authorizes a live rollback, restore only the files
+   and markers inside the backed-up inventory for that home, then
+   re-verify install status and role discovery; never overwrite
+   unrelated home changes, refs, or staging.
+
 ### Metrics recording (observational only)
 
 Record, per pilot run: dispatch count (worker / reviewer /
@@ -292,7 +351,8 @@ the caller actually acted on: readiness accepted, PASS
 recorded, checkpoint dispatched, timer invalidations),
 duplicate-record count (re-assessments or replays of the same
 candidate/identity), and errors caught vs. missed by each
-carrier (receipt shadow, current manifest, reviewer). These
+carrier (canonical receipt, rollback manifest where invoked,
+reviewer). These
 numbers are **observational only**: the pilot requires correct
 behaviour on every matrix row and sets no savings, speed, or
 exchange-reduction threshold. A run that records a missed

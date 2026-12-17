@@ -147,7 +147,7 @@ must not be invoked as if it existed.
 | `aw-swe scope init` / `aw-swe scope check`, and `check --scope-task <task> --scope-ref <approved-oid>` | Assignment approval and scope-staleness judgement at the caller-named approved commit. | Proves the candidate judges against the approved scope manifest read at that commit. It does not freeze an uncommitted candidate. |
 | `aw-swe check --changed <B> --head <H> --protected-inputs --json` | Only when a valid full-OID base/head pair `B`/`H` already exists and the criterion assigns it. | Runs trusted policy/plugins from `B` over the whole `H` tree. It cannot judge a dirty candidate, and a missing `H` is reported incomplete — never faked, and never a reason to force a worker commit. |
 | `aw-swe skills install [--source <dir>]` / `aw-swe skills status` | Bundle installation into a home the operator controls, and drift judgement afterwards. | Proves the installed files match the last install's recorded inventory. It does not prove the intended source pack or that any role was loaded. |
-| `aw-swe receipt capture --context <approved-context.json> --view worktree\|index\|head [--head <oid>]` / `aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate\|review\|pre-checkpoint\|post-checkpoint` | Candidate freeze/recapture, evidence+review binding, and checkpoint reconciliation — only when the assignment names the surface and supplies the approved context (and, for review/checkpoint phases, the artifact root). | Binds candidate, evidence, review, and checkpoint observations by digest to that caller-supplied context. It is read-only: it stages, commits, and moves nothing, certifies no operator grant, and its machine verdict is never a reviewer disposition. Distribution of this pack as a bundle is not yet shipped. |
+| `aw-swe receipt capture --context <approved-context.json> --view worktree\|index\|head [--head <oid>]` / `aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate\|review\|pre-checkpoint\|post-checkpoint` | Candidate freeze/recapture, evidence+review binding, and checkpoint reconciliation — the canonical freeze/verification carrier for new assignments from this entry; the caller supplies the approved context (and, for review/checkpoint phases, the artifact root). | Binds candidate, evidence, review, and checkpoint observations by digest to that caller-supplied context. It manufactures none of the reviewer or operator records it binds. It is read-only: it stages, commits, and moves nothing, certifies no operator grant, and its machine verdict is never a reviewer disposition. |
 
 Receipt exits are `0` when the phase's predicates hold, `1` on a
 determined mismatch or blocker (including a non-pass reviewer
@@ -156,11 +156,18 @@ input is missing or unreadable (context, required evidence, reviewer
 record, operator expectation, checkpoint head, or protected report).
 The review phase reports the machine verdict and the reviewer
 disposition as separate fields; neither stands in for the other.
-Until distribution of this pack (and any cutover making receipt
-output the default carrier) ships, ordinary review and manifest
-records remain a valid carrier wherever the assignment names them;
-an assignment may require receipt output only by naming the surface
-and supplying its approved context.
+For new assignments from this entry point, receipt capture/verify
+is the canonical freeze and verification carrier (candidate →
+evidence → review → checkpoint phases). The reviewer and the
+operator keep their own records and dispositions; a receipt never
+manufactures them. The candidate manifest is a fallback/rollback
+carrier only: invoke it when receipt capture/verify is incomplete
+or unproven, never as a parallel hand-entered record beside a
+receipt, and only with a fresh review and snapshot on the current
+candidate — a PASS made under either carrier is never
+grandfathered onto changed bytes. The approved scope manifest
+read at the scope commit remains a canonical input that the
+receipt binds; it is not the candidate carrier.
 
 Machine verdicts (`pass`/`blocked`/`incomplete`, exit `0`/`1`/`2`) are
 evidence about a predicate; they are never a reviewer disposition and
@@ -197,6 +204,9 @@ A capability's result is complete when all of these hold:
   authority.
 - Never create a second coordination workflow beside this entry, and
   never store runtime selectors or machine paths in portable records.
+- Never require a hand-entered parallel candidate manifest for a new
+  assignment, and never grandfather a PASS from the manifest carrier
+  (or any carrier) onto a changed candidate.
 
 ## References
 
