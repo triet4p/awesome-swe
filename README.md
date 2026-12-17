@@ -730,6 +730,8 @@ incomplete result.
 aw-swe receipt capture --context <approved-context.json> --view worktree|index|head [--head <oid>]
 aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate
 aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase review [--evidence <file> ...] [--review <file>] [--artifact-root <dir>]
+aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase pre-checkpoint [--review <file>] [--artifact-root <dir>]
+aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase post-checkpoint [--review <file>] [--artifact-root <dir>] [--protected-report <file>]
 ```
 
 The context is supplied by the caller independently and carries the
@@ -749,8 +751,26 @@ ref moves. Keep the context and receipt files outside the worktree
 foreign delta is reported distinctly and must match its frozen
 record; undeclared or forbidden delta fails
 verification even when it was already present at freeze time. The
-candidate and review phases are implemented; the
-`pre-checkpoint` and `post-checkpoint` phases report incomplete.
+candidate, review, and checkpoint phases are implemented. The
+`pre-checkpoint` phase reconciles the staged view against the
+frozen candidate and requires declared foreign staging to stay
+preserved in the index; the `post-checkpoint` phase reconciles
+the target ref tip, the linear parent chain from the base
+through the frozen head, each operator commit against its
+assigned partition (or the derived single commit when the
+context declares no partitions), the cumulative tree delta
+against the candidate, and the leftover staged delta, which
+must be exactly the declared foreign staging. Preservation
+binds the staged foreign record frozen from the index at
+capture time, independent of the candidate capture view, so
+a worktree-only foreign change is never reported as lost
+staging. The verifier
+only observes checkpoint commits made outside it and certifies
+no operator grant. When the context requires a protected
+report, only report bytes hashing to the caller-declared
+digest whose base/head pair matches the exact observed pair
+with a pass verdict are accepted; a report for another head,
+tampered bytes, or a missing head is never a pass.
 Reports are verified by digest under the caller-assigned artifact
 root regardless of checkout location, and no machine path enters
 any digest; a self-declared `authority` claim inside a record is
@@ -758,11 +778,16 @@ outside both record schemas and is rejected, never believed.
 Exit codes: capture `0` receipt printed, `2` incomplete; verify `0`
 pass, `1` mismatch (digest, context binding, byte/mode/status drift,
 missing or unexpected paths, undeclared or changed foreign delta, a
-moved HEAD, report or evidence-set digest mismatch, criterion,
-reviewer, assessment, or candidate binding mismatch, a machine
-blocker, or a non-pass reviewer disposition), `2` incomplete
-(missing required evidence or reviewer record, missing or
-unreadable report, unreadable inputs, or an unrecapturable view).
+moved HEAD or tip, wrong parent, extra or missing commit,
+partition violation, lost foreign staging, a protected report
+for another pair or with tampered bytes, report or
+evidence-set digest mismatch, criterion, reviewer, assessment
+or candidate binding mismatch, a machine blocker, or
+a non-pass reviewer disposition), `2` incomplete (missing
+required evidence, reviewer record, or operator expectation,
+a missing checkpoint head or protected report, a protected
+report without a declared digest, missing or unreadable
+report, unreadable inputs, or an unrecapturable view).
 
 ### Audit metrics: `aw-swe audit --metrics`
 

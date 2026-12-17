@@ -22,6 +22,23 @@
 
 ### Added
 
+- Added the checkpoint phases of `aw-swe receipt verify`
+  (`--phase pre-checkpoint` and `--phase post-checkpoint`): the
+  staged view is reconciled against the frozen candidate before
+  the operator commits, and after the commits the target ref
+  tip, the linear parent chain from the base, each commit's
+  assigned partition (or the derived single commit), the
+  cumulative tree delta, and the leftover staged delta are
+  reconciled, with declared foreign staging required to survive
+  untouched. A required protected report is accepted only when
+  its bytes hash to the caller-declared digest and bound the
+  exact base/head pair with a pass verdict. Wrong parent or
+  tip, an extra commit, a wrong path/mode/bytes in a commit,
+  a violated partition, lost foreign staging, and a protected
+  report for another head or with tampered bytes each fail with
+  a distinct reason; a missing head is incomplete, never a
+  pass. The verifier only observes: it stages nothing, commits
+  nothing, and moves no ref.
 - Added the review phase of `aw-swe receipt verify`
   (`--phase review` with repeatable `--evidence`, one `--review`
   record, and a caller-assigned `--artifact-root`): machine
@@ -49,8 +66,7 @@
   on no drift, `1` on a distinct mismatch reason, and `2` when
   inputs or the view are incomplete. Both commands are read-only:
   no clean filters run, the index is never rewritten, and no ref
-  moves. The checkpoint phases are not implemented yet and report
-  incomplete.
+  moves.
 - Added a portable agent-workflow contract skill under
   `plugins/agent-workflow/agent-workflow/` (coordination entry plus
   role and evidence/checkpoint references) defining common
