@@ -96,6 +96,36 @@ pub struct Context {
     /// Assessment (cycle/round) identity the caller expects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assessment_id: Option<String>,
+    /// Operator identity the caller expects for the checkpoint
+    /// phases. The caller matches the sender on a trusted channel;
+    /// the value here is the expectation, never proof of sender.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator_id: Option<String>,
+    /// Ordered stack partitions the operator may commit, one inner
+    /// list per commit in commit order. Empty declares the derived
+    /// single-commit expectation: the whole remaining candidate in
+    /// exactly one operator commit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checkpoint_partitions: Vec<Vec<String>>,
+    /// Full tip OID the caller expects the target ref to resolve
+    /// to after the checkpoint commits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_tip_oid: Option<String>,
+    /// Digest of the reviewer record the caller expects the
+    /// checkpoint to bind. When set, the checkpoint phases require
+    /// that exact review record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_review_digest: Option<String>,
+    /// Whether the criterion set requires a protected-inputs
+    /// report bound to the exact base/head pair. Enforced by the
+    /// post-checkpoint phase, the first point a head can exist.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub protected_required: bool,
+    /// SHA-256 of the exact protected report bytes the caller
+    /// accepts, as produced by running the protected check on the
+    /// exact base/head pair outside the verifier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protected_report_sha256: Option<String>,
 }
 
 /// Scope binding recorded in a receipt: task, OID, and the SHA-256 of
@@ -148,6 +178,13 @@ pub struct Receipt {
     pub foreign_allow: Vec<String>,
     pub inventory: Vec<Entry>,
     pub foreign: Vec<Entry>,
+    /// Out-of-scope delta already staged in the index at capture
+    /// time, frozen from the index surface whatever the candidate
+    /// capture view was. The checkpoint phases bind preserved
+    /// staging against this record only; a worktree-only foreign
+    /// change creates no staged record and no obligation.
+    #[serde(default)]
+    pub staged_foreign: Vec<Entry>,
     pub candidate_digest: String,
 }
 
@@ -237,6 +274,16 @@ pub(crate) fn check_token(field: &str, value: &str, reason: &str) -> Result<()> 
         ));
     }
     Ok(())
+}
+
+fn normalize_sha256(field: &str, value: &str) -> Result<String> {
+    if value.len() != 64 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(SnapshotError::new(
+            "invalid-context",
+            format!("{field} must be a SHA-256 hex digest (64 hex digits)"),
+        ));
+    }
+    Ok(value.to_lowercase())
 }
 
 fn normalize_oid(field: &str, value: &str) -> Result<String> {
@@ -355,6 +402,45 @@ pub fn parse_context(text: &str) -> Result<Context> {
     if let Some(assessment) = &ctx.assessment_id {
         check_token("assessment_id", assessment, "invalid-context")?;
     }
+    if let Some(operator) = &ctx.operator_id {
+        check_token("operator_id", operator, "invalid-context")?;
+    }
+    if let Some(tip) = &ctx.expected_tip_oid {
+        ctx.expected_tip_oid = Some(normalize_oid("expected_tip_oid", tip)?);
+    }
+    if let Some(digest) = &ctx.expected_review_digest {
+        ctx.expected_review_digest = Some(normalize_sha256("expected_review_digest", digest)?);
+    }
+    if let Some(digest) = &ctx.protected_report_sha256 {
+        ctx.protected_report_sha256 = Some(normalize_sha256("protected_report_sha256", digest)?);
+    }
+    let mut partitioned: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    for partition in &mut ctx.checkpoint_partitions {
+        if partition.is_empty() {
+            return Err(SnapshotError::new(
+                "invalid-context",
+                "checkpoint_partitions entries must not be empty",
+            ));
+        }
+        for path in partition.iter() {
+            validate_posix_path(path).map_err(|err| {
+                SnapshotError::new(
+                    "invalid-context",
+                    format!("checkpoint partition path {path:?}: {err}"),
+                )
+            })?;
+        }
+        partition.sort();
+        partition.dedup();
+        for path in partition.iter() {
+            if !partitioned.insert(path.as_str()) {
+                return Err(SnapshotError::new(
+                    "invalid-context",
+                    format!("checkpoint path {path:?} appears in more than one partition"),
+                ));
+            }
+        }
+    }
     Ok(ctx)
 }
 
@@ -469,7 +555,7 @@ pub fn canonical_payload(receipt: &Receipt) -> String {
         "{{\"schema\":{},\"kind\":{},\"view\":{},\"work_id\":{},\"attempt_id\":{},\"repo_id\":{},\
          \"base_oid\":{},\"target_ref\":{},\"expected_head_oid\":{},\"head_oid\":{},\
          \"scope_ref\":{{\"task\":{},\"oid\":{},\"digest\":{}}},\"foreign_allow\":[{}],\
-         \"inventory\":[{}],\"foreign\":[{}]}}",
+         \"inventory\":[{}],\"foreign\":[{}],\"staged_foreign\":[{}]}}",
         json_string(&receipt.schema),
         json_string(&receipt.kind),
         json_string(receipt.view.as_str()),
@@ -486,7 +572,120 @@ pub fn canonical_payload(receipt: &Receipt) -> String {
         foreign_allow,
         list(&receipt.inventory),
         list(&receipt.foreign),
+        list(&receipt.staged_foreign),
     )
+}
+
+/// Bind protected report bytes to the caller-declared digest and
+/// the exact base/head pair. The report shape is the protected
+/// check result: `base`/`head` full OIDs plus a numeric verdict
+/// (`0` pass, `1` blocked, `2` incomplete). Bytes that do not
+/// hash to the declared digest are a mismatch; malformed or
+/// absent required inputs are incomplete, never a pass.
+pub(crate) fn check_protected_binding(
+    ctx: &Context,
+    base_oid: &str,
+    tip_oid: &str,
+    committed: bool,
+    protected_bytes: Option<&[u8]>,
+    findings: &mut Vec<Finding>,
+    incomplete: &mut Option<SnapshotError>,
+) {
+    let set_incomplete = |slot: &mut Option<SnapshotError>, reason: &str, detail: &str| {
+        if slot.is_none() {
+            *slot = Some(SnapshotError::new(reason, detail.to_string()));
+        }
+    };
+    if !ctx.protected_required && protected_bytes.is_none() {
+        return;
+    }
+    if ctx.protected_required && !committed {
+        set_incomplete(
+            incomplete,
+            "missing-head",
+            "protected report required but no checkpoint head exists",
+        );
+        return;
+    }
+    let Some(bytes) = protected_bytes else {
+        set_incomplete(
+            incomplete,
+            "missing-protected-report",
+            "protected report required but none supplied",
+        );
+        return;
+    };
+    let Some(expected_digest) = &ctx.protected_report_sha256 else {
+        set_incomplete(
+            incomplete,
+            "missing-protected-digest",
+            "protected report supplied without a declared digest",
+        );
+        return;
+    };
+    if sha256_hex(bytes) != *expected_digest {
+        findings.push(Finding {
+            code: "protected-report-digest-mismatch".to_string(),
+            path: None,
+            detail: "protected report bytes differ from the declared digest".to_string(),
+        });
+        return;
+    }
+    let value: serde_json::Value = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(err) => {
+            set_incomplete(
+                incomplete,
+                "invalid-protected-report",
+                &format!("protected report is not valid JSON: {err}"),
+            );
+            return;
+        }
+    };
+    let (Some(reported_base), Some(reported_head)) = (
+        value.get("base").and_then(serde_json::Value::as_str),
+        value.get("head").and_then(serde_json::Value::as_str),
+    ) else {
+        set_incomplete(
+            incomplete,
+            "invalid-protected-report",
+            "protected report lacks base/head",
+        );
+        return;
+    };
+    let mut flag = |code: &str, bad: bool, detail: &str| {
+        if bad {
+            findings.push(Finding {
+                code: code.to_string(),
+                path: None,
+                detail: detail.to_string(),
+            });
+        }
+    };
+    flag(
+        "protected-base-mismatch",
+        reported_base != base_oid,
+        "protected report base differs",
+    );
+    flag(
+        "protected-head-mismatch",
+        reported_head != tip_oid,
+        "protected report head differs from the observed tip",
+    );
+    match value.get("verdict").and_then(serde_json::Value::as_i64) {
+        Some(0) => {}
+        Some(1) => flag("protected-blocked", true, "protected verdict is blocked"),
+        Some(2) => set_incomplete(
+            incomplete,
+            "protected-incomplete",
+            "protected verdict is incomplete",
+        ),
+        _ => set_incomplete(
+            incomplete,
+            "invalid-protected-report",
+            "protected verdict missing or not numeric",
+        ),
+    }
 }
 
 pub(crate) fn candidate_digest(receipt: &Receipt) -> String {
@@ -541,6 +740,7 @@ mod tests {
             foreign_allow: vec!["foreign.txt".to_string()],
             inventory: vec![entry("src/x.txt", "modify")],
             foreign: vec![foreign_entry],
+            staged_foreign: Vec::new(),
             candidate_digest: String::new(),
         };
         let expected = format!(
@@ -552,7 +752,8 @@ mod tests {
              \"inventory\":[{{\"path\":\"src/x.txt\",\"status\":\"modify\",\"base_mode\":\"100644\",\
              \"base_sha256\":\"aa\",\"mode\":\"100644\",\"sha256\":\"bb\"}}],\
              \"foreign\":[{{\"path\":\"foreign.txt\",\"status\":\"modify\",\"base_mode\":\"100644\",\
-             \"base_sha256\":\"aa\",\"mode\":null,\"sha256\":null,\"allowed\":true}}]}}",
+             \"base_sha256\":\"aa\",\"mode\":null,\"sha256\":null,\"allowed\":true}}],\
+             \"staged_foreign\":[]}}",
             "b".repeat(40),
             "c".repeat(40),
             "d".repeat(40),

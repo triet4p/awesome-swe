@@ -415,7 +415,7 @@ fn machine_verdict(ctx: &Context, evidence: &[EvidenceRecord]) -> String {
     }
 }
 
-fn check_report_bytes(
+pub(crate) fn check_report_bytes(
     artifact_root: Option<&Path>,
     pointer: &ReportPointer,
     digest_code: &str,

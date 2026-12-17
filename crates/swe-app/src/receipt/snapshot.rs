@@ -30,6 +30,7 @@ pub use super::types::{
 use super::types::{candidate_digest, is_full_oid};
 use super::view::{
     Observed, Prepared, blob_sha256, classify, observe_for_view, prepare, resolve_oid,
+    staged_foreign_entries,
 };
 
 // ---------------------------------------------------------------------------
@@ -123,6 +124,10 @@ pub fn capture(cwd: &Path, ctx: &Context, view: View, head: Option<&str>) -> Res
     let observed = observe_for_view(&prepared, view, &head_oid)?;
     let allow: BTreeSet<String> = ctx.foreign_paths.iter().cloned().collect();
     let (inventory, foreign) = build_entries(&prepared, &observed, &allow)?;
+    // Freeze the staged foreign surface from the index itself,
+    // whatever the candidate view: checkpoint preservation binds
+    // against this record, never against the capture view.
+    let staged_foreign = staged_foreign_entries(&prepared, &head_oid, &allow)?;
     let mut receipt = Receipt {
         schema: RECEIPT_SCHEMA.to_string(),
         kind: "candidate".to_string(),
@@ -142,6 +147,7 @@ pub fn capture(cwd: &Path, ctx: &Context, view: View, head: Option<&str>) -> Res
         foreign_allow: ctx.foreign_paths.clone(),
         inventory,
         foreign,
+        staged_foreign,
         candidate_digest: String::new(),
     };
     receipt.candidate_digest = candidate_digest(&receipt);
