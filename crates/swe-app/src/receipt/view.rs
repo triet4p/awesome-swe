@@ -589,7 +589,6 @@ pub(super) type ParentChain = Vec<(String, Vec<String>)>;
 /// Walk first parents from `tip` back to `base` (excluded). Returns
 /// the chain newest-first with each commit's parents, plus whether
 /// the walk ran out of parents before reaching the base.
-) -> Result<(Vec<(String, Vec<String>)>, bool)> {
 pub(super) fn walk_chain(root: &Path, tip: &str, base: &str) -> Result<(ParentChain, bool)> {
     let mut chain = Vec::new();
     let mut cursor = tip.to_string();

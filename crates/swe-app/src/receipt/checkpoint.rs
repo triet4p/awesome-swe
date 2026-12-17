@@ -259,11 +259,11 @@ fn begin(
     phase: &str,
     review: Option<&ReviewRecord>,
     artifact_root: Option<&Path>,
-) -> Result<Ready, CheckpointReport> {
-    let mismatch =
-        |findings: Vec<Finding>| make_report(ctx, receipt, phase, findings, None, None, None);
-    let incomplete =
-        |err: SnapshotError| make_report(ctx, receipt, phase, Vec::new(), Some(err), None, None);
+) -> Result<Ready, Box<CheckpointReport>> {
+    let mismatch = |findings: Vec<Finding>| {
+        Box::new(make_report(ctx, receipt, phase, findings, None, None, None))
+    };
+    let incomplete = |err: SnapshotError| {
         Box::new(make_report(
             ctx,
             receipt,
@@ -273,6 +273,7 @@ fn begin(
             None,
             None,
         ))
+    };
     if candidate_digest(receipt) != receipt.candidate_digest {
         return Err(mismatch(vec![finding(
             "receipt-digest-mismatch",
