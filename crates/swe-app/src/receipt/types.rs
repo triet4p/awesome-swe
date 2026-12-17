@@ -52,6 +52,15 @@ pub struct ScopeRef {
     pub oid: String,
 }
 
+/// One machine check the caller requires evidence for, identified
+/// by the criterion it covers and the check name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RequiredEvidence {
+    pub criterion_id: String,
+    pub check: String,
+}
+
 /// Caller-supplied approved context. Every expected value a verify
 /// trusts comes from here, supplied independently of the receipt.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +82,20 @@ pub struct Context {
     pub foreign_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<View>,
+    /// The criterion set a review must bind, from the caller.
+    #[serde(default)]
+    pub criteria: Vec<String>,
+    /// Machine checks whose evidence the review phase requires.
+    /// The required set comes from this caller-supplied list,
+    /// never from the records being verified.
+    #[serde(default)]
+    pub required_evidence: Vec<RequiredEvidence>,
+    /// Reviewer identity the caller expects for the review phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewer_id: Option<String>,
+    /// Assessment (cycle/round) identity the caller expects.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assessment_id: Option<String>,
 }
 
 /// Scope binding recorded in a receipt: task, OID, and the SHA-256 of
@@ -165,7 +188,9 @@ pub struct Finding {
     pub detail: String,
 }
 
-/// Verify outcome for the candidate phase.
+/// Verify outcome. The review phase additionally reports the
+/// machine verdict and the reviewer disposition as separate
+/// fields: neither ever substitutes for the other.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct VerifyReport {
     pub schema: String,
@@ -173,6 +198,12 @@ pub struct VerifyReport {
     pub verdict: String,
     pub view: String,
     pub candidate_digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_verdict: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewer_disposition: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assessment_id: Option<String>,
     pub findings: Vec<Finding>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub incomplete_reason: Option<String>,
@@ -198,10 +229,10 @@ pub(crate) fn is_full_oid(text: &str) -> bool {
     (text.len() == 40 || text.len() == 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn check_token(field: &str, value: &str) -> Result<()> {
+pub(crate) fn check_token(field: &str, value: &str, reason: &str) -> Result<()> {
     if value.is_empty() || value.trim() != value || value.chars().any(char::is_control) {
         return Err(SnapshotError::new(
-            "invalid-context",
+            reason,
             format!("{field} must be a non-empty single-line token"),
         ));
     }
@@ -234,9 +265,9 @@ pub fn parse_context(text: &str) -> Result<Context> {
             format!("expected {CONTEXT_SCHEMA}, got {:?}", ctx.version),
         ));
     }
-    check_token("work_id", &ctx.work_id)?;
-    check_token("attempt_id", &ctx.attempt_id)?;
-    check_token("repo_id", &ctx.repo_id)?;
+    check_token("work_id", &ctx.work_id, "invalid-context")?;
+    check_token("attempt_id", &ctx.attempt_id, "invalid-context")?;
+    check_token("repo_id", &ctx.repo_id, "invalid-context")?;
     if ctx.target_ref.is_empty()
         || ctx
             .target_ref
@@ -277,6 +308,53 @@ pub fn parse_context(text: &str) -> Result<Context> {
     }
     ctx.foreign_paths.sort();
     ctx.foreign_paths.dedup();
+    for criterion in &ctx.criteria {
+        check_token("criteria entry", criterion, "invalid-context")?;
+    }
+    ctx.criteria.sort();
+    ctx.criteria.dedup();
+    for required in &ctx.required_evidence {
+        check_token(
+            "required_evidence criterion_id",
+            &required.criterion_id,
+            "invalid-context",
+        )?;
+        check_token(
+            "required_evidence check",
+            &required.check,
+            "invalid-context",
+        )?;
+        if !ctx.criteria.contains(&required.criterion_id) {
+            return Err(SnapshotError::new(
+                "invalid-context",
+                format!(
+                    "required_evidence criterion_id {:?} is not in the caller criteria set",
+                    required.criterion_id
+                ),
+            ));
+        }
+    }
+    ctx.required_evidence.sort_by(|a, b| {
+        a.criterion_id
+            .cmp(&b.criterion_id)
+            .then_with(|| a.check.cmp(&b.check))
+    });
+    if ctx
+        .required_evidence
+        .windows(2)
+        .any(|pair| pair[0] == pair[1])
+    {
+        return Err(SnapshotError::new(
+            "invalid-context",
+            "required_evidence contains a duplicate (criterion_id, check) pair",
+        ));
+    }
+    if let Some(reviewer) = &ctx.reviewer_id {
+        check_token("reviewer_id", reviewer, "invalid-context")?;
+    }
+    if let Some(assessment) = &ctx.assessment_id {
+        check_token("assessment_id", assessment, "invalid-context")?;
+    }
     Ok(ctx)
 }
 
@@ -330,7 +408,7 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     hex(&hasher.finalize())
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
         out.push_str(&format!("{byte:02x}"));
@@ -338,11 +416,11 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
-fn json_string(value: &str) -> String {
+pub(crate) fn json_string(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_string())
 }
 
-fn json_opt(value: &Option<String>) -> String {
+pub(crate) fn json_opt(value: &Option<String>) -> String {
     match value {
         Some(text) => json_string(text),
         None => "null".to_string(),
