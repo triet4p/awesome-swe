@@ -1,0 +1,26 @@
+<h1>&lt;Project Name&gt; Overview &amp; Learning Roadmap</h1>
+<p class="lede">Start with the static shape of the system—who calls what and which layer owns writes—before reading individual vertical slices.</p>
+
+<div class="story-box">
+<p><strong>The Core Problem:</strong> Summarize the primary business problem the codebase solves, what the key state transitions look like, and which parts of the directory tree are active vs legacy/placeholder.</p>
+</div>
+
+<h2 id="principles">Exploration Principles</h2>
+<ol>
+<li><strong>Map boundaries first:</strong> Read the Use Case and Component diagrams before opening leaf modules.</li>
+<li><strong>Trace core-to-periphery slices:</strong> Understand the main deterministic path before optional AI, sync jobs, or packaging scripts.</li>
+<li><strong>Business intent before syntax:</strong> Anchor every file walkthrough on <em>why</em> its guardrails exist.</li>
+</ol>
+
+<h2 id="uml-maps">UML &amp; Architecture Diagrams</h2>
+<ul>
+<li><a href="uml-page.html">Interactive UML Diagram Template</a> — Embed diagrams stored under <code>diagrams/</code> alongside narrative explanations.</li>
+</ul>
+
+<h2 id="stages-table">Stage Roadmap</h2>
+<div class="table"><table>
+<thead><tr><th>Stage</th><th>Scope</th><th>What You Will Learn</th><th>Link</th></tr></thead>
+<tbody>
+<tr><td><strong>Stage 1</strong></td><td><code>&lt;Backbone Slice&gt;</code></td><td>&lt;Core ingress, validation, persistence boundaries&gt;</td><td><a href="stage-1.html">Read Stage 1</a></td></tr>
+</tbody>
+</table></div>

@@ -1,0 +1,24 @@
+<h1>&lt;Project Name&gt;: From Domain Problem to Verified Execution</h1>
+<p class="lede">Architecture and codebase guide organized along two axes: static UML maps and end-to-end vertical stages traced directly through running source code.</p>
+
+<div class="story-box">
+<p><strong>Why this system is shaped the way it is (Storytelling Hook):</strong> Start with a concrete, real-world scenario from this project. For example, trace one small user action or data record and show what goes wrong if boundaries are skipped (stale state, unverified writes, broken invariants, or tight coupling).</p>
+<p>Explain in 2–3 sentences the core architectural promise that protects against that failure.</p>
+</div>
+
+<div class="start">
+<p><a href="overview.html"><strong>1. Architecture &amp; UML Maps</strong></a> — Explore Use Cases, Runtime Components, Sequence flows, and Trust Boundaries.</p>
+<p><a href="stage-1.html"><strong>2. Vertical-Slice Walkthroughs</strong></a> — Follow real execution paths from entrypoints down to storage and side effects.</p>
+<p><a href="reference.html"><strong>3. Quick Reference</strong></a> — Look up ports, storage ownership, domain terms, and error codes at a glance.</p>
+</div>
+
+<h2 id="stages">Learning Stages</h2>
+<div class="table"><table>
+<thead><tr><th>Stage</th><th>Scope</th><th>Core Questions Answered</th></tr></thead>
+<tbody>
+<tr><td><a href="stage-1.html"><strong>Stage 1</strong></a></td><td><code>&lt;Core Flow A → Core Flow B&gt;</code></td><td>&lt;How primary inputs enter, pass validation, and settle into authoritative state.&gt;</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="how-to-read">How This Guide Is Grounded</h2>
+<p>Every walkthrough links directly to source files and line ranges verified from the repository, separating active runtime code from legacy configs or empty scaffolding.</p>

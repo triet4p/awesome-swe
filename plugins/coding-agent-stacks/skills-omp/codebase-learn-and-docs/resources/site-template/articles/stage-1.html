@@ -1,0 +1,34 @@
+<h1>Stage 1 · &lt;Core Vertical Slice Title&gt;</h1>
+<p class="lede">End-to-end walkthrough of the primary flow: from initial input boundary down to domain validation and persistence.</p>
+
+<div class="story-box">
+<p><strong>Stage Story:</strong> Connect this stage to a concrete user or system action (e.g., <em>"When a user submits X, why doesn't it immediately overwrite Y?"</em>) before tracing the functions.</p>
+</div>
+
+<h2 id="flow-1">&lt;Flow 1&gt; — &lt;Business Goal&gt;</h2>
+<h3>1. Why This Flow Exists</h3>
+<p>Explain the domain constraint, consistency risk, or UX requirement driving this flow, and contrast it with adjacent flows.</p>
+
+<h3>2. Code Execution Path</h3>
+<ol>
+<li><strong>Entry / Client Boundary:</strong> Describe UI/CLI/controller input normalization and idempotency/version headers.</li>
+<li><strong>Application Orchestration:</strong> Describe context/auth injection, cross-store coordination, and pre-write guards.</li>
+<li><strong>Domain / Storage Boundary:</strong> Describe atomic writes, schema enforcement, and exact tables/graphs/files touched.</li>
+</ol>
+
+<h3>3. Noteworthy Engineering Patterns</h3>
+<ul>
+<li><strong>&lt;Pattern Name 1&gt;:</strong> Concrete problem prevented and why this implementation is reusable.</li>
+<li><strong>&lt;Pattern Name 2&gt;:</strong> Trade-off made and how concurrency/failure edge cases are handled.</li>
+</ul>
+
+<h2 id="flow-2">&lt;Flow 2&gt; — &lt;Next Step in Slice&gt;</h2>
+<h3>1. Why This Flow Exists</h3>
+<p>Explain the next transition in the slice.</p>
+
+<h3>2. Code Execution Path</h3>
+<ol>
+<li><strong>Step 1:</strong> Boundary entry and validation.</li>
+<li><strong>Step 2:</strong> Core mutation or projection update.</li>
+</ol>
+<p class="note"><strong>Important Boundary:</strong> Call out anything intentionally <em>not</em> performed here (e.g., draft saved without publishing, review receipt recorded without mutating downstream state).</p>

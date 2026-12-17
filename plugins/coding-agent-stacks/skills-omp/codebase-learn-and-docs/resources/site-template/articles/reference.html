@@ -1,0 +1,29 @@
+<h1>Quick Reference · Runtime, Storage &amp; Error Codes</h1>
+<p class="lede">Fast lookup table for processes, ports, storage ownership, core domain primitives, and diagnostic error codes.</p>
+
+<h2 id="runtime">Processes &amp; Ports</h2>
+<div class="table"><table>
+<thead><tr><th>Service / Process</th><th>Bind / Port</th><th>Role</th><th>Entrypoint</th></tr></thead>
+<tbody>
+<tr><td><strong>&lt;API Service&gt;</strong></td><td><code>127.0.0.1:&lt;port&gt;</code></td><td>&lt;Handles auth, orchestration, validation&gt;</td><td><code>&lt;src/main.*&gt;</code></td></tr>
+<tr><td><strong>&lt;Primary Store&gt;</strong></td><td><code>&lt;port / path&gt;</code></td><td>&lt;Authoritative persistence&gt;</td><td><code>&lt;schema / migrations&gt;</code></td></tr>
+</tbody>
+</table></div>
+
+<h2 id="stores">Storage Ownership Matrix</h2>
+<div class="table"><table>
+<thead><tr><th>Question</th><th>Authoritative Store</th><th>Never Infer / Do Not Confuse With</th></tr></thead>
+<tbody>
+<tr><td>&lt;Which items are published?&gt;</td><td><code>&lt;Primary DB / Graph&gt;</code></td><td>&lt;Drafts or unreviewed proposals are not published items.&gt;</td></tr>
+<tr><td>&lt;What drafts or local prefs exist?&gt;</td><td><code>&lt;Local DB / Cache&gt;</code></td><td>&lt;Cached state is not authoritative audit history.&gt;</td></tr>
+</tbody>
+</table></div>
+
+<h2 id="errors">Common Error Codes</h2>
+<div class="table"><table>
+<thead><tr><th>Code / Status</th><th>Source</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>409 &lt;CONFLICT_CODE&gt;</code></td><td><code>&lt;handler / store&gt;</code></td><td>&lt;Stale revision / optimistic concurrency mismatch.&gt;</td></tr>
+<tr><td><code>422 &lt;VALIDATION_CODE&gt;</code></td><td><code>&lt;validator&gt;</code></td><td>&lt;Domain invariant or schema check rejected the payload.&gt;</td></tr>
+</tbody>
+</table></div>
