@@ -12,9 +12,23 @@
   longer substitutes for it. Stale inline `# noqa: F401`
   findings remain bound to `SUP-003` as separate
   supplementary evidence.
+- In a protected check, plugin files are now judged from the
+  bytes at the named `--head` tree: the plugin runs against
+  a host-materialized copy of that tree, so uncommitted
+  working-tree edits can no longer change the verdict for
+  that head. An offered file that is missing or not a
+  regular file at head now reports the check incomplete
+  instead of being silently skipped.
 
 ### Added
 
+- Added an opt-in local pack under
+  `plugins/coding-agent-stacks/skills-omp/` (thirteen skills:
+  the pilot three plus ten more, with their references and
+  templates) and `plugins/coding-agent-stacks/roles/` (eight
+  role cards, a separate copy step the skills installer never
+  performs). Install is explicit `--source` into a home you
+  control; the embedded default bundle is unchanged.
 - Added a versioned local skills bundle under
   `plugins/coding-agent-stacks/skills-pilot/` carrying three skills
   (`tester`, `implement-atomic-task`, `drawio-architecture-diagram`)
