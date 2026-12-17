@@ -79,6 +79,31 @@ cargo build --package swe-cli --bin aw-swe
 cargo run --quiet --package swe-cli --bin aw-swe -- check --changed <base> --json
 ```
 
+For the full command index — every lane's exact flags and exit
+codes, generated from the binary's own `--help` output — see the
+[CLI reference](docs/cli.md).
+
+Choosing a lane comes before choosing flags. Pick the lane by
+intent — verifying a change, creating or judging against an
+approved scope, drafting a seam, linting a catalog, reporting
+metrics, testing a plugin, or installing a skills bundle or
+reporting its drift — then take that lane's exact spelling and
+exit codes from the [CLI reference](docs/cli.md); do not
+reconstruct them from memory or borrow them from another lane.
+This README keeps the worked examples and trust guidance per
+lane rather than repeating the index. An agent about to run the
+binary should follow the [CLI router skill](skills/aw-swe-cli/SKILL.md)
+first: it routes by intent to one domain skill covering choosing the base/head pair (including the
+protected-inputs pair, where both ends are full commit OIDs,
+bindings are read at the base, and the head cannot relax its own
+gate), keeping a derived seam draft distinct from an approved
+seam, and preserving the findings, diagnostics, and `runs[]` of
+a JSON report instead of reducing a result to its exit code.
+Exit codes are defined per lane in the reference: a completed
+check that blocks (`1`) is a result to report, not a tool
+failure, and an incomplete result (`2`) is never cured by
+dropping a required run or input.
+
 Usage: `aw-swe check --changed <base> [--head <head>] [--json]`. Run it
 from inside the Git repository you want to check. `--changed <base>` is
 a required commit ref and `--head <head>` defaults to `HEAD`. Both refs
@@ -545,10 +570,15 @@ declarations inside the tested plugin are rejected as above.
 `aw-swe skills install` installs a skills bundle into
 `~/.agents/skills` (the home directory is resolved from `HOME`,
 then `USERPROFILE`). Without `--source` it installs the default
-bundle embedded in the binary — the six files in `skills/`
-(`DEP-006.md`, `DEP-007.md`, `DOC-002.md`, `DOC-004.md`,
-`TST-003.md`, `TST-005.md`) at the binary's own version — with
-no source tree and no network access needed:
+bundle embedded in the binary — the seven folder skills in
+`skills/` (`aw-swe-cli`, `aw-swe-check`, `aw-swe-scope`,
+`aw-swe-receipt`, `aw-swe-catalog`, `aw-swe-plugin`,
+`aw-swe-skills-distribution`, nine files including two
+references) at the binary's own version — with no source tree
+and no network access needed. Upgrading a home that carries
+the previous payload: the new bundle overwrites its own listed
+paths but does not delete legacy files it no longer lists, so
+remove those by hand after checking the new marker inventory:
 
 ```
 aw-swe skills install
@@ -671,6 +701,115 @@ seam run completed included), `1` when a completed check measured
 a blocker such as an `SCP-004` finding, and `2` when a required
 run is incomplete — a missing seam included — which outranks
 blockers; while incomplete, no seam findings are reported.
+
+### Receipt freeze: `aw-swe receipt capture` / `verify`
+
+`receipt capture` freezes the delta between an approved base commit
+and one observed view of the repository as a versioned JSON receipt
+with a domain-separated candidate digest: in-scope inventory entries
+(add/modify/delete tombstones carrying base and candidate mode +
+SHA-256) are kept separate from out-of-scope foreign delta, which is
+listed distinctly and never absorbed into the candidate. In the
+worktree view, a new file matching `.gitignore` is still captured
+when the approved scope covers it; ignored out-of-scope files are
+never treated as delta.
+`receipt verify` re-checks a frozen receipt under a fresh
+caller-supplied context: the receipt must match its own digest, bind
+field by field to the context (attempt, base, expected tip, scope
+commit and manifest digest, foreign allowance), and match a
+recaptured view entry by entry. With `--phase review` it
+additionally binds machine evidence and one reviewer record to
+the same candidate digest: the context names the criteria, the
+required evidence runs, and the expected reviewer and assessment;
+each evidence record binds its candidate digest and the exact
+report bytes (portable pointer plus SHA-256) stored under the
+caller-assigned artifact root; the reviewer record binds the
+candidate digest, the caller criterion set, the digest of the
+exact evidence set reviewed, and a pass disposition. The
+machine verdict and the reviewer disposition are reported as
+separate fields — machine evidence never creates a reviewer
+record, and a reviewer pass never erases a machine blocker or
+incomplete result.
+
+```text
+aw-swe receipt capture --context <approved-context.json> --view worktree|index|head [--head <oid>]
+aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate
+aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase review [--evidence <file> ...] [--review <file>] [--artifact-root <dir>]
+aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase pre-checkpoint [--review <file>] [--artifact-root <dir>]
+aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase post-checkpoint [--review <file>] [--artifact-root <dir>] [--protected-report <file>]
+```
+
+The context is supplied by the caller independently and carries the
+work/attempt/repo identity, the expected base, target ref, and tip,
+the approved scope commit whose manifest is read (never the
+candidate's copy), and any declared foreign paths. Expected values
+are never taken from the receipt itself, so a stale receipt replayed
+into a new context is a mismatch, not a pass. The three views hash
+different bytes and are never conflated: `--view worktree` hashes raw
+worktree bytes, `--view index` hashes the staged blob objects
+actually in the index, and `--view head` hashes blobs in a head
+tree. Staging normalization therefore shows up as different bytes,
+not as an equivalent path. Both commands are read-only: no clean
+filter runs, the index file is never refreshed or rewritten, and no
+ref moves. Keep the context and receipt files outside the worktree
+(or ignored), or they appear as foreign delta themselves. Declared
+foreign delta is reported distinctly and must match its frozen
+record; undeclared or forbidden delta fails
+verification even when it was already present at freeze time. The
+candidate, review, and checkpoint phases are implemented. The
+`pre-checkpoint` phase reconciles the staged view against the
+frozen candidate and requires declared foreign staging to stay
+preserved in the index; the `post-checkpoint` phase reconciles
+the target ref tip, the linear parent chain from the base
+through the frozen head, each operator commit against its
+assigned partition (or the derived single commit when the
+context declares no partitions), the cumulative tree delta
+against the candidate, and the leftover staged delta, which
+must be exactly the declared foreign staging. Preservation
+binds the staged foreign record frozen from the index at
+capture time, independent of the candidate capture view, so
+a worktree-only foreign change is never reported as lost
+staging. The verifier
+only observes checkpoint commits made outside it and certifies
+no operator grant. When the context requires a protected
+report, only report bytes hashing to the caller-declared
+digest whose base/head pair matches the exact observed pair
+with a pass verdict are accepted; a report for another head,
+tampered bytes, or a missing head is never a pass.
+Reports are verified by digest under the caller-assigned artifact
+root regardless of checkout location, and no machine path enters
+any digest; a self-declared `authority` claim inside a record is
+outside both record schemas and is rejected, never believed.
+Exit codes: capture `0` receipt printed, `2` incomplete; verify `0`
+pass, `1` mismatch (digest, context binding, byte/mode/status drift,
+missing or unexpected paths, undeclared or changed foreign delta, a
+moved HEAD or tip, wrong parent, extra or missing commit,
+partition violation, lost foreign staging, a protected report
+for another pair or with tampered bytes, report or
+evidence-set digest mismatch, criterion, reviewer, assessment
+or candidate binding mismatch, a machine blocker, or
+a non-pass reviewer disposition), `2` incomplete (missing
+required evidence, reviewer record, or operator expectation,
+a missing checkpoint head or protected report, a protected
+report without a declared digest, missing or unreadable
+report, unreadable inputs, or an unrecapturable view).
+
+For new assignments started from the first-party workflow entry
+(now maintained in CAS), receipt capture/verify is the canonical
+freeze and verification carrier across the candidate, evidence,
+review, and checkpoint phases; the reviewer and the checkpoint
+operator keep their own records and dispositions, and a receipt
+never manufactures them. The candidate manifest is a
+fallback/rollback carrier only, invoked when receipt
+capture/verify is incomplete or unproven and then only with a
+fresh review and snapshot on the current candidate — a PASS is
+never grandfathered onto changed bytes. The approved scope
+manifest read at the scope commit remains a canonical input the
+receipt binds. See the rollback recipe carried with the
+workflow pack, now maintained in CAS
+([triet4p/coding-agent-stacks#1](https://github.com/triet4p/coding-agent-stacks/pull/1)).
+This cutover changes the repository entry point only; it does
+not install into or rewrite a live home.
 
 ### Audit metrics: `aw-swe audit --metrics`
 
@@ -1130,6 +1269,15 @@ below.
 cargo xtask release-check skills-install
 ```
 
+The workflow bundle and its consumer harness now live in CAS
+([triet4p/coding-agent-stacks#1](https://github.com/triet4p/coding-agent-stacks/pull/1),
+merged as `dfe9d22`): the `workflow` and `workflow-bundle`
+release-check gates are retired from this repository, along with
+the drawio cases in the `plugin-v1` gate. See decision
+[86](docs/research/86-cli-connector-skills-decision.md): aw-swe
+owns the CLI and how to call it; CAS owns workflow orchestration
+and the drawio plugin.
+
 `cargo xtask release-check skills-content` runs the standalone
 skills-content acceptance suite. It builds `aw-swe` once, copies
 the artifact into its own scratch namespace, and runs the real
@@ -1137,25 +1285,15 @@ the artifact into its own scratch namespace, and runs the real
 home — the child's `HOME` and `USERPROFILE` both point at that
 home, so your own home and environment are never touched — from
 an empty working directory outside the checkout. It then judges
-the installed payload: exactly the six managed skill files are
-present and recorded in the install marker, every installed
-file matches the checkout bytes with independently recomputed
-SHA-256 digests, and each installed file carries the required
-shape (front matter naming its slug with a concrete
-`Use when …` description trigger, a body within budget, a
-non-binding statement, a `For verifier usage, run aw-swe --help`
-pointer with no stale `aw-swe explain` reference, and an
-instruction to set `base` before verifying).
-The final verify line is part of that shape: the last non-empty
-line of the final code block must be exactly
-`aw-swe check --changed "$base"`, preceded by a preamble telling
-the reader to set the shell variable `base` to the intended
-commit or ref and run from the target repository. The bare form
-`aw-swe check --changed` is a mismatch under this contract and
-fails naming the file, because the CLI requires a base value.
-The suite never runs `aw-swe explain` (no such command exists);
-it judges the help pointer, the absence of stale explain
-references, and the final line as installed text.
+the installed payload: exactly the checkout `skills/` tree (the
+seven folder skills and their references) is present and
+recorded in the install marker, every installed file matches
+the checkout bytes with independently recomputed SHA-256
+digests, and each installed `SKILL.md` carries the required
+shape (front matter whose `name` equals its folder, a concrete
+`Use when …` description trigger, a body within its line cap —
+30 lines for the router, 60 for domain skills — and every
+internal `references/…` pointer resolving to an installed file).
 Finally it checks a clean `skills status` reporting every
 installed file matched, hand-edits one installed file, and
 requires status to report drift for exactly that path. It
@@ -1419,5 +1557,5 @@ outside the candidate.
 - `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
-- `skills/` — the six default skill files embedded in the binary for `aw-swe skills install`.
+- `skills/` — the seven default folder skills (nine files with references) embedded in the binary for `aw-swe skills install`.
 - `plugins/acme-tools/` — the sample protocol-1 plugin (with the frozen `template-v1/` replay plugin), exercised by `aw-swe plugin test` and committed into fixture repositories under `.swe/plugins/acme-tools/` for protected checks.

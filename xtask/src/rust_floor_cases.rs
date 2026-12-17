@@ -515,9 +515,9 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
             .unwrap_or_default();
         suite.check(
             "doctor-clean-row-count",
-            rows.len() == 6,
+            rows.len() == 7,
             &format!(
-                "expected six coverage rows; rows: {:?}",
+                "expected seven coverage rows; rows: {:?}",
                 Value::Array(rows.clone())
             ),
         );
@@ -545,7 +545,7 @@ pub(crate) fn run_cases(suite: &mut Suite, services: &Services) -> Result<(), St
     suite.expect_exit("doctor-rust-gap-exit", out.exit, 2, &out.combined());
     if let Some(report) = parse_json(suite, "doctor-rust-gap", &out.stdout) {
         assert_row_gap(suite, "doctor-rust-gap", &report, "TST-006", "rust");
-        for rule in ["DEP-001", "TST-006", "SUP-003"] {
+        for rule in ["DEP-001", "TST-006", "SUP-001", "SUP-003"] {
             assert_row_covered_status(suite, "doctor-rust-gap", &report, rule, "python");
         }
         suite.check(

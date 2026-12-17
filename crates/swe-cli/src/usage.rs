@@ -20,6 +20,14 @@ Commands:
   aw-swe plugin test <dir>
   aw-swe skills install [--source <dir>]
   aw-swe skills status
+  aw-swe receipt capture --context <approved-context.json> --view worktree|index|head [--head <oid>]
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase review
+             [--evidence <file> ...] [--review <file>] [--artifact-root <dir>]
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase pre-checkpoint
+             [--review <file>] [--artifact-root <dir>]
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase post-checkpoint
+             [--review <file>] [--artifact-root <dir>] [--protected-report <file>]
   aw-swe --help
 
 check:
@@ -131,6 +139,62 @@ skills install:
   that are not part of the bundle are left untouched. An explicit source must be a local directory
   in this build: a URL source is refused with a diagnostic rather than fetched.
 
+receipt capture:
+  Freezes the candidate delta between the approved base in the context and one observed view: raw worktree bytes
+  (--view worktree), the staged blob bytes actually in the index (--view index), or the blobs in a head tree
+  (--view head, --head <oid> defaults to HEAD). Output is one versioned JSON receipt on stdout with a
+  domain-separated candidate digest: in-scope inventory entries (add/modify/delete tombstones with base and
+  candidate mode + SHA-256) are kept separate from out-of-scope foreign delta, which is listed distinctly and is
+  never absorbed into the candidate. In the worktree view, an untracked file matching .gitignore is included only
+  when the approved scope (or its forbid list) covers it; ignored out-of-scope noise is never delta. Capture is read-only: it runs no clean filters, never refreshes or writes
+  the index, and moves no ref. Keep the context and receipt files outside the worktree (or ignored), or they
+  appear as foreign delta themselves.
+  --context <file>        Caller-supplied approved context JSON: identity, expected base/ref/tip, the approved
+                          scope commit whose manifest is read (never the candidate copy), and any declared
+                          foreign paths. Expected values are never taken from the receipt being produced.
+  --view <view>           worktree, index, or head.
+  --head <oid>            Full commit OID for --view head only.
+
+receipt verify:
+  Recaptures the receipt's view and compares it entry by entry against the frozen receipt under a fresh
+  caller-supplied context, printing a JSON diagnostic. The receipt is first checked against its own digest and
+  then bound field by field to the context (attempt, base, tip, scope commit and manifest digest, foreign
+  allowance) before any recapture, so a stale receipt replayed into a new context is a mismatch, never a pass.
+  The candidate phase stops there. The review phase additionally binds caller-required machine evidence and
+  one reviewer record to the same candidate digest: every required run from the context must be present,
+  each evidence report pointer must match the exact bytes under the artifact root, and the review record
+  must bind the candidate digest, the caller criterion set, the exact evidence-set digest, the expected
+  reviewer and assessment, and a pass disposition. Reports are verified by digest under the caller-assigned
+  artifact root regardless of checkout location; no machine path enters a digest. The machine verdict and
+  the reviewer disposition are reported as separate fields: machine evidence never creates a reviewer
+  record, and a reviewer pass never erases a machine blocker or incomplete result. The pre-checkpoint phase
+  reconciles the staged view against the frozen candidate (staged bytes/mode/path) and requires declared
+  foreign staging to be preserved in the index. Preservation binds the staged foreign record frozen from the
+  index at capture time, independent of the candidate capture view: a worktree-only foreign change is never
+  reported as lost staging, and only staging removed or altered since capture is a preservation finding. The
+  post-checkpoint phase reconciles the target ref tip, the
+  linear parent chain from the base through the frozen head, each operator commit against its assigned
+  partition (or the derived single commit when no partitions are declared), the cumulative tree delta
+  against the candidate, and the leftover staged delta, which must be exactly the declared foreign staging.
+  The verifier only observes: it never stages, commits, or moves a ref, and it certifies no operator grant.
+  When the context requires a protected report, the post-checkpoint phase accepts only report bytes hashing
+  to the declared digest whose base/head pair is the exact observed pair with a pass verdict; a report for
+  another head, tampered bytes, or a missing head is never a pass. Verify never writes to the repository:
+  ref, index, and worktree are unchanged across the call.
+  --context <file>        Fresh approved context JSON (same shape as capture; the review phase also reads
+                          criteria, required_evidence, reviewer_id, and assessment_id from it; the checkpoint
+                          phases also read operator_id, checkpoint_partitions, expected_tip_oid,
+                          expected_review_digest, protected_required, and protected_report_sha256).
+  --receipt <file>        The frozen candidate receipt JSON printed by capture.
+  --phase <phase>         candidate, review, pre-checkpoint, or post-checkpoint.
+  --evidence <file>       Review phase only. One evidence record JSON; repeatable, one file per record.
+  --review <file>         Review or checkpoint phases. The reviewer disposition record JSON. Without it the
+                          review phase reports missing-review even when every machine check passed; a
+                          checkpoint context that declares expected_review_digest requires it likewise.
+  --artifact-root <dir>   Review or checkpoint phases. Root under which portable report pointers resolve.
+  --protected-report <f>  Post-checkpoint phase only. Protected check result JSON bytes (from check
+                          --changed <base> --head <tip> --protected-inputs --json) to bind by digest.
+
 skills status:
   Judges ~/.agents/skills against the ~/.agents/skills/.aw-swe-skills.json marker left by the last install: the marker
   version is reported and every marker-listed file is rehashed, so each path is reported matched, edited, or missing.
@@ -158,6 +222,20 @@ Exit codes:
   skills status:          0 clean (every marker-listed file matches), 1 drifted or missing/invalid marker (the check
                         ran and the reported paths are the finding), 2 usage error or unresolvable home directory.
                         Status never modifies any file. This 1 is the status command's own code, not a suite code.
+  receipt capture:        0 receipt printed, 2 incomplete (unreadable context or scope manifest, unresolvable base/ref,
+                        unsupported entry or view, or usage error).
+  receipt verify:         0 candidate matches (pass); for the review phase, candidate plus required
+                        evidence plus reviewer disposition all bind (pass); for the checkpoint phases, the
+                        staged view or the tip/chain/partition/cumulative/leftover observations all match
+                        (pass), 1 mismatch (digest, context binding, bytes/mode/status drift, missing or
+                        unexpected paths, undeclared or changed foreign delta, a moved HEAD or tip, a wrong
+                        parent, an extra or missing commit, a partition violation, lost foreign staging,
+                        a protected report for another pair or with tampered bytes, report or evidence-set
+                        digest mismatch, a criterion, reviewer, assessment or candidate binding
+                        mismatch, a machine blocker, or a non-pass reviewer disposition), 2 incomplete
+                        (unreadable inputs, an unrecapturable view, missing required evidence, reviewer
+                        record, or operator expectation, a missing checkpoint head or protected report, a
+                        protected report without a declared digest, or a missing or unreadable report).
   plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
                         run, undeclared or duplicate rule, timeout, nondeterministic result, fixture write, or
                         green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or

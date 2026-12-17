@@ -1,0 +1,283 @@
+# `aw-swe` CLI reference
+
+Command index for the `aw-swe` binary, generated from its own
+`--help` output. This page answers "which command" and "what are
+its exact flags and exit codes"; the README keeps the worked
+examples and the trust guidance, and is not repeated here.
+
+## Choosing a lane
+
+Pick by intent, then read that command's exact spelling in the
+generated reference below:
+
+| Intent | Lane |
+|---|---|
+| Verify a change against committed policy | `check` |
+| Create an approved scope manifest (commit it before relying on it) | `scope init` |
+| Judge a head against an approved scope manifest | `scope check` |
+| Derive a seam draft from a range (a draft, never an approval) | `scope seam derive` |
+| Lint a catalog snapshot and replay its fixtures | `doctor` |
+| Report metrics only; this lane never gates | `audit` |
+| Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
+| Install a skills bundle into the home directory | `skills install` |
+| Report drift against the last install marker; never writes | `skills status` |
+
+## Generated reference
+
+<!-- BEGIN GENERATED: stdout of `aw-swe --help`; do not edit by hand -- regenerate with `cargo xtask docs cli` -->
+```text
+Usage: aw-swe <command> [options]
+
+Commands:
+  aw-swe check --changed <base> [--head <head>]
+             [--scope-task <task> --scope-ref <approved-oid>]
+             [--protected-inputs [--protected-review-stdin]] [--json]
+  aw-swe scope init --task <id> --base <ref> --plan <path> --section <heading>
+             --allow <glob>... --forbid <glob>... [--criterion <id>...] [--uc <slug>]
+  aw-swe scope check --task <id> --scope-ref <approved-oid> [--head <head>] [--json]
+  aw-swe scope seam derive --uc <slug> --from <base>..<head>
+  aw-swe doctor [--catalog <root>] [--previous-catalog <root>] [--counters <file>]
+             [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]
+  aw-swe audit --metrics --changed <base> [--head <head>]
+             [--scope-task <task> --scope-ref <approved-oid>] [--json]
+  aw-swe plugin test <dir>
+  aw-swe skills install [--source <dir>]
+  aw-swe skills status
+  aw-swe receipt capture --context <approved-context.json> --view worktree|index|head [--head <oid>]
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase review
+             [--evidence <file> ...] [--review <file>] [--artifact-root <dir>]
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase pre-checkpoint
+             [--review <file>] [--artifact-root <dir>]
+  aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase post-checkpoint
+             [--review <file>] [--artifact-root <dir>] [--protected-report <file>]
+  aw-swe --help
+
+check:
+  --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
+  --head <head>             Head rev to check.
+  --scope-task <task>       Approved scope task id. Must be given together with --scope-ref.
+  --scope-ref <oid>         Approved manifest commit OID supplied by the caller; the manifest is read at that commit, never from the
+                            candidate. The resolved --changed base must match the manifest base, otherwise incomplete (exit 2).
+  --protected-inputs      Judge the exact full base/head commit pair: bindings and the Ruff pin are read at the base, the checks
+                            run over the head snapshot, and each changed protected input is a CFG-001 finding. Requires --head,
+                            and both --changed and --head must be full commit OIDs (40 or 64 hex digits); refs and short forms are
+                            not accepted. Without this flag, check behaves exactly as before. Plugins declared at the base also
+                            run under their declared timeouts; see plugin test below.
+  --protected-review-stdin Read one JSON review record from stdin. Requires --protected-inputs; given alone it is a usage error. An
+                            approved protected change stays visible as an advisory CFG-001 finding and never waives other findings;
+                            unreadable review bytes exit 2.
+  --json                    Print the report as JSON (including per-rule counters).
+
+scope init:
+  Creates .swe/scope/<task>.toml in the worktree and never overwrites an existing manifest (a repeated call exits 2). Commit the
+  result to create the approved ref that later checks are judged against.
+  --task <id>               Scope task id (one safe ASCII component).
+  --base <ref>              Base rev; resolved to a full commit OID and stored.
+  --plan <path>             Repository-relative plan path, read at the base.
+  --section <heading>       The unique plan heading whose bytes are hashed into the manifest (plan_hash); later edits make scope stale.
+  --allow <glob>...         Repeatable. Each glob must match a path existing at base.
+                            The literal manifest path is added automatically.
+  --forbid <glob>...        Repeatable, at least one required. Each glob must
+                            match a path existing at base; forbid wins over allow.
+  --criterion <id>...       Repeatable, optional criterion ids stored in the manifest.
+  --uc <slug>               Optional use-case slug requiring a seam predicate.
+
+scope check:
+  --task <id>               Scope task id whose manifest should be judged.
+  --scope-ref <approved-oid> Approved manifest commit OID (see check --scope-ref).
+  --head <head>             Head rev to judge (default HEAD).
+  --json                    Print the report as JSON (including per-rule counters).
+  Standalone scope check never runs Ruff.
+
+scope seam derive:
+  Derives a seam draft from the exact two-dot --from range into
+  .swe/seams/<uc>.toml (created new, never overwritten): fewer than three
+  files in a directory stay exact, three or more collapse to dir/**, and
+  derived_from records the endpoint OIDs. It grants no approval: tighten
+  and commit it before it can be read as an approved seam.
+  --uc <slug>               Use-case slug the draft seam belongs to.
+  --from <base>..<head>     Exact two-dot range, e.g. main..HEAD.
+
+doctor:
+  Lints a catalog snapshot (default: the current directory as product root, holding rules/ and fixtures/), replays every active rule's
+  red/green fixtures through the same bindings as check, and reports diagnostics. The default profile judges only the default-verifier
+  records and never acquires Python floor tools. The snapshot is only read, never modified.
+  --catalog <root>          Product root to lint and replay (default: current directory).
+  --previous-catalog <root> Previous product root; lifecycle transitions from
+                            it to the current catalog are validated.
+  --counters <file>         JSON array of evaluations ({rule_id, project, rule_version, outcome}) used only as retirement evidence for
+                            transitions.
+  --exceptions <file>       Grant records at this snapshot-relative path (canonical: .swe/exceptions.toml), validated as data only. Must
+                            be given together with --exceptions-ref; a valid grant is a grant-data-valid note and never accepts or
+                            applies it.
+  --exceptions-ref <ref>    Commit supplying the exceptions snapshot; resolved once
+                            and read from that commit, never the worktree or HEAD.
+  --json                    Print diagnostics and fixture replays as JSON.
+  --coverage                Evaluate declared floor coverage over one pair
+                            instead of replaying fixtures. Requires --changed.
+  --changed <base>          Base rev for --coverage; bindings are read there.
+  --head <head>             Head rev for --coverage (default HEAD).
+
+audit:
+  Report-only metrics over the declared facts, with no finding, counter, or verdict: module coupling
+  (ca = distinct outside source nodes with a direct edge in, ce = distinct outside target nodes directly
+  depended on, fan_in = ca, instability I = ce/(ca+ce)) and file fan-out (distinct direct targets per
+  source file, as a histogram and a top-20 ranking) from the graph bound at the base and built at the
+  head, plus the change surface per use case (distinct paths the resolved base..head diff actually
+  touches, both ends of a rename or copy and deletions included, partitioned by the approved seam into
+  inside, denied, outside, and excluded). A metric whose facts are missing is reported as undefined with
+  its reason, never as a fabricated zero: no declared boundary or an incomplete graph for coupling, and
+  no declared use case, no approved seam, or an unresolved diff for change surface. Instability alone is
+  undefined when ca + ce is zero. Audit never gates: metric values never decide the exit code and never
+  change a check or doctor outcome, and no threshold exists.
+  --metrics               Required. Present the metrics; audit has no other mode.
+  --changed <base>        Base rev; boundaries and bindings are read there (head defaults to HEAD).
+  --head <head>           Head rev whose graph and diff are measured.
+  --scope-task <task>     Approved scope task id. Must be given together with --scope-ref.
+  --scope-ref <oid>       Approved manifest and seam commit OID supplied by the caller; the use case and
+                          seam are read there, never from the candidate. The resolved --changed base
+                          must match the manifest base, otherwise exit 2.
+  --json                    Print the metrics as JSON, with each metric marked observed or undefined.
+
+plugin test:
+  Runs the plugin at <dir> as trusted local code on fixture-local scenarios: each declared rule's green/red
+  fixture trees from its rule record, or one empty scenario when no rule declares complete fixtures. Every
+  scenario runs twice and must produce the same result; output is validated with the same host rules as the
+  protected check (declared rules only, completed coverage, manifest timeout), the rule under test must not
+  fire on its green tree, and any file the plugin creates, modifies, or deletes inside the fixture tree
+  fails the test. This is not a sandbox: I/O outside the fixture tree is neither observed nor blocked, and
+  the plugin directory itself is never modified.
+
+skills install:
+  Installs a skills bundle into ~/.agents/skills (the home directory is resolved from HOME, then
+  USERPROFILE). Without --source it installs the default bundle embedded in this binary at this
+  binary's version, with no source tree and no network access needed. With --source <dir> it installs
+  only that explicit local directory: <dir> holds a bundle.json naming a version and a list of
+  relative payload paths, plus the listed payload files; every listed path must stay inside the
+  bundle and inside the destination. An explicit source never falls back to the embedded default,
+  and a missing or invalid explicit source fails without installing anything. The install writes the
+  payload files first and then ~/.agents/skills/.aw-swe-skills.json, recording the installed bundle
+  version and the SHA-256 of each installed file; a failed install writes no success marker. Files
+  that are not part of the bundle are left untouched. An explicit source must be a local directory
+  in this build: a URL source is refused with a diagnostic rather than fetched.
+
+receipt capture:
+  Freezes the candidate delta between the approved base in the context and one observed view: raw worktree bytes
+  (--view worktree), the staged blob bytes actually in the index (--view index), or the blobs in a head tree
+  (--view head, --head <oid> defaults to HEAD). Output is one versioned JSON receipt on stdout with a
+  domain-separated candidate digest: in-scope inventory entries (add/modify/delete tombstones with base and
+  candidate mode + SHA-256) are kept separate from out-of-scope foreign delta, which is listed distinctly and is
+  never absorbed into the candidate. In the worktree view, an untracked file matching .gitignore is included only
+  when the approved scope (or its forbid list) covers it; ignored out-of-scope noise is never delta. Capture is read-only: it runs no clean filters, never refreshes or writes
+  the index, and moves no ref. Keep the context and receipt files outside the worktree (or ignored), or they
+  appear as foreign delta themselves.
+  --context <file>        Caller-supplied approved context JSON: identity, expected base/ref/tip, the approved
+                          scope commit whose manifest is read (never the candidate copy), and any declared
+                          foreign paths. Expected values are never taken from the receipt being produced.
+  --view <view>           worktree, index, or head.
+  --head <oid>            Full commit OID for --view head only.
+
+receipt verify:
+  Recaptures the receipt's view and compares it entry by entry against the frozen receipt under a fresh
+  caller-supplied context, printing a JSON diagnostic. The receipt is first checked against its own digest and
+  then bound field by field to the context (attempt, base, tip, scope commit and manifest digest, foreign
+  allowance) before any recapture, so a stale receipt replayed into a new context is a mismatch, never a pass.
+  The candidate phase stops there. The review phase additionally binds caller-required machine evidence and
+  one reviewer record to the same candidate digest: every required run from the context must be present,
+  each evidence report pointer must match the exact bytes under the artifact root, and the review record
+  must bind the candidate digest, the caller criterion set, the exact evidence-set digest, the expected
+  reviewer and assessment, and a pass disposition. Reports are verified by digest under the caller-assigned
+  artifact root regardless of checkout location; no machine path enters a digest. The machine verdict and
+  the reviewer disposition are reported as separate fields: machine evidence never creates a reviewer
+  record, and a reviewer pass never erases a machine blocker or incomplete result. The pre-checkpoint phase
+  reconciles the staged view against the frozen candidate (staged bytes/mode/path) and requires declared
+  foreign staging to be preserved in the index. Preservation binds the staged foreign record frozen from the
+  index at capture time, independent of the candidate capture view: a worktree-only foreign change is never
+  reported as lost staging, and only staging removed or altered since capture is a preservation finding. The
+  post-checkpoint phase reconciles the target ref tip, the
+  linear parent chain from the base through the frozen head, each operator commit against its assigned
+  partition (or the derived single commit when no partitions are declared), the cumulative tree delta
+  against the candidate, and the leftover staged delta, which must be exactly the declared foreign staging.
+  The verifier only observes: it never stages, commits, or moves a ref, and it certifies no operator grant.
+  When the context requires a protected report, the post-checkpoint phase accepts only report bytes hashing
+  to the declared digest whose base/head pair is the exact observed pair with a pass verdict; a report for
+  another head, tampered bytes, or a missing head is never a pass. Verify never writes to the repository:
+  ref, index, and worktree are unchanged across the call.
+  --context <file>        Fresh approved context JSON (same shape as capture; the review phase also reads
+                          criteria, required_evidence, reviewer_id, and assessment_id from it; the checkpoint
+                          phases also read operator_id, checkpoint_partitions, expected_tip_oid,
+                          expected_review_digest, protected_required, and protected_report_sha256).
+  --receipt <file>        The frozen candidate receipt JSON printed by capture.
+  --phase <phase>         candidate, review, pre-checkpoint, or post-checkpoint.
+  --evidence <file>       Review phase only. One evidence record JSON; repeatable, one file per record.
+  --review <file>         Review or checkpoint phases. The reviewer disposition record JSON. Without it the
+                          review phase reports missing-review even when every machine check passed; a
+                          checkpoint context that declares expected_review_digest requires it likewise.
+  --artifact-root <dir>   Review or checkpoint phases. Root under which portable report pointers resolve.
+  --protected-report <f>  Post-checkpoint phase only. Protected check result JSON bytes (from check
+                          --changed <base> --head <tip> --protected-inputs --json) to bind by digest.
+
+skills status:
+  Judges ~/.agents/skills against the ~/.agents/skills/.aw-swe-skills.json marker left by the last install: the marker
+  version is reported and every marker-listed file is rehashed, so each path is reported matched, edited, or missing.
+  Files that are not in the marker are outside the drift scope and are never judged. A missing file is distinct from
+  clean, and a missing or invalid marker is never reported clean. Status never writes, reinstalls, or rewrites the
+  marker, so payload bytes left newer than the marker by an interrupted install report drift for those paths.
+
+Exit codes:
+  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
+                        uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
+                        blockers (exit 2) but suppression findings and runs are still reported.
+  scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
+  scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
+                        empty range, or seam file already exists).
+  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
+                        or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
+                        unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
+                        axis gap or an incomplete mandatory session; 2 takes precedence.
+  audit:            0 metrics reported (observed or undefined; metric values never decide this code),
+                        2 usage error or unresolvable repository, base, head, or approved scope input.
+  skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
+                        manifest, a bundle path escaping the source or destination, an unresolvable home
+                        directory, or a write failure); a failed install writes no success marker and
+                        never falls back to another source.
+  skills status:          0 clean (every marker-listed file matches), 1 drifted or missing/invalid marker (the check
+                        ran and the reported paths are the finding), 2 usage error or unresolvable home directory.
+                        Status never modifies any file. This 1 is the status command's own code, not a suite code.
+  receipt capture:        0 receipt printed, 2 incomplete (unreadable context or scope manifest, unresolvable base/ref,
+                        unsupported entry or view, or usage error).
+  receipt verify:         0 candidate matches (pass); for the review phase, candidate plus required
+                        evidence plus reviewer disposition all bind (pass); for the checkpoint phases, the
+                        staged view or the tip/chain/partition/cumulative/leftover observations all match
+                        (pass), 1 mismatch (digest, context binding, bytes/mode/status drift, missing or
+                        unexpected paths, undeclared or changed foreign delta, a moved HEAD or tip, a wrong
+                        parent, an extra or missing commit, a partition violation, lost foreign staging,
+                        a protected report for another pair or with tampered bytes, report or evidence-set
+                        digest mismatch, a criterion, reviewer, assessment or candidate binding
+                        mismatch, a machine blocker, or a non-pass reviewer disposition), 2 incomplete
+                        (unreadable inputs, an unrecapturable view, missing required evidence, reviewer
+                        record, or operator expectation, a missing checkpoint head or protected report, a
+                        protected report without a declared digest, or a missing or unreadable report).
+  plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
+                        run, undeclared or duplicate rule, timeout, nondeterministic result, fixture write, or
+                        green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or
+                        command, unreadable fixture, or a spawn failure).
+
+```
+<!-- END GENERATED -->
+
+## Regenerating and checking
+
+Regenerate this file from the current binary:
+
+```text
+cargo xtask docs cli
+```
+
+Check it without modifying it (drift exits 1, a capture or read
+failure exits 2):
+
+```text
+cargo xtask docs cli --check
+```

@@ -47,6 +47,7 @@ fn python_ok() -> PythonCoverageFacts {
         cycles_binding: bound(),
         stage_binding: bound(),
         stale_binding: bound(),
+        suppression_binding: bound(),
         stage_mapping: Some(MappingFact::Matched),
         ruff_pin: Some(PIN.to_string()),
         stage_id: Some("unit".to_string()),
@@ -94,6 +95,7 @@ fn python_runs() -> Vec<swe_model::Run> {
             &["tests/test_stage.txt"],
         ),
         lint,
+        run("sup-001:python-suppression", &["sample.py"], &["sample.py"]),
     ]
 }
 
@@ -228,10 +230,11 @@ fn two_language_matrix_is_fully_covered() {
         &JavaCoverageFacts::default(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
-    assert_eq!(evaluated.rows.len(), 6, "{evaluated:?}");
+    assert_eq!(evaluated.rows.len(), 7, "{evaluated:?}");
     for (language, rule_id) in [
         (CoverageLanguage::Python, "DEP-001"),
         (CoverageLanguage::Python, "TST-006"),
+        (CoverageLanguage::Python, "SUP-001"),
         (CoverageLanguage::Python, "SUP-003"),
         (CoverageLanguage::Rust, "DEP-001"),
         (CoverageLanguage::Rust, "TST-006"),
@@ -259,7 +262,7 @@ fn two_language_matrix_is_fully_covered() {
 }
 
 #[test]
-fn python_only_declarations_keep_the_python_rows_including_sup_003() {
+fn python_only_declarations_keep_the_python_rows_including_sup_001_and_sup_003() {
     let evaluated = evaluate(
         &report(vec![], python_runs(), None),
         &python_ok(),
@@ -267,13 +270,17 @@ fn python_only_declarations_keep_the_python_rows_including_sup_003() {
         &JavaCoverageFacts::default(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
-    assert_eq!(evaluated.rows.len(), 3, "{evaluated:?}");
+    assert_eq!(evaluated.rows.len(), 4, "{evaluated:?}");
     assert!(
         evaluated
             .rows
             .iter()
             .all(|row| row.language == CoverageLanguage::Python),
         "{evaluated:?}"
+    );
+    assert_eq!(
+        row(&evaluated, CoverageLanguage::Python, "SUP-001").status,
+        CoverageStatus::Covered
     );
     assert_eq!(
         row(&evaluated, CoverageLanguage::Python, "SUP-003").status,
@@ -560,7 +567,7 @@ fn three_language_matrix_is_fully_covered() {
         &java_ok(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
-    assert_eq!(evaluated.rows.len(), 9, "{evaluated:?}");
+    assert_eq!(evaluated.rows.len(), 10, "{evaluated:?}");
     for rule_id in ["DEP-001", "TST-006", "SUP-001"] {
         let row = row(&evaluated, CoverageLanguage::Java, rule_id);
         assert_eq!(row.status, CoverageStatus::Covered, "{row:?}");
@@ -586,7 +593,7 @@ fn missing_java_opt_in_contributes_no_java_rows() {
         &JavaCoverageFacts::default(),
     );
     assert_eq!(evaluated.exit_code, 0, "{evaluated:?}");
-    assert_eq!(evaluated.rows.len(), 6, "{evaluated:?}");
+    assert_eq!(evaluated.rows.len(), 7, "{evaluated:?}");
     assert!(
         evaluated
             .rows

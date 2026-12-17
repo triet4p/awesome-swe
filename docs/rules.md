@@ -348,7 +348,7 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 | Applies (include) | \*\*/\*.py |
 | Applies (exclude) | — |
 | Verifier | check:suppression/bare |
-| Predicate | broad suppression comment tokens on changed lines (built-in predicate); the companion native Ruff run (F401, RUF100) checks unused imports and stale specific suppressions |
+| Predicate | broad suppression comment tokens on changed lines (built-in predicate); the predicate's own completed run over the changed Python files is the SUP-001 legibility evidence, while the companion native Ruff run (F401, RUF100) checks unused imports and stale specific suppressions as SUP-003, never as SUP-001 |
 | Gate | pre-commit |
 | Required | yes |
 | Severity | error |

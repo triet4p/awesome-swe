@@ -726,12 +726,12 @@ pub(crate) fn run_cases(
                     .is_some_and(|g| !g.is_empty())
         });
         suite.check("doctor-gap-row", gap, "expected a TST-006 gap row");
-        let rows_ok = row_ids(&report) == ["DEP-001", "SUP-003", "TST-006"]
+        let rows_ok = row_ids(&report) == ["DEP-001", "SUP-001", "SUP-003", "TST-006"]
             && report.get("exit_code").and_then(Value::as_i64) == Some(2);
         suite.check(
             "doctor-gap-rows",
             rows_ok,
-            "expected exactly the three Python rows, exit_code 2",
+            "expected exactly the four Python rows, exit_code 2",
         );
     }
 

@@ -2,8 +2,156 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The default skills payload embedded in `aw-swe skills install`
+  is now seven folder skills under `skills/` (`aw-swe-cli` router
+  plus `aw-swe-check`, `aw-swe-scope`, `aw-swe-receipt`,
+  `aw-swe-catalog`, `aw-swe-plugin`, and
+  `aw-swe-skills-distribution`; nine files including two
+  references). The previous six flat rule files and the flat CLI
+  guide are gone from the payload; a home already carrying them
+  keeps those legacy files (the new bundle does not delete files
+  it no longer lists) — remove them by hand after comparing the
+  new install marker.
+- Workflow orchestration and the drawio plugin moved to CAS
+  ([triet4p/coding-agent-stacks#1](https://github.com/triet4p/coding-agent-stacks/pull/1),
+  merged as `dfe9d22`): `plugins/agent-workflow/` and
+  `plugins/coding-agent-stacks/` are removed here, the `workflow`
+  and `workflow-bundle` release-check gates are retired, and the
+  drawio cases left the `plugin-v1` gate (the sample
+  `plugins/acme-tools/` plugin stays). See decision 86 in
+  `docs/research/86-cli-connector-skills-decision.md`, which
+  supersedes the ownership parts of decision 85.
+- For new assignments started from the first-party workflow entry
+  in this repository, `aw-swe receipt` capture/verify is now the
+  canonical freeze and verification carrier across the candidate,
+  evidence, review, and checkpoint phases (reviewer and operator
+  keep their own records and dispositions). The candidate
+  manifest is demoted to a fallback/rollback carrier, used only
+  when receipt verification is incomplete or unproven and always
+  with a fresh review on the current candidate; the `workflow`
+  release-check harness is receipt-primary, with manifest
+  comparison kept only as labelled rollback-path coverage. This
+  changes the repository entry point only and installs nothing
+  into a live home.
+- Python legibility coverage in `doctor --coverage` is now
+  bound to `SUP-001`: the broad-suppression predicate's own
+  completed run over the changed Python files is the
+  evidence (also stamped on check reports as
+  `sup-001:python-suppression`), so a green Ruff run no
+  longer substitutes for it. Stale inline `# noqa: F401`
+  findings remain bound to `SUP-003` as separate
+  supplementary evidence.
+- In a protected check, plugin files are now judged from the
+  bytes at the named `--head` tree: the plugin runs against
+  a host-materialized copy of that tree, so uncommitted
+  working-tree edits can no longer change the verdict for
+  that head. An offered file that is missing or not a
+  regular file at head now reports the check incomplete
+  instead of being silently skipped.
+
 ### Added
 
+- Added a versioned first-party workflow bundle at
+  `plugins/agent-workflow` (`bundle.json` plus `README.md`), carrying
+  the canonical `agent-workflow` and `aw-swe-implement-atomic-task`
+  skills for one-way install via
+  `aw-swe skills install --source plugins/agent-workflow`, and a
+  standalone `cargo xtask release-check workflow-bundle` gate proving
+  the isolated-home install against the canonical inventory, drift
+  refusal, wrong-source refusal without default fallback, sentinel
+  preservation, and wrong-source marker detection. The bundle is not
+  part of the embedded default bundle.
+- Added the checkpoint phases of `aw-swe receipt verify`
+  (`--phase pre-checkpoint` and `--phase post-checkpoint`): the
+  staged view is reconciled against the frozen candidate before
+  the operator commits, and after the commits the target ref
+  tip, the linear parent chain from the base, each commit's
+  assigned partition (or the derived single commit), the
+  cumulative tree delta, and the leftover staged delta are
+  reconciled, with declared foreign staging required to survive
+  untouched. A required protected report is accepted only when
+  its bytes hash to the caller-declared digest and bound the
+  exact base/head pair with a pass verdict. Wrong parent or
+  tip, an extra commit, a wrong path/mode/bytes in a commit,
+  a violated partition, lost foreign staging, and a protected
+  report for another head or with tampered bytes each fail with
+  a distinct reason; a missing head is incomplete, never a
+  pass. The verifier only observes: it stages nothing, commits
+  nothing, and moves no ref.
+- Added the review phase of `aw-swe receipt verify`
+  (`--phase review` with repeatable `--evidence`, one `--review`
+  record, and a caller-assigned `--artifact-root`): machine
+  evidence records bind to the frozen candidate digest and to the
+  exact report bytes under the artifact root, and a reviewer
+  record binds the candidate, the caller criterion set, and the
+  exact evidence set digest. The required evidence set, criteria,
+  and expected reviewer and assessment come from the caller
+  context, never from the records themselves. The machine verdict
+  and the reviewer disposition are reported separately, so a
+  machine pass never stands in for a reviewer record and a
+  reviewer pass never erases a machine blocker or incomplete
+  result. Altered report bytes, an altered criterion set, a
+  missing required run, a missing or non-pass reviewer record,
+  and reuse after candidate, attempt, or assessment changes each
+  fail with a distinct reason.
+- Added `aw-swe receipt capture` and `aw-swe receipt verify`
+  (candidate phase): capture freezes the delta between an approved
+  base and the raw worktree bytes, the staged index blobs, or a head
+  tree as a versioned JSON receipt with a domain-separated candidate
+  digest, keeping in-scope inventory (including delete tombstones)
+  separate from out-of-scope foreign delta. Verify binds the receipt
+  to a fresh caller-supplied context (attempt, base, tip, scope
+  commit and manifest digest) and recaptures the view, exiting `0`
+  on no drift, `1` on a distinct mismatch reason, and `2` when
+  inputs or the view are incomplete. Both commands are read-only:
+  no clean filters run, the index is never rewritten, and no ref
+  moves.
+- Added a portable agent-workflow contract skill under
+  `plugins/agent-workflow/agent-workflow/` (coordination entry plus
+  role and evidence/checkpoint references) defining common
+  input/output identity, capability authority limits, and Light/Full
+  completion rules against existing `aw-swe` checks. The files are
+  source in the repo only: nothing installs them by default and the
+  embedded default bundle is unchanged.
+- Added an opt-in local pack under
+  `plugins/coding-agent-stacks/skills-omp/` (thirteen skills:
+  the pilot three plus ten more, with their references and
+  templates) and `plugins/coding-agent-stacks/roles/` (eight
+  role cards, a separate copy step the skills installer never
+  performs). Install is explicit `--source` into a home you
+  control; the embedded default bundle is unchanged.
+- Added a versioned local skills bundle under
+  `plugins/coding-agent-stacks/skills-pilot/` carrying three skills
+  (`tester`, `implement-atomic-task`, `drawio-architecture-diagram`)
+  for explicit `aw-swe skills install --source` use: `tester` points
+  only at already-bound predicates, `implement-atomic-task` leaves
+  routing and gate authority with the caller, and the draw.io skill
+  reuses the shared checker pack. Installing it in an isolated home
+  is opt-in only; the embedded default bundle is unchanged.
+- Added a sample protocol-1 plugin pack for draw.io diagrams
+  under `plugins/coding-agent-stacks/drawio/`: one predicate
+  (a cell id repeats within a single diagram page) with
+  green/red author fixtures, where an unchanged or cross-page
+  repeat is not a finding and unjudgeable source (broken XML or
+  compressed/non-editable diagrams) reports incomplete instead
+  of passing. It is sample data, not activated by default;
+  projects opt in by committing it under `.swe/plugins/drawio/`.
+- Added agent guidance for choosing an `aw-swe` lane: this README
+  now leads from intent to the right lane and points at the CLI
+  reference for exact spellings, and the new `skills/aw-swe-cli.md`
+  guide covers choosing the base/head pair, keeping a derived seam
+  draft distinct from an approved seam, and preserving findings
+  and `runs[]` from JSON reports. The guide is installed only
+  through an explicit local bundle, not the embedded default.
+- Added `docs/cli.md`, a CLI reference generated from the
+  `aw-swe --help` output of the current binary, with a short
+  lane-choosing guide kept separate from the generated text.
+  `cargo xtask docs cli` regenerates it and
+  `cargo xtask docs cli --check` fails on drift, so the
+  documented flags and exit codes cannot silently diverge
+  from the binary.
 - Added `aw-swe audit --metrics`, a report-only measurement
   command with no gate: per declared boundary it reports
   coupling `Ca`, `Ce`, fan-in, and instability

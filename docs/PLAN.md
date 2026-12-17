@@ -71,7 +71,8 @@ C++ chặn hồi quy trong include graph đã khai, stage test rỗng và NOLINT
 - **Exit:** `cargo xtask release-check r6`. Ma trận đủ bốn hàng. Fixture C++ có include guard để phân biệt cycle graph với compile lỗi: cạnh mới tạo cycle ⇒ `1` kèm cycle path; CTest thu thập zero ở stage bắt buộc và `NOLINT` trần lần lượt ⇒ `1`; ca hợp lệ ⇒ `0`. Compilation database thiếu hoặc không dùng được ở lượt required ⇒ `2`, không fallback sang coverage hẹp rồi báo pass.
 - **ID:** kế thừa R5; bind `DEP-001`, `TST-006`, `SUP-001` cho C++; pin invocation theo `CFG-002`. `DEP-008` nếu đo trong audit chỉ là ứng viên ratchet; không thêm blocker hay claim đã bind nếu chưa có binding/fixture.
 - **Core floor:** Python, Rust, Java, C++.
-- **Kế hoạch:** [R6.S1](plan/R6.S1.md) — nền compilation database/toolchain riêng → activation `cpp-floor` → cutover `r6` trên các nhóm R5; [R6.S2](plan/R6.S2.md) — audit cắt được, không là điều kiện của floor hay của R5 đã đóng.
+- **Kế hoạch:** [R6.S1](plan/R6.S1.md) — nền compilation database/toolchain riêng → activation `cpp-floor` → cutover `r6` trên các nhóm R5; [R6.S2](plan/R6.S2.md) — audit đã ship report-only ngoài aggregate `r6`, không là điều kiện của floor hay của R5 đã đóng và không bind `DEP-008`; [R6.S3](plan/R6.S3.md) — khớp legibility Python với `SUP-001` và đóng R6 bằng receipt mới trên snapshot đã checkpoint.
+- **Ranh giới closeout:** audit đã triển khai nhưng vẫn report-only ngoài aggregate; hosted CI vẫn ở R1. Chuẩn hóa CLI docs và pilot coding-agent-stacks opt-in không chặn exit R6 và không đưa orchestration vào core.
 - **Sau R6:** không có release tiếp trong horizon v1. Chưa nâng audit thành gate nếu chưa có regression cụ thể, ngưỡng từ ít nhất hai repo độc lập và ratchet thay cho ngưỡng tuyệt đối.
 
 ## B. Sprints theo milestone
@@ -130,8 +131,11 @@ CI cache tải Cargo theo OS/arch, Rust pin và `Cargo.lock`; native cache theo 
 |---|---|---|---|---|
 | [R6.S1](plan/R6.S1.md) | Đưa C++ lên core floor với coverage phụ thuộc compilation database đã probe. | `cargo xtask release-check cpp-floor` — clang-format, compiler/clang-tidy, CTest, include extraction từ Clang, suppression và `doctor --coverage`; `cargo xtask release-check r6` giữ các nhóm R5 và thêm C++ floor. | `DEP-001`, `TST-006`, `SUP-001`, `CFG-002` | Gate |
 | [R6.S2](plan/R6.S2.md) | Đo coupling và change surface mà không biến số đo thành gate. | `aw-swe audit --metrics` — report `Ca`, `Ce`, `I` và fan-in theo module đã khai (`undefined` nếu không có boundary), fan-out theo file và surface theo UC; không findings, counters hay verdict block. | `DEP-002`, `SCP-004` là nguồn dữ liệu; `DEP-008` chỉ là ứng viên | Cắt được |
+| [R6.S3](plan/R6.S3.md) | Đóng floor v1 đúng hợp đồng; chuẩn hóa điểm vào CLI cho agent và thí điểm plugin stacks. | Legibility Python và receipt `r6` trên snapshot chốt; CLI index/skill; pilot ba skill và verifier opt-in ngoài aggregate. | `SUP-001`; giữ `SUP-003` riêng; rule plugin không thuộc core | Chỉ floor và receipt chặn R6; docs/pilot có acceptance riêng, mở rộng pack cắt được. |
 
 ## Ngoài horizon v1
+
+- **[R7.S1 — Workflow agent first-party](plan/R7.S1.md)** — **closed**: T01–T09 done (T05 Light; T08 qua cycle C2 owner-authorized), checkpoint mỗi task Full; hợp đồng portable, receipt verification native (`aw-swe receipt capture/verify`), bundle một chiều và adapter OMP mỏng theo [quyết định CONS-OMP-FLOW-1](research/85-agent-workflow-decision.md). Repo cutover done; live home cutover vẫn là bước riêng cần owner cho phép. Không mở lại R1–R6 hoặc thay điều kiện nghiệm thu v1.
 
 | ID | Lý do chưa bind |
 |---|---|

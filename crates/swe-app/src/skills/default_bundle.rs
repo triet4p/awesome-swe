@@ -9,13 +9,43 @@
 
 use super::{Bundle, BundleFile};
 
-const DEFAULT_FILES: [(&str, &str); 6] = [
-    ("DEP-006.md", include_str!("../../../../skills/DEP-006.md")),
-    ("DEP-007.md", include_str!("../../../../skills/DEP-007.md")),
-    ("DOC-002.md", include_str!("../../../../skills/DOC-002.md")),
-    ("DOC-004.md", include_str!("../../../../skills/DOC-004.md")),
-    ("TST-003.md", include_str!("../../../../skills/TST-003.md")),
-    ("TST-005.md", include_str!("../../../../skills/TST-005.md")),
+const DEFAULT_FILES: [(&str, &str); 9] = [
+    (
+        "aw-swe-catalog/SKILL.md",
+        include_str!("../../../../skills/aw-swe-catalog/SKILL.md"),
+    ),
+    (
+        "aw-swe-check/SKILL.md",
+        include_str!("../../../../skills/aw-swe-check/SKILL.md"),
+    ),
+    (
+        "aw-swe-check/references/protected-inputs.md",
+        include_str!("../../../../skills/aw-swe-check/references/protected-inputs.md"),
+    ),
+    (
+        "aw-swe-cli/SKILL.md",
+        include_str!("../../../../skills/aw-swe-cli/SKILL.md"),
+    ),
+    (
+        "aw-swe-plugin/SKILL.md",
+        include_str!("../../../../skills/aw-swe-plugin/SKILL.md"),
+    ),
+    (
+        "aw-swe-receipt/SKILL.md",
+        include_str!("../../../../skills/aw-swe-receipt/SKILL.md"),
+    ),
+    (
+        "aw-swe-receipt/references/phases.md",
+        include_str!("../../../../skills/aw-swe-receipt/references/phases.md"),
+    ),
+    (
+        "aw-swe-scope/SKILL.md",
+        include_str!("../../../../skills/aw-swe-scope/SKILL.md"),
+    ),
+    (
+        "aw-swe-skills-distribution/SKILL.md",
+        include_str!("../../../../skills/aw-swe-skills-distribution/SKILL.md"),
+    ),
 ];
 
 /// The embedded default bundle at this binary's version.

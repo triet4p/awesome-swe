@@ -641,9 +641,9 @@ pub(crate) fn assert_doctor_covered(suite: &mut Suite, report: &Value, base: &st
     covered_ids.sort();
     suite.check(
         "doctor-covered-rows",
-        python_rows.len() == 3 && covered_ids == ["DEP-001", "SUP-003", "TST-006"],
+        python_rows.len() == 4 && covered_ids == ["DEP-001", "SUP-001", "SUP-003", "TST-006"],
         &format!(
-            "expected three covered Python rows DEP-001/TST-006/SUP-003; rows: {}",
+            "expected four covered Python rows DEP-001/TST-006/SUP-001/SUP-003; rows: {}",
             report.get("rows").cloned().unwrap_or(Value::Null)
         ),
     );
@@ -669,6 +669,14 @@ pub(crate) fn assert_doctor_covered(suite: &mut Suite, report: &Value, base: &st
             !row_strings(row, "requested").is_empty()
                 && row_strings(row, "covered") == row_strings(row, "requested"),
             &format!("expected stale targets fully covered; row: {row}"),
+        );
+    }
+    if let Some(row) = coverage_row(report, "SUP-001", "python") {
+        suite.check(
+            "doctor-covered-suppression-targets",
+            !row_strings(row, "requested").is_empty()
+                && row_strings(row, "covered") == row_strings(row, "requested"),
+            &format!("expected suppression targets fully covered; row: {row}"),
         );
     }
 }

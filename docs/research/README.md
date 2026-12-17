@@ -17,6 +17,7 @@ Repo: rule/skill text + CLI verifier cho workflow coding-agent.
 | `60-advisor-memo.md` | Advisor memo nguyên văn (ASW-R1/A1/C1) | record |
 | `70-architecture.md` | **Rust + monorepo + plugin protocol; crate layout; plugin ≠ test script** | **accepted** |
 | `75-plugin-case.md` | Worked example: khi nào plugin xuất hiện, core vs plugin, tích hợp 7 bước | **accepted** |
+| `86-cli-connector-skills-decision.md` | Phân chia sở hữu aw-swe (CLI + connector skills) / CAS (workflow + drawio); thay một phần `85` | **accepted** |
 | `90-advisor-brief.md` | Brief đã gửi advisor | record |
 
 Raw evidence:

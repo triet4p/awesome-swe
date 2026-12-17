@@ -5,31 +5,23 @@
 //! binary's default install (never an explicit `--source`) in a
 //! fresh fixture home whose working directory holds no source
 //! tree. It then judges the installed payload itself: the
-//! inventory is exactly the six managed skill files, the marker
-//! inventories the same six, every marker digest recomputes
-//! from the installed bytes and matches the checkout bytes, and
-//! each installed file carries the required shape — front
-//! matter naming its slug with a concrete `Use when …`
-//! description trigger, a body within budget, a non-binding
-//! statement, a pointer to `aw-swe --help` for verifier usage
-//! with no stale `aw-swe explain` reference, an instruction to
-//! set `base` before verifying, and the verify command as the
-//! final part of the file. A clean
-//! `skills status` is checked against those hashes, then one
-//! installed file is hand-edited and status must report drift
-//! for exactly that path.
+//! inventory is exactly the checkout `skills/` tree (one folder
+//! per skill, plus `references/` files), the marker inventories
+//! the same paths and every digest recomputes from the installed
+//! bytes matching the checkout bytes, and each installed
+//! `SKILL.md` carries the required shape — front matter whose
+//! `name` equals its folder, a `Use when …` description, a body
+//! within its line cap (router 30, domain skills 60), and every
+//! internal `references/…` pointer resolving to an installed
+//! file. A clean `skills status` is checked against those
+//! hashes, then one installed file is hand-edited and status
+//! must report drift for exactly that path.
 //!
-//! The final verify line is an explicit contract decision: the
-//! last non-empty line of the final fenced block must be
-//! exactly `aw-swe check --changed "$base"`. The bare stem
-//! `aw-swe check --changed` without `"$base"` is the negative
-//! case: the CLI requires a base value, so the bare form cannot
-//! run as shown and mismatches here, naming the file. Each
-//! shipped skill's preamble tells the reader to set the shell
-//! variable `base` to the intended commit or ref and run from
-//! the target repository. The `aw-swe --help` pointer and the
-//! absence of any `aw-swe explain` reference are judged as
-//! installed text only; this suite never runs `aw-swe explain`.
+//! The expected inventory is derived from the checkout `skills/`
+//! tree at runtime (the same walk the skills-install gate uses),
+//! not from a second hard-coded copy: the binary-level unit test
+//! pins the embedded inventory independently, while this suite
+//! proves the installed bytes and shape in an isolated home.
 //!
 //! Exit codes: 0 when every case ran and matched, 1 when the
 //! binary ran but its exit or payload mismatched, 2 when a case
@@ -46,31 +38,20 @@ use std::path::{Path, PathBuf};
 use crate::docs;
 use crate::release_support::{ScratchGuard, Suite, build_aw_swe, unique_scratch_root};
 use crate::skills_install::{
-    MARKER_FILE, check_payload, dest_path, load_marker, run_child, skills_dest, status_paths,
+    MARKER_FILE, check_payload, default_inventory, dest_path, load_marker, run_child, skills_dest,
+    status_paths,
 };
 
-/// The exact installed inventory: file name and the rule ID its
-/// front matter must name. These literals
-/// intentionally duplicate the payload the binary embeds: an
-/// expectation derived from the checkout or the binary could
-/// never catch a missing, extra, or misnamed installed file.
-const EXPECTED_SKILLS: [(&str, &str); 6] = [
-    ("DEP-006.md", "DEP-006"),
-    ("DEP-007.md", "DEP-007"),
-    ("DOC-002.md", "DOC-002"),
-    ("DOC-004.md", "DOC-004"),
-    ("TST-003.md", "TST-003"),
-    ("TST-005.md", "TST-005"),
-];
-
-/// The one accepted final verify line; see the module docs.
-/// The bare command without `"$base"` is a mismatch.
-const FINAL_VERIFY_LINE: &str = "aw-swe check --changed \"$base\"";
-
 /// The single installed file hand-edited for the drift case.
-const DRIFT_TARGET: &str = "TST-005.md";
+const DRIFT_TARGET: &str = "aw-swe-check/SKILL.md";
 
-/// Maximum skill body lines after the front matter.
+/// The router skill folder; its body cap is tighter than the
+/// domain skills' cap.
+const ROUTER_SKILL: &str = "aw-swe-cli";
+const ROUTER_MAX_BODY_LINES: usize = 30;
+
+/// Maximum skill body lines after the front matter, per domain
+/// skill.
 const MAX_BODY_LINES: usize = 60;
 
 /// Run the gate suite; see the module docs for exit codes.
@@ -155,6 +136,7 @@ pub(crate) fn run_prepared(
         binary,
         root: root.to_path_buf(),
         scratch_root: scratch_root.to_path_buf(),
+        inventory: default_inventory(root)?,
     };
     let mut suite = Suite::new("skills-content");
     case_content(&mut suite, &ctx)?;
@@ -165,6 +147,7 @@ struct Ctx {
     binary: PathBuf,
     root: PathBuf,
     scratch_root: PathBuf,
+    inventory: Vec<String>,
 }
 
 /// Create this case's fresh fixture home and empty working
@@ -175,9 +158,8 @@ fn make_case(ctx: &Ctx, name: &str) -> Result<(PathBuf, PathBuf), String> {
     let home = case.join("home");
     let cwd = case.join("cwd");
     fs::create_dir_all(&home)
-        .map_err(|err| format!("could not create fixture home {}: {err}", home.display()))?;
-    fs::create_dir_all(&cwd)
-        .map_err(|err| format!("could not create case cwd {}: {err}", cwd.display()))?;
+        .map_err(|err| format!("could not create {}: {err}", home.display()))?;
+    fs::create_dir_all(&cwd).map_err(|err| format!("could not create {}: {err}", cwd.display()))?;
     Ok((home, cwd))
 }
 
@@ -199,15 +181,12 @@ fn case_content(suite: &mut Suite, ctx: &Ctx) -> Result<(), String> {
         );
         return Ok(());
     };
-    let expected_names: Vec<String> = EXPECTED_SKILLS
-        .iter()
-        .map(|(name, _)| (*name).to_string())
-        .collect();
+    let expected_names = ctx.inventory.clone();
     let mut marker_paths = marker.paths();
     marker_paths.sort();
     let installed_names = installed_inventory(&dest)?;
     suite.check(
-        "content: installed and marker inventories are exactly the six expected skills",
+        "content: installed and marker inventories are exactly the checkout skills tree",
         installed_names == expected_names && marker_paths == expected_names,
         &format!(
             "installed {installed_names:?} marker {marker_paths:?} != expected {expected_names:?}"
@@ -216,16 +195,19 @@ fn case_content(suite: &mut Suite, ctx: &Ctx) -> Result<(), String> {
 
     let mut expected = Vec::new();
     for name in &expected_names {
-        let bytes = fs::read(ctx.root.join("skills").join(name))
+        let bytes = fs::read(dest_path(&ctx.root.join("skills"), name))
             .map_err(|err| format!("could not read checkout skill {name}: {err}"))?;
         expected.push((name.clone(), bytes));
     }
     check_payload(suite, label, &dest, &marker, &expected);
 
-    for (name, id) in EXPECTED_SKILLS {
+    for name in &expected_names {
+        if !name.ends_with("/SKILL.md") {
+            continue;
+        }
         let installed = dest_path(&dest, name);
         match fs::read_to_string(&installed) {
-            Ok(text) => check_shape(suite, name, id, &text),
+            Ok(text) => check_shape(suite, &dest, name, &text),
             Err(err) => suite.check(
                 &format!("content: {name}: installed file readable for shape checks"),
                 false,
@@ -246,7 +228,7 @@ fn case_content(suite: &mut Suite, ctx: &Ctx) -> Result<(), String> {
         clean.stdout.contains("skills clean")
             && clean
                 .stdout
-                .contains(&format!("{} file(s) matched", EXPECTED_SKILLS.len())),
+                .contains(&format!("{} file(s) matched", expected_names.len())),
         &clean.combined(),
     );
 
@@ -297,31 +279,54 @@ fn case_content(suite: &mut Suite, ctx: &Ctx) -> Result<(), String> {
     Ok(())
 }
 
-/// The Markdown files present in the installed skills directory,
-/// sorted. A directory that cannot be listed is infrastructure.
+/// The payload files present under the installed skills
+/// directory, as `/`-joined paths relative to it, sorted; the
+/// install marker itself is not payload. A directory that
+/// cannot be listed is infrastructure.
 fn installed_inventory(dest: &Path) -> Result<Vec<String>, String> {
-    let mut names = Vec::new();
-    let entries =
-        fs::read_dir(dest).map_err(|err| format!("could not list {}: {err}", dest.display()))?;
-    for entry in entries {
-        let entry =
-            entry.map_err(|err| format!("could not read an entry of {}: {err}", dest.display()))?;
-        let path = entry.path();
-        if path.is_file() && path.extension().is_some_and(|ext| ext == "md") {
-            names.push(entry.file_name().to_string_lossy().into_owned());
+    fn collect(dir: &Path, base: &Path, out: &mut Vec<String>) -> Result<(), String> {
+        let entries =
+            fs::read_dir(dir).map_err(|err| format!("could not list {}: {err}", dir.display()))?;
+        for entry in entries {
+            let entry = entry
+                .map_err(|err| format!("could not read an entry of {}: {err}", dir.display()))?;
+            let path = entry.path();
+            if path.is_dir() {
+                collect(&path, base, out)?;
+            } else {
+                out.push(
+                    path.strip_prefix(base)
+                        .map_err(|err| {
+                            format!("{} is not under {}: {err}", path.display(), base.display())
+                        })?
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
         }
+        Ok(())
     }
+    if !dest.is_dir() {
+        return Err(format!(
+            "installed skills dir {} is missing",
+            dest.display()
+        ));
+    }
+    let mut names = Vec::new();
+    collect(dest, dest, &mut names)?;
+    names.retain(|name| name != MARKER_FILE);
     names.sort();
     Ok(names)
 }
 
-/// Judge one installed skill's shape: front matter, trigger,
-/// body budget, non-binding statement, `aw-swe --help` pointer
-/// text with no stale `aw-swe explain` reference, the `base`
-/// instruction, and the final verify line. Specificity of the trigger and
-/// the soundness of each decision remain a reviewer's judgment;
-/// these checks only pin the observable form.
-fn check_shape(suite: &mut Suite, name: &str, id: &str, text: &str) {
+/// Judge one installed skill's shape: front matter naming its
+/// folder, a `Use when …` description, its body line cap, and
+/// every internal `references/…` pointer resolving to an
+/// installed file. Specificity of the trigger and the soundness
+/// of each decision remain a reviewer's judgment; these checks
+/// only pin the observable form.
+fn check_shape(suite: &mut Suite, dest: &Path, rel_path: &str, text: &str) {
+    let folder = rel_path.rsplit('/').nth(1).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     let front_matter = front_matter(&lines);
     let slug_ok = front_matter.as_deref().is_some_and(|body| {
@@ -329,13 +334,13 @@ fn check_shape(suite: &mut Suite, name: &str, id: &str, text: &str) {
             line.trim()
                 .strip_prefix("name:")
                 .map(str::trim)
-                .is_some_and(|value| value == id.to_lowercase())
+                .is_some_and(|value| value == folder)
         })
     });
     suite.check(
-        &format!("content: {name}: front matter names the expected slug"),
+        &format!("content: {rel_path}: front matter name equals its folder"),
         slug_ok,
-        &format!("no `name: {}` line in front matter", id.to_lowercase()),
+        &format!("no `name: {folder}` line in front matter"),
     );
     let trigger_ok = front_matter.as_deref().is_some_and(|body| {
         body.iter().any(|line| {
@@ -347,42 +352,51 @@ fn check_shape(suite: &mut Suite, name: &str, id: &str, text: &str) {
         })
     });
     suite.check(
-        &format!("content: {name}: front matter description is a Use when trigger"),
+        &format!("content: {rel_path}: front matter description is a Use when trigger"),
         trigger_ok,
         "no `description: Use when …` line in front matter",
     );
+    let cap = if folder == ROUTER_SKILL {
+        ROUTER_MAX_BODY_LINES
+    } else {
+        MAX_BODY_LINES
+    };
     let body_ok = front_matter
-        .is_some_and(|body| lines.len().saturating_sub(body.len() + 2) <= MAX_BODY_LINES);
+        .as_ref()
+        .is_some_and(|body| lines.len().saturating_sub(body.len() + 2) <= cap);
     suite.check(
-        &format!("content: {name}: body is within {MAX_BODY_LINES} lines"),
+        &format!("content: {rel_path}: body is within {cap} lines"),
         body_ok,
         "no parseable front matter or body over budget",
     );
-    suite.check(
-        &format!("content: {name}: states the guidance is non-binding"),
-        text.contains("Non-binding guidance"),
-        "no non-binding statement in installed text",
-    );
-    suite.check(
-        &format!("content: {name}: points to `aw-swe --help` for verifier usage"),
-        text.contains("For verifier usage, run `aw-swe --help`"),
-        "no `For verifier usage, run `aw-swe --help`` pointer in installed text",
-    );
-    suite.check(
-        &format!("content: {name}: carries no stale `aw-swe explain` pointer"),
-        !text.contains("aw-swe explain"),
-        "stale `aw-swe explain` pointer in installed text",
-    );
-    suite.check(
-        &format!("content: {name}: tells the reader to set `base` before verifying"),
-        text.contains("Set `base`"),
-        "no instruction to set `base` in installed text",
-    );
-    suite.check(
-        &format!("content: {name}: final verify line is exactly `{FINAL_VERIFY_LINE}`"),
-        final_verify_is_last(&lines),
-        "final fenced block does not end the file with the exact verify line",
-    );
+    let skill_dir = dest_path(dest, folder);
+    for target in reference_targets(text) {
+        let resolved = dest_path(&skill_dir, &target);
+        suite.check(
+            &format!("content: {rel_path}: internal reference `{target}` resolves"),
+            resolved.is_file(),
+            &format!("{} does not exist", resolved.display()),
+        );
+    }
+}
+
+/// Every `references/<file>.md` pointer named in the text, in
+/// order of first appearance, without duplicates.
+fn reference_targets(text: &str) -> Vec<String> {
+    let mut targets: Vec<String> = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("references/") {
+        let tail = &rest[start..];
+        let end = tail
+            .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '/' | '-' | '_' | '.')))
+            .unwrap_or(tail.len());
+        let target = &tail[..end];
+        if target.ends_with(".md") && !targets.iter().any(|seen| seen == target) {
+            targets.push(target.to_string());
+        }
+        rest = &tail[end.max(1)..];
+    }
+    targets
 }
 
 /// The lines between the opening and closing front-matter
@@ -396,26 +410,4 @@ fn front_matter<'a>(lines: &[&'a str]) -> Option<Vec<&'a str>> {
         .position(|line| line.trim() == "---")
         .map(|index| index + 1)?;
     Some(lines[1..closing].to_vec())
-}
-
-/// True when the file's last fenced block is its final content
-/// and that block's last non-empty line is exactly the final
-/// verify line.
-fn final_verify_is_last(lines: &[&str]) -> bool {
-    let Some(close) = lines.iter().rposition(|line| !line.trim().is_empty()) else {
-        return false;
-    };
-    if !lines[close].trim_start().starts_with("```") {
-        return false;
-    }
-    let Some(open) = lines[..close]
-        .iter()
-        .rposition(|line| line.trim_start().starts_with("```"))
-    else {
-        return false;
-    };
-    lines[open + 1..close]
-        .iter()
-        .rposition(|line| !line.trim().is_empty())
-        .is_some_and(|index| lines[open + 1 + index].trim() == FINAL_VERIFY_LINE)
 }
