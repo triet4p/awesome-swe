@@ -3,24 +3,24 @@
 Policy-gated checks for Git changes. `aw-swe` verifies a change
 against committed policy, scopes, receipts, and rule catalogs.
 
-Release 1.0.1 targets Windows x64. Worked examples and trust
+Release 1.0.2 targets Windows x64. Worked examples and trust
 guidance per lane live in the [guide](docs/guide.md).
 
 ## Install
 
 Recommended on Windows x64: the PowerShell installer from the
-1.0.1 release. It verifies the zip checksum before touching
+1.0.2 release. It verifies the zip checksum before touching
 anything, sets your user `PATH`, and adds an `aw-swe`
 function to your PowerShell profile.
 
 ```powershell
-Invoke-WebRequest https://github.com/triet4p/awesome-swe/releases/download/v1.0.1/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://github.com/triet4p/awesome-swe/releases/download/v1.0.2/install.ps1 -OutFile install.ps1
 .\install.ps1
 aw-swe --help
 ```
 
-Portable alternative: download `aw-swe-cli-1.0.1.zip` and
-`aw-swe-cli-1.0.1.zip.sha256` from the same release, verify the
+Portable alternative: download `aw-swe-cli-1.0.2.zip` and
+`aw-swe-cli-1.0.2.zip.sha256` from the same release, verify the
 checksum, extract, and put the folder on `PATH` (or call
 `.\aw-swe.exe` directly).
 
