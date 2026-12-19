@@ -18,6 +18,9 @@ exact spellings; never guess flags from a neighbouring lane.
 | Test a plugin as its author | `aw-swe-plugin` | `plugin test` |
 | Install a skills bundle; report install drift | `aw-swe-skills-distribution` | `skills install/status` |
 
+Field tables live in the `aw-swe-schema` reference skill, not a lane:
+see `../aw-swe-schema/SKILL.md` for its reference map.
+
 Set the base/head pair deliberately in the chosen lane; never assume
 `main` or `HEAD` is the intended base. Relay the whole `--json` object
 and that lane's own exit code — never merge lanes into one suite code,

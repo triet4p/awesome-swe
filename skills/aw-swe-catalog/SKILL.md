@@ -6,7 +6,8 @@ description: Use when linting or replaying a rule catalog, or reporting coupling
 # aw-swe catalog — doctor judges; audit only reports
 
 Non-binding guidance: no gate or verdict comes from this file;
-`aw-swe --help` is the authority. For verifier usage, run `aw-swe --help`.
+`aw-swe doctor --help` and `aw-swe audit --help` are the authority
+for flags and exit codes.
 
 ## doctor: lint and replay a snapshot
 
@@ -31,6 +32,11 @@ Exit `0` only when every declared axis is covered; any axis gap
 or incomplete mandatory session is `2` — a gap is never a pass.
 Catalog lint errors are `1`; `2` takes precedence.
 
+Field tables: `../aw-swe-schema/references/doctor-counters.md`,
+`../aw-swe-schema/references/exceptions.md`,
+`../aw-swe-schema/references/policy.md`, and
+`../aw-swe-schema/references/audit-report.md`.
+
 ## audit: report-only metrics, no threshold
 
 `audit --metrics` reports module coupling, file fan-out, and
@@ -39,6 +45,10 @@ change surface per use case, separated into observed vs
 fabricated zero: no declared boundary or incomplete graph makes
 coupling undefined; instability alone is undefined when
 `ca + ce` is zero. Undefined coupling is an acceptable report.
+
+```sh
+aw-swe audit --metrics --changed "$base" --head "$H" --json; echo "exit=$?"
+```
 
 Audit never gates: metric values never decide the exit code and
 never change a check or doctor outcome; `0` whenever metrics are

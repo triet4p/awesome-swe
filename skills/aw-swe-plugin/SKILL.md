@@ -6,9 +6,12 @@ description: Use when testing a plugin as its author with `plugin test` — plug
 # aw-swe plugin test — author check, trusted code
 
 Non-binding guidance: no gate or verdict comes from this file;
-`aw-swe --help` is the authority. For verifier usage, run `aw-swe --help`.
+`aw-swe plugin test --help` is the authority for flags and exit codes.
 
 ## What `plugin test` does
+
+Rule ids are namespaced `local/<plugin>/<rule>`; fixture paths lie
+inside `fixtures/<rule-id>/`, and the covered rule must not fire on green.
 
 `plugin test <dir>` runs the plugin on fixture-local scenarios:
 each declared rule's green/red fixture trees, or one empty
@@ -29,6 +32,12 @@ fixture write, green-tree finding); `2` usage or setup failure.
 Set `base` deliberately when the same plugin runs under `check`:
 base-declared plugins run under their declared timeouts, and a
 head-only plugin declares nothing.
+
+Schema: `../aw-swe-schema/references/plugin-manifest.md`,
+`../aw-swe-schema/references/rule-record.md`,
+`../aw-swe-schema/references/plugin-context.md`, and
+`../aw-swe-schema/references/plugin-result.md`.
+Worked example plugin: `plugins/acme-tools` in the repo.
 
 ## The trust boundary — say it plainly
 
