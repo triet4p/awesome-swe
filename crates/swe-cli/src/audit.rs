@@ -27,7 +27,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
         .any(|arg| matches!(arg.to_str(), Some("--help" | "-h" | "help")))
         && args.len() == 1
     {
-        return Ok(crate::Command::Help);
+        return Ok(crate::Command::HelpFor(crate::usage::Section::Audit));
     }
     let mut metrics = false;
     let mut base: Option<String> = None;

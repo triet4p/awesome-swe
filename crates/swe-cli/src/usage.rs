@@ -1,8 +1,33 @@
-//! The full `aw-swe` usage text, printed for `--help` and on
-//! usage errors. Kept in its own module so the entry point stays
+//! The full `aw-swe` usage text, printed for top-level `--help` and
+//! on usage errors, plus the per-lane sections printed for
+//! `<lane> --help`. The full text is composed from the same section
+//! constants the lane texts are built from, so the two can never
+//! drift apart. Kept in its own module so the entry point stays
 //! small.
 
-pub(crate) const USAGE: &str = "\
+/// A help target: one lane or subcommand path whose `--help` prints
+/// that lane's own section (a parent path prints its child sections).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Section {
+    Check,
+    Scope,
+    ScopeInit,
+    ScopeCheck,
+    ScopeSeam,
+    ScopeSeamDerive,
+    Doctor,
+    Audit,
+    Plugin,
+    PluginTest,
+    Skills,
+    SkillsInstall,
+    SkillsStatus,
+    Receipt,
+    ReceiptCapture,
+    ReceiptVerify,
+}
+
+const HEADER: &str = "\
 Usage: aw-swe <command> [options]
 
 Commands:
@@ -31,7 +56,9 @@ Commands:
   aw-swe --help
   aw-swe --version
   aw-swe -V
+";
 
+const CHECK: &str = "\
 check:
   --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
   --head <head>             Head rev to check.
@@ -47,7 +74,9 @@ check:
                             approved protected change stays visible as an advisory CFG-001 finding and never waives other findings;
                             unreadable review bytes exit 2.
   --json                    Print the report as JSON (including per-rule counters).
+";
 
+const SCOPE_INIT: &str = "\
 scope init:
   Creates .swe/scope/<task>.toml in the worktree and never overwrites an existing manifest (a repeated call exits 2). Commit the
   result to create the approved ref that later checks are judged against.
@@ -63,14 +92,18 @@ scope init:
 
   --criterion <id>...       Repeatable, optional criterion ids stored in the manifest.
   --uc <slug>               Optional use-case slug requiring a seam predicate.
+";
 
+const SCOPE_CHECK: &str = "\
 scope check:
   --task <id>               Scope task id whose manifest should be judged.
   --scope-ref <approved-oid> Approved manifest commit OID (see check --scope-ref).
   --head <head>             Head rev to judge (default HEAD).
   --json                    Print the report as JSON (including per-rule counters).
   Standalone scope check never runs Ruff.
+";
 
+const SCOPE_SEAM_DERIVE: &str = "\
 scope seam derive:
   Derives a seam draft from the exact two-dot --from range into
   .swe/seams/<uc>.toml (created new, never overwritten): fewer than three
@@ -79,7 +112,9 @@ scope seam derive:
   and commit it before it can be read as an approved seam.
   --uc <slug>               Use-case slug the draft seam belongs to.
   --from <base>..<head>     Exact two-dot range, e.g. main..HEAD.
+";
 
+const DOCTOR: &str = "\
 doctor:
   Lints a catalog snapshot (default: the current directory as product root, holding rules/ and fixtures/), replays every active rule's
   red/green fixtures through the same bindings as check, and reports diagnostics. The default profile judges only the default-verifier
@@ -99,7 +134,9 @@ doctor:
                             instead of replaying fixtures. Requires --changed.
   --changed <base>          Base rev for --coverage; bindings are read there.
   --head <head>             Head rev for --coverage (default HEAD).
+";
 
+const AUDIT: &str = "\
 audit:
   Report-only metrics over the declared facts, with no finding, counter, or verdict: module coupling
   (ca = distinct outside source nodes with a direct edge in, ce = distinct outside target nodes directly
@@ -120,7 +157,9 @@ audit:
                           seam are read there, never from the candidate. The resolved --changed base
                           must match the manifest base, otherwise exit 2.
   --json                    Print the metrics as JSON, with each metric marked observed or undefined.
+";
 
+const PLUGIN_TEST: &str = "\
 plugin test:
   Runs the plugin at <dir> as trusted local code on fixture-local scenarios: each declared rule's green/red
   fixture trees from its rule record, or one empty scenario when no rule declares complete fixtures. Every
@@ -129,7 +168,9 @@ plugin test:
   fire on its green tree, and any file the plugin creates, modifies, or deletes inside the fixture tree
   fails the test. This is not a sandbox: I/O outside the fixture tree is neither observed nor blocked, and
   the plugin directory itself is never modified.
+";
 
+const SKILLS_INSTALL: &str = "\
 skills install:
   Installs a skills bundle into ~/.agents/skills (the home directory is resolved from HOME, then
   USERPROFILE). Without --source it installs the default bundle embedded in this binary at this
@@ -142,7 +183,9 @@ skills install:
   version and the SHA-256 of each installed file; a failed install writes no success marker. Files
   that are not part of the bundle are left untouched. An explicit source must be a local directory
   in this build: a URL source is refused with a diagnostic rather than fetched.
+";
 
+const RECEIPT_CAPTURE: &str = "\
 receipt capture:
   Freezes the candidate delta between the approved base in the context and one observed view: raw worktree bytes
   (--view worktree), the staged blob bytes actually in the index (--view index), or the blobs in a head tree
@@ -158,7 +201,9 @@ receipt capture:
                           foreign paths. Expected values are never taken from the receipt being produced.
   --view <view>           worktree, index, or head.
   --head <oid>            Full commit OID for --view head only.
+";
 
+const RECEIPT_VERIFY: &str = "\
 receipt verify:
   Recaptures the receipt's view and compares it entry by entry against the frozen receipt under a fresh
   caller-supplied context, printing a JSON diagnostic. The receipt is first checked against its own digest and
@@ -198,37 +243,58 @@ receipt verify:
   --artifact-root <dir>   Review or checkpoint phases. Root under which portable report pointers resolve.
   --protected-report <f>  Post-checkpoint phase only. Protected check result JSON bytes (from check
                           --changed <base> --head <tip> --protected-inputs --json) to bind by digest.
+";
 
+const SKILLS_STATUS: &str = "\
 skills status:
   Judges ~/.agents/skills against the ~/.agents/skills/.aw-swe-skills.json marker left by the last install: the marker
   version is reported and every marker-listed file is rehashed, so each path is reported matched, edited, or missing.
   Files that are not in the marker are outside the drift scope and are never judged. A missing file is distinct from
   clean, and a missing or invalid marker is never reported clean. Status never writes, reinstalls, or rewrites the
   marker, so payload bytes left newer than the marker by an interrupted install report drift for those paths.
+";
 
-Exit codes:
-  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
+const EXIT_CODES: &str = "Exit codes:\n";
+
+const EXIT_CHECK: &str = "  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
                         uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
                         blockers (exit 2) but suppression findings and runs are still reported.
-  scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
-  scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
+";
+
+const EXIT_SCOPE_INIT: &str = "  scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
+";
+
+const EXIT_SCOPE_SEAM_DERIVE: &str =
+    "  scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
                         empty range, or seam file already exists).
-  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
+";
+
+const EXIT_DOCTOR: &str = "  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
                         or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
                         unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
                         axis gap or an incomplete mandatory session; 2 takes precedence.
-  audit:            0 metrics reported (observed or undefined; metric values never decide this code),
+";
+
+const EXIT_AUDIT: &str = "  audit:            0 metrics reported (observed or undefined; metric values never decide this code),
                         2 usage error or unresolvable repository, base, head, or approved scope input.
-  skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
+";
+
+const EXIT_SKILLS_INSTALL: &str = "  skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
                         manifest, a bundle path escaping the source or destination, an unresolvable home
                         directory, or a write failure); a failed install writes no success marker and
                         never falls back to another source.
-  skills status:          0 clean (every marker-listed file matches), 1 drifted or missing/invalid marker (the check
+";
+
+const EXIT_SKILLS_STATUS: &str = "  skills status:          0 clean (every marker-listed file matches), 1 drifted or missing/invalid marker (the check
                         ran and the reported paths are the finding), 2 usage error or unresolvable home directory.
                         Status never modifies any file. This 1 is the status command's own code, not a suite code.
-  receipt capture:        0 receipt printed, 2 incomplete (unreadable context or scope manifest, unresolvable base/ref,
+";
+
+const EXIT_RECEIPT_CAPTURE: &str = "  receipt capture:        0 receipt printed, 2 incomplete (unreadable context or scope manifest, unresolvable base/ref,
                         unsupported entry or view, or usage error).
-  receipt verify:         0 candidate matches (pass); for the review phase, candidate plus required
+";
+
+const EXIT_RECEIPT_VERIFY: &str = "  receipt verify:         0 candidate matches (pass); for the review phase, candidate plus required
                         evidence plus reviewer disposition all bind (pass); for the checkpoint phases, the
                         staged view or the tip/chain/partition/cumulative/leftover observations all match
                         (pass), 1 mismatch (digest, context binding, bytes/mode/status drift, missing or
@@ -240,8 +306,98 @@ Exit codes:
                         (unreadable inputs, an unrecapturable view, missing required evidence, reviewer
                         record, or operator expectation, a missing checkpoint head or protected report, a
                         protected report without a declared digest, or a missing or unreadable report).
-  plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
+";
+
+const EXIT_PLUGIN_TEST: &str = "  plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
                         run, undeclared or duplicate rule, timeout, nondeterministic result, fixture write, or
                         green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or
                         command, unreadable fixture, or a spawn failure).
 ";
+
+/// The full usage text: the command list, every lane section, and
+/// every lane's exit-code lines, printed for top-level `--help` and
+/// on usage errors. Composed from the section constants above so
+/// it always matches the per-lane texts.
+pub(crate) fn full_usage() -> String {
+    let mut text = String::new();
+    text.push_str(HEADER);
+    for body in [
+        CHECK,
+        SCOPE_INIT,
+        SCOPE_CHECK,
+        SCOPE_SEAM_DERIVE,
+        DOCTOR,
+        AUDIT,
+        PLUGIN_TEST,
+        SKILLS_INSTALL,
+        RECEIPT_CAPTURE,
+        RECEIPT_VERIFY,
+        SKILLS_STATUS,
+    ] {
+        text.push('\n');
+        text.push_str(body);
+    }
+    text.push('\n');
+    text.push_str(EXIT_CODES);
+    for exit_lines in [
+        EXIT_CHECK,
+        EXIT_SCOPE_INIT,
+        EXIT_SCOPE_SEAM_DERIVE,
+        EXIT_DOCTOR,
+        EXIT_AUDIT,
+        EXIT_SKILLS_INSTALL,
+        EXIT_SKILLS_STATUS,
+        EXIT_RECEIPT_CAPTURE,
+        EXIT_RECEIPT_VERIFY,
+        EXIT_PLUGIN_TEST,
+    ] {
+        text.push_str(exit_lines);
+    }
+    text
+}
+
+/// The help text for one lane path: the lane's own section (a parent
+/// path lists its child sections) followed by that lane's
+/// exit-code lines under an `Exit codes:` heading.
+pub(crate) fn help_for(section: Section) -> String {
+    let (bodies, exits): (&[&str], &[&str]) = match section {
+        Section::Check => (&[CHECK], &[EXIT_CHECK]),
+        Section::Scope => (
+            &[SCOPE_INIT, SCOPE_CHECK, SCOPE_SEAM_DERIVE],
+            &[EXIT_SCOPE_INIT, EXIT_CHECK, EXIT_SCOPE_SEAM_DERIVE],
+        ),
+        Section::ScopeInit => (&[SCOPE_INIT], &[EXIT_SCOPE_INIT]),
+        Section::ScopeCheck => (&[SCOPE_CHECK], &[EXIT_CHECK]),
+        Section::ScopeSeam | Section::ScopeSeamDerive => {
+            (&[SCOPE_SEAM_DERIVE], &[EXIT_SCOPE_SEAM_DERIVE])
+        }
+        Section::Doctor => (&[DOCTOR], &[EXIT_DOCTOR]),
+        Section::Audit => (&[AUDIT], &[EXIT_AUDIT]),
+        Section::Plugin | Section::PluginTest => (&[PLUGIN_TEST], &[EXIT_PLUGIN_TEST]),
+        Section::Skills => (
+            &[SKILLS_INSTALL, SKILLS_STATUS],
+            &[EXIT_SKILLS_INSTALL, EXIT_SKILLS_STATUS],
+        ),
+        Section::SkillsInstall => (&[SKILLS_INSTALL], &[EXIT_SKILLS_INSTALL]),
+        Section::SkillsStatus => (&[SKILLS_STATUS], &[EXIT_SKILLS_STATUS]),
+        Section::Receipt => (
+            &[RECEIPT_CAPTURE, RECEIPT_VERIFY],
+            &[EXIT_RECEIPT_CAPTURE, EXIT_RECEIPT_VERIFY],
+        ),
+        Section::ReceiptCapture => (&[RECEIPT_CAPTURE], &[EXIT_RECEIPT_CAPTURE]),
+        Section::ReceiptVerify => (&[RECEIPT_VERIFY], &[EXIT_RECEIPT_VERIFY]),
+    };
+    let mut text = String::new();
+    for (index, body) in bodies.iter().enumerate() {
+        if index > 0 {
+            text.push('\n');
+        }
+        text.push_str(body);
+    }
+    text.push('\n');
+    text.push_str(EXIT_CODES);
+    for exit_lines in exits {
+        text.push_str(exit_lines);
+    }
+    text
+}

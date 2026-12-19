@@ -10,7 +10,6 @@ mod seam_derive;
 mod skills;
 mod usage;
 
-use usage::USAGE;
 #[derive(Debug, PartialEq)]
 enum Command {
     Check(CheckArgs),
@@ -23,6 +22,7 @@ enum Command {
     Skills(skills::Args),
     Receipt(receipt::Args),
     Help,
+    HelpFor(usage::Section),
     Version,
 }
 
@@ -89,6 +89,16 @@ fn parse(args: &[OsString]) -> Result<Command, String> {
             command.to_string_lossy()
         ));
     }
+    if matches!(command.to_str(), Some("--help") | Some("-h") | Some("help")) {
+        if args.len() == 1 {
+            return Ok(Command::Help);
+        }
+        return Err(format!(
+            "unexpected extra argument `{}` after `{}`",
+            args[1].to_string_lossy(),
+            command.to_string_lossy()
+        ));
+    }
     match command.to_str() {
         Some("check") => parse_check(&args[1..]),
         Some("scope") => parse_scope(&args[1..]),
@@ -97,7 +107,6 @@ fn parse(args: &[OsString]) -> Result<Command, String> {
         Some("plugin") => plugin::parse(&args[1..]),
         Some("skills") => skills::parse(&args[1..]),
         Some("receipt") => receipt::parse(&args[1..]),
-        Some("--help") | Some("-h") | Some("help") => Ok(Command::Help),
         _ => Err(format!(
             "unknown command `{}`; expected `check`, `scope`, `doctor`, `audit`, `plugin`, `skills`, or `receipt`",
             command.to_string_lossy()
@@ -109,7 +118,17 @@ fn is_full_oid(text: &str) -> bool {
     (text.len() == 40 || text.len() == 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+fn is_help_token(arg: Option<&OsString>) -> bool {
+    matches!(
+        arg.and_then(|value| value.to_str()),
+        Some("--help" | "-h" | "help")
+    )
+}
+
 fn parse_check(args: &[OsString]) -> Result<Command, String> {
+    if args.len() == 1 && is_help_token(args.first()) {
+        return Ok(Command::HelpFor(usage::Section::Check));
+    }
     let mut base: Option<String> = None;
     let mut head: Option<String> = None;
     let mut scope_task: Option<String> = None;
@@ -214,16 +233,23 @@ fn parse_scope(args: &[OsString]) -> Result<Command, String> {
     let Some(subcommand) = args.first() else {
         return Err("missing scope subcommand; expected `init`, `check`, or `seam`".to_string());
     };
-    let seam_help = matches!(
-        args.get(1).and_then(|a| a.to_str()),
-        Some("--help" | "-h" | "help")
-    );
     match subcommand.to_str() {
         Some("init") => parse_scope_init(&args[1..]),
         Some("check") => parse_scope_check(&args[1..]),
-        Some("seam") if seam_help => Ok(Command::Help),
+        Some("seam") if args.len() == 2 && is_help_token(args.get(1)) => {
+            Ok(Command::HelpFor(usage::Section::ScopeSeam))
+        }
+        Some("seam")
+            if args.len() == 3
+                && args[1].to_str() == Some("derive")
+                && is_help_token(args.get(2)) =>
+        {
+            Ok(Command::HelpFor(usage::Section::ScopeSeamDerive))
+        }
         Some("seam") => seam_derive::parse(&args[1..]).map(Command::ScopeSeamDerive),
-        Some("--help") | Some("-h") | Some("help") => Ok(Command::Help),
+        Some("--help") | Some("-h") | Some("help") if args.len() == 1 => {
+            Ok(Command::HelpFor(usage::Section::Scope))
+        }
         _ => Err(format!(
             "unknown scope subcommand `{}`; expected `init`, `check`, or `seam`",
             subcommand.to_string_lossy()
@@ -232,6 +258,9 @@ fn parse_scope(args: &[OsString]) -> Result<Command, String> {
 }
 
 fn parse_scope_init(args: &[OsString]) -> Result<Command, String> {
+    if args.len() == 1 && is_help_token(args.first()) {
+        return Ok(Command::HelpFor(usage::Section::ScopeInit));
+    }
     let mut task: Option<String> = None;
     let mut base: Option<String> = None;
     let mut plan: Option<String> = None;
@@ -320,6 +349,9 @@ fn parse_scope_init(args: &[OsString]) -> Result<Command, String> {
 }
 
 fn parse_scope_check(args: &[OsString]) -> Result<Command, String> {
+    if args.len() == 1 && is_help_token(args.first()) {
+        return Ok(Command::HelpFor(usage::Section::ScopeCheck));
+    }
     let mut task: Option<String> = None;
     let mut scope_ref: Option<String> = None;
     let mut head: Option<String> = None;
@@ -377,6 +409,9 @@ fn parse_scope_check(args: &[OsString]) -> Result<Command, String> {
 }
 
 fn parse_doctor(args: &[OsString]) -> Result<Command, String> {
+    if args.len() == 1 && is_help_token(args.first()) {
+        return Ok(Command::HelpFor(usage::Section::Doctor));
+    }
     let mut catalog: Option<String> = None;
     let mut previous_catalog: Option<String> = None;
     let mut counters: Option<String> = None;
@@ -505,14 +540,19 @@ fn main() -> ExitCode {
     let parsed = match parse(&args) {
         Ok(parsed) => parsed,
         Err(message) => {
-            eprintln!("error: {message}\n\n{USAGE}");
+            let usage = usage::full_usage();
+            eprintln!("error: {message}\n\n{usage}");
             return ExitCode::from(2);
         }
     };
 
     match parsed {
         Command::Help => {
-            println!("{USAGE}");
+            println!("{}", usage::full_usage());
+            ExitCode::from(0)
+        }
+        Command::HelpFor(section) => {
+            println!("{}", usage::help_for(section));
             ExitCode::from(0)
         }
         Command::Version => {

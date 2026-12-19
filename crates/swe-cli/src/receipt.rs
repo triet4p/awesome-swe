@@ -45,7 +45,9 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
     match subcommand.to_str() {
         Some("capture") => parse_capture(&args[1..]),
         Some("verify") => parse_verify(&args[1..]),
-        Some("--help" | "-h" | "help") if args.len() == 1 => Ok(crate::Command::Help),
+        Some("--help" | "-h" | "help") if args.len() == 1 => {
+            Ok(crate::Command::HelpFor(crate::usage::Section::Receipt))
+        }
         _ => Err(format!(
             "unknown receipt command `{}`; expected `receipt capture` or `receipt verify`",
             subcommand.to_string_lossy()
@@ -66,7 +68,9 @@ fn flag_value(args: &[OsString], index: &mut usize, flag: &str) -> Result<PathBu
 
 fn parse_capture(args: &[OsString]) -> Result<crate::Command, String> {
     if args.len() == 1 && matches!(args[0].to_str(), Some("--help" | "-h" | "help")) {
-        return Ok(crate::Command::Help);
+        return Ok(crate::Command::HelpFor(
+            crate::usage::Section::ReceiptCapture,
+        ));
     }
     let mut context: Option<PathBuf> = None;
     let mut view: Option<View> = None;
@@ -136,7 +140,9 @@ fn parse_capture(args: &[OsString]) -> Result<crate::Command, String> {
 
 fn parse_verify(args: &[OsString]) -> Result<crate::Command, String> {
     if args.len() == 1 && matches!(args[0].to_str(), Some("--help" | "-h" | "help")) {
-        return Ok(crate::Command::Help);
+        return Ok(crate::Command::HelpFor(
+            crate::usage::Section::ReceiptVerify,
+        ));
     }
     let mut context: Option<PathBuf> = None;
     let mut receipt: Option<PathBuf> = None;

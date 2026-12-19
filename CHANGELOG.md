@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Each command now prints only its own help section: `aw-swe check --help` (likewise `-h` or `help` after any lane or subcommand, such as `aw-swe scope seam derive --help`) shows that command's options and exit codes and exits 0, while `aw-swe --help` still prints the full usage for every command.
 - `scope init` now accepts a glob that matches nothing yet when its literal prefix points at a path or directory already existing at the base, so a new file type under an existing directory can be scoped before its first file is created. Exact paths and wildcard-leading globs still must match a path existing at base.
 
 ## [1.0.0] - 2026-12-17
