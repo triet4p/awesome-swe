@@ -55,10 +55,12 @@ scope init:
   --base <ref>              Base rev; resolved to a full commit OID and stored.
   --plan <path>             Repository-relative plan path, read at the base.
   --section <heading>       The unique plan heading whose bytes are hashed into the manifest (plan_hash); later edits make scope stale.
-  --allow <glob>...         Repeatable. Each glob must match a path existing at base.
+  --allow <glob>...         Repeatable. Each glob must match a path existing at base or have a literal prefix (the segments
+                            before its first wildcard segment) that exists at base as a path or directory.
                             The literal manifest path is added automatically.
   --forbid <glob>...        Repeatable, at least one required. Each glob must
-                            match a path existing at base; forbid wins over allow.
+                            match a path existing at base or have such an existing literal prefix; forbid wins over allow.
+
   --criterion <id>...       Repeatable, optional criterion ids stored in the manifest.
   --uc <slug>               Optional use-case slug requiring a seam predicate.
 

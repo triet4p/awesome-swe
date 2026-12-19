@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- `scope init` now accepts a glob that matches nothing yet when its literal prefix points at a path or directory already existing at the base, so a new file type under an existing directory can be scoped before its first file is created. Exact paths and wildcard-leading globs still must match a path existing at base.
+
 ## [1.0.0] - 2026-12-17
 
 ### Changed

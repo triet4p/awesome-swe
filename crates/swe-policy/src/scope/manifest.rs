@@ -96,7 +96,8 @@ impl ScopeManifest {
     }
 
     /// Full validation against paths existing at the base commit: every
-    /// allow/forbid glob must match at least one existing path. The
+    /// allow/forbid glob must match at least one existing path, or point
+    /// at an existing literal prefix (see `literal_prefix_exists`). The
     /// literal manifest path is the single bootstrap exception, because
     /// creating the manifest is what brings it into being.
     pub fn validate(&self, existing_paths: &[&str]) -> Result<(), ScopeError> {
@@ -106,11 +107,10 @@ impl ScopeManifest {
             .try_for_each(|p| validate_posix_path(p))?;
         let bootstrap = self.manifest_path();
         let must_match = |g: &String| {
-            existing_paths
-                .iter()
-                .any(|p| glob_matches(g, p))
-                .then_some(())
-                .ok_or_else(|| ScopeError::UselessGlob(g.clone()))
+            (existing_paths.iter().any(|p| glob_matches(g, p))
+                || literal_prefix_exists(g, existing_paths))
+            .then_some(())
+            .ok_or_else(|| ScopeError::UselessGlob(g.clone()))
         };
         self.allow
             .iter()
@@ -145,6 +145,31 @@ impl ScopeManifest {
     pub fn seam_path(&self) -> Option<String> {
         self.uc.as_deref().map(Seam::seam_path)
     }
+}
+
+/// True when a glob with at least one wildcard-bearing segment (`*`
+/// is the only wildcard `glob_matches` knows) has a non-empty literal
+/// prefix — the segments before the first such segment — that an
+/// existing path equals or lies under. Exact-path patterns and
+/// wildcard-leading patterns get no exception.
+fn literal_prefix_exists(pattern: &str, existing_paths: &[&str]) -> bool {
+    let mut prefix = String::new();
+    let mut saw_wildcard = false;
+    for segment in pattern.split('/') {
+        if segment.contains('*') {
+            saw_wildcard = true;
+            break;
+        }
+        if !prefix.is_empty() {
+            prefix.push('/');
+        }
+        prefix.push_str(segment);
+    }
+    saw_wildcard
+        && !prefix.is_empty()
+        && existing_paths
+            .iter()
+            .any(|p| *p == prefix || p.starts_with(&format!("{prefix}/")))
 }
 
 fn validate_extension(e: &ScopeExtension) -> Result<(), ScopeError> {
