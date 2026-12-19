@@ -20,18 +20,18 @@ by hand after checking the new marker inventory (see
 
 ## Install (recommended: `install.ps1`)
 
-On Windows x64, install `aw-swe` 1.0.1 with the PowerShell installer
+On Windows x64, install `aw-swe` 1.0.2 with the PowerShell installer
 from the release page. It downloads the pinned portable zip and its
 `.sha256`, verifies the checksum before extracting anything, and
 runs the staged binary once as a smoke check before changing anything.
 
 ```powershell
-Invoke-WebRequest https://github.com/triet4p/awesome-swe/releases/download/v1.0.1/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://github.com/triet4p/awesome-swe/releases/download/v1.0.2/install.ps1 -OutFile install.ps1
 .\install.ps1
 aw-swe --help
 ```
 
-Defaults: `-Version 1.0.1`; install directory
+Defaults: `-Version 1.0.2`; install directory
 `%LOCALAPPDATA%\Programs\aw-swe` (`aw-swe.exe` at its root);
 the directory appended once to your user `PATH`
 (`HKCU:\Environment`); an `aw-swe` function block in your profile.
