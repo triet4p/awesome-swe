@@ -555,11 +555,12 @@ declarations inside the tested plugin are rejected as above.
 `aw-swe skills install` installs a skills bundle into
 `~/.agents/skills` (the home directory is resolved from `HOME`,
 then `USERPROFILE`). Without `--source` it installs the default
-bundle embedded in the binary — the seven folder skills in
+bundle embedded in the binary — the eight folder skills in
 `skills/` (`aw-swe-cli`, `aw-swe-check`, `aw-swe-scope`,
-`aw-swe-receipt`, `aw-swe-catalog`, `aw-swe-plugin`,
-`aw-swe-skills-distribution`, nine files including two
-references) at the binary's own version — with no source tree
+`aw-swe-receipt`, `aw-swe-schema`, `aw-swe-catalog`,
+`aw-swe-plugin`, `aw-swe-skills-distribution`, twenty-five
+files including seventeen references) at the binary's own
+version — with no source tree
 and no network access needed. Upgrading a home that carries
 the previous payload: the new bundle overwrites its own listed
 paths but does not delete legacy files it no longer lists, so

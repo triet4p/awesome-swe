@@ -441,7 +441,7 @@ home — the child's `HOME` and `USERPROFILE` both point at that
 home, so your own home and environment are never touched — from
 an empty working directory outside the checkout. It then judges
 the installed payload: exactly the checkout `skills/` tree (the
-seven folder skills and their references) is present and
+eight folder skills and their references) is present and
 recorded in the install marker, every installed file matches
 the checkout bytes with independently recomputed SHA-256
 digests, and each installed `SKILL.md` carries the required
@@ -712,5 +712,5 @@ outside the candidate.
 - `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
-- `skills/` — the seven default folder skills (nine files with references) embedded in the binary for `aw-swe skills install`.
+- `skills/` — the eight default folder skills (twenty-five files with references, including `aw-swe-schema`) embedded in the binary for `aw-swe skills install`.
 - `plugins/acme-tools/` — the sample protocol-1 plugin (with the frozen `template-v1/` replay plugin), exercised by `aw-swe plugin test` and committed into fixture repositories under `.swe/plugins/acme-tools/` for protected checks.

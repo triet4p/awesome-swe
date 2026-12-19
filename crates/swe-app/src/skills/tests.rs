@@ -308,7 +308,7 @@ fn reinstalling_another_source_rewrites_the_marker_to_that_source() {
     );
 }
 
-const DEFAULT_INVENTORY: [&str; 9] = [
+const DEFAULT_INVENTORY: [&str; 25] = [
     "aw-swe-catalog/SKILL.md",
     "aw-swe-check/SKILL.md",
     "aw-swe-check/references/protected-inputs.md",
@@ -316,6 +316,22 @@ const DEFAULT_INVENTORY: [&str; 9] = [
     "aw-swe-plugin/SKILL.md",
     "aw-swe-receipt/SKILL.md",
     "aw-swe-receipt/references/phases.md",
+    "aw-swe-schema/SKILL.md",
+    "aw-swe-schema/references/audit-report.md",
+    "aw-swe-schema/references/check-report.md",
+    "aw-swe-schema/references/doctor-counters.md",
+    "aw-swe-schema/references/exceptions.md",
+    "aw-swe-schema/references/plugin-context.md",
+    "aw-swe-schema/references/plugin-manifest.md",
+    "aw-swe-schema/references/plugin-result.md",
+    "aw-swe-schema/references/policy.md",
+    "aw-swe-schema/references/receipt-context.md",
+    "aw-swe-schema/references/receipt.md",
+    "aw-swe-schema/references/review-records.md",
+    "aw-swe-schema/references/rule-record.md",
+    "aw-swe-schema/references/scope-manifest.md",
+    "aw-swe-schema/references/seam.md",
+    "aw-swe-schema/references/skills-marker.md",
     "aw-swe-scope/SKILL.md",
     "aw-swe-skills-distribution/SKILL.md",
 ];
@@ -333,9 +349,9 @@ fn installs_embedded_default_with_binary_version_and_exact_inventory() {
     let recorded: Vec<&str> = outcome.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(recorded, DEFAULT_INVENTORY.to_vec());
 
-    // The installed inventory is exactly the nine managed files
-    // (seven folder skills plus two references) plus the marker
-    // and the untouched user file.
+    // The installed inventory is exactly the twenty-five managed
+    // files (eight folder skills plus seventeen references) plus
+    // the marker and the untouched user file.
     fn collect_relative(dir: &Path, base: &Path, out: &mut Vec<String>) {
         for entry in fs::read_dir(dir).expect("read skills dir") {
             let entry = entry.expect("dir entry");
