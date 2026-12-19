@@ -23,7 +23,9 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
     match subcommand.to_str() {
         Some("install") => parse_install(&args[1..]),
         Some("status") => parse_status(&args[1..]),
-        Some("--help" | "-h" | "help") if args.len() == 1 => Ok(crate::Command::Help),
+        Some("--help" | "-h" | "help") if args.len() == 1 => {
+            Ok(crate::Command::HelpFor(crate::usage::Section::Skills))
+        }
         _ => Err(format!(
             "unknown skills command `{}`; expected `skills install [--source <dir>]` or `skills status`",
             subcommand.to_string_lossy()
@@ -33,7 +35,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
 
 fn parse_status(args: &[OsString]) -> Result<crate::Command, String> {
     if args.len() == 1 && matches!(args[0].to_str(), Some("--help" | "-h" | "help")) {
-        return Ok(crate::Command::Help);
+        return Ok(crate::Command::HelpFor(crate::usage::Section::SkillsStatus));
     }
     if let Some(arg) = args.first() {
         if arg.to_str().is_some_and(|text| text.starts_with('-')) {
@@ -46,7 +48,9 @@ fn parse_status(args: &[OsString]) -> Result<crate::Command, String> {
 
 fn parse_install(args: &[OsString]) -> Result<crate::Command, String> {
     if args.len() == 1 && matches!(args[0].to_str(), Some("--help" | "-h" | "help")) {
-        return Ok(crate::Command::Help);
+        return Ok(crate::Command::HelpFor(
+            crate::usage::Section::SkillsInstall,
+        ));
     }
     let mut source: Option<PathBuf> = None;
     let mut index = 0;
@@ -231,14 +235,19 @@ mod tests {
 
     #[test]
     fn skills_help_is_help() {
-        assert_eq!(parse(&args(&["--help"])), Ok(crate::Command::Help));
+        assert_eq!(
+            parse(&args(&["--help"])),
+            Ok(crate::Command::HelpFor(crate::usage::Section::Skills))
+        );
         assert_eq!(
             parse(&args(&["install", "--help"])),
-            Ok(crate::Command::Help)
+            Ok(crate::Command::HelpFor(
+                crate::usage::Section::SkillsInstall
+            ))
         );
         assert_eq!(
             parse(&args(&["status", "--help"])),
-            Ok(crate::Command::Help)
+            Ok(crate::Command::HelpFor(crate::usage::Section::SkillsStatus))
         );
     }
 }

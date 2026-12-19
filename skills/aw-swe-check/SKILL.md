@@ -6,8 +6,7 @@ description: Use when verifying a committed change against committed policy with
 # aw-swe check — verify a committed range
 
 Non-binding guidance: no gate, finding, or verdict comes from this
-file; `aw-swe --help` is the authority for exact spellings. For
-verifier usage, run `aw-swe --help`.
+file; `aw-swe check --help` is the authority for flags and exit codes.
 
 ## Choose B and H first
 
@@ -36,6 +35,8 @@ unresolvable input, stale scope) and outranks `1`. Never "fix" a
 `2` by dropping a required run, an input, or a pin: propagate it as
 not-measured. Invalid usage writes a diagnostic to stderr and no
 report; do not parse that prose as a result.
+
+Report fields: `../aw-swe-schema/references/check-report.md`.
 
 ## Variants
 

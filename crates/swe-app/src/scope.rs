@@ -113,9 +113,11 @@ pub struct ScopeInitOutcome {
 
 /// Create `.swe/scope/<task>.toml` in the repository containing `cwd`.
 /// Never overwrites an existing manifest. Every allow/forbid glob
-/// must match at least one path existing at the resolved base; the
-/// literal manifest path is added to `allow` as the single bootstrap
-/// exception.
+/// must match at least one path existing at the resolved base, or
+/// have a non-empty literal prefix (the segments before its first
+/// wildcard segment) that an existing base path equals or lies under;
+/// the literal manifest path is added to `allow` as the single
+/// bootstrap exception.
 pub fn init_manifest(cwd: &Path, request: &ScopeInitRequest) -> Result<ScopeInitOutcome, String> {
     let root = repo_root(cwd).map_err(|e| e.to_string())?;
     let base_oid =

@@ -6,7 +6,8 @@ description: Use when freezing an exact candidate snapshot or binding machine ev
 # aw-swe receipt — freeze the candidate, bind the phases
 
 Non-binding guidance: no gate or verdict comes from this file;
-`aw-swe --help` is the authority. For verifier usage, run `aw-swe --help`.
+`aw-swe receipt capture --help` and `aw-swe receipt verify --help`
+are the authority for flags and exit codes.
 
 ## Capture one observed view
 
@@ -26,6 +27,10 @@ aw-swe receipt verify --context <context.json> --receipt <receipt.json> --phase 
 Keep the context and receipt files outside the worktree (or
 ignored), or they appear as foreign delta themselves. Expected
 values are never taken from the receipt being produced.
+
+Field tables: `../aw-swe-schema/references/receipt-context.md`,
+`../aw-swe-schema/references/receipt.md`, and
+`../aw-swe-schema/references/review-records.md`.
 
 ## Verify the phases in order
 

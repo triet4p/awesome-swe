@@ -101,6 +101,18 @@ jobs:
         shell: bash
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+      - name: Check generated CLI reference
+        shell: bash
+        run: cargo xtask docs cli --check
+
+      - name: Check generated rules reference
+        shell: bash
+        run: cargo xtask docs rules --check
+
+      - name: Run schema-docs release check
+        shell: bash
+        run: cargo xtask release-check schema-docs
+
       - name: Run R1 release check
         shell: bash
         run: cargo xtask release-check r1

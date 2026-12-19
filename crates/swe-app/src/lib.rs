@@ -598,5 +598,9 @@ where
     .report
 }
 #[cfg(test)]
+mod schema_docs_report_tests;
+#[cfg(test)]
+mod schema_docs_tests;
+#[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;

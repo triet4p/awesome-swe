@@ -28,6 +28,7 @@ mod rust_floor;
 mod rust_floor_cases;
 mod schema_description;
 mod schema_description_cases;
+mod schema_docs;
 mod scope_registry;
 mod scope_registry_cases;
 mod seam;
@@ -36,7 +37,7 @@ mod skills_content;
 mod skills_install;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]\n       cargo xtask release-package [--output <dir>] [--allow-dirty]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check schema-docs\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]\n       cargo xtask release-package [--output <dir>] [--allow-dirty]";
 
 enum Decision {
     Help,
@@ -57,6 +58,7 @@ enum Decision {
     ProtectedInputs,
     PythonFloor,
     SchemaDescription,
+    SchemaDocs,
     ScopeRegistry,
     Seam,
     SkillsContent,
@@ -99,6 +101,7 @@ fn decide(args: &[OsString]) -> Decision {
         [Some("release-check"), Some("r6")] => Decision::R6,
         [Some("release-check"), Some("rust-floor")] => Decision::RustFloor,
         [Some("release-check"), Some("schema-description")] => Decision::SchemaDescription,
+        [Some("release-check"), Some("schema-docs")] => Decision::SchemaDocs,
         [Some("docs"), Some("rules")] => Decision::Docs { check: false },
         [Some("docs"), Some("rules"), Some("--check")] => Decision::Docs { check: true },
         [Some("docs"), Some("cli")] => Decision::DocsCli { check: false },
@@ -146,7 +149,7 @@ fn decide(args: &[OsString]) -> Decision {
             extra.unwrap_or("invalid UTF-8 argument")
         )),
         [Some("release-check")] => Decision::Unsupported(
-            "missing suite; expected `change-hygiene`, `cpp-floor`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `r5`, `r6`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, `skills-install`"
+            "missing suite; expected `change-hygiene`, `cpp-floor`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `r5`, `r6`, `rust-floor`, `schema-description`, `schema-docs`, `scope-registry`, `seam`, `skills-content`, `skills-install`"
             .to_string(),
         ),
         | [Some("release-check"), Some("change-hygiene"), extra, ..]
@@ -166,6 +169,7 @@ fn decide(args: &[OsString]) -> Decision {
         | [Some("release-check"), Some("protected-inputs"), extra, ..]
         | [Some("release-check"), Some("python-floor"), extra, ..]
         | [Some("release-check"), Some("schema-description"), extra, ..]
+        | [Some("release-check"), Some("schema-docs"), extra, ..]
         | [Some("release-check"), Some("scope-registry"), extra, ..]
         | [Some("release-check"), Some("seam"), extra, ..]
         | [Some("release-check"), Some("skills-content"), extra, ..]
@@ -176,7 +180,7 @@ fn decide(args: &[OsString]) -> Decision {
             ))
         }
         [Some("release-check"), Some(suite)] => Decision::Unsupported(format!(
-            "unknown suite `{suite}`; expected `change-hygiene`, `cpp-floor`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `r5`, `r6`, `rust-floor`, `schema-description`, `scope-registry`, `seam`, `skills-content`, `skills-install`"
+            "unknown suite `{suite}`; expected `change-hygiene`, `cpp-floor`, `edge-policy`, `java-floor`, `pilot`, `pilot-policy`, `plugin-v1`, `protected-inputs`, `python-floor`, `r1`, `r2`, `r3`, `r4`, `r5`, `r6`, `rust-floor`, `schema-description`, `schema-docs`, `scope-registry`, `seam`, `skills-content`, `skills-install`"
         )),
         [Some("release-check"), None, ..] => {
             Decision::Unsupported("invalid suite argument".to_string())
@@ -226,6 +230,7 @@ fn main() {
         Decision::PythonFloor => std::process::exit(python_floor::run()),
         Decision::ProtectedInputs => std::process::exit(protected_inputs::run()),
         Decision::SchemaDescription => std::process::exit(schema_description::run()),
+        Decision::SchemaDocs => std::process::exit(schema_docs::run()),
         Decision::ScopeRegistry => std::process::exit(scope_registry::run()),
         Decision::Seam => std::process::exit(seam::run()),
         Decision::SkillsContent => std::process::exit(skills_content::run()),

@@ -6,7 +6,8 @@ description: Use when installing a skills bundle or reporting install drift — 
 # Skills distribution — install, marker, drift
 
 Non-binding guidance: no gate or verdict comes from this file;
-`aw-swe --help` is the authority. For verifier usage, run `aw-swe --help`.
+`aw-swe skills install --help` and `aw-swe skills status --help` are
+the authority for flags and exit codes.
 
 ## Bare install is offline and embedded
 
@@ -44,6 +45,8 @@ are not judged, and a missing/invalid marker is never clean.
 Status never writes, reinstalls, or rewrites the marker — so it
 proves only that last-install inventory, not where the payload
 came from or that any role/skill was loaded.
+
+Bundle and marker fields: `../aw-swe-schema/references/skills-marker.md`.
 
 ## Upgrading a home
 

@@ -27,7 +27,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
         .any(|arg| matches!(arg.to_str(), Some("--help" | "-h" | "help")))
         && args.len() == 1
     {
-        return Ok(crate::Command::Help);
+        return Ok(crate::Command::HelpFor(crate::usage::Section::Audit));
     }
     let mut metrics = false;
     let mut base: Option<String> = None;
@@ -424,6 +424,104 @@ mod tests {
             ],
             change_surface: ChangeSurfaceOutcome::Undefined(ChangeSurfaceUndefined::MissingUc),
         }
+    }
+
+    fn documented_fields(text: &str, heading: &str) -> Vec<String> {
+        let mut in_section = false;
+        let mut in_table = false;
+        let mut fields = Vec::new();
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("### ") {
+                let matched = rest
+                    .trim()
+                    .strip_prefix(heading)
+                    .is_some_and(|tail| tail.is_empty() || tail.starts_with([' ', '(']));
+                in_section = matched;
+                in_table = false;
+                continue;
+            }
+            if line.starts_with("## ") {
+                in_section = false;
+                continue;
+            }
+            if !in_section {
+                continue;
+            }
+            let cells: Vec<&str> = line
+                .trim()
+                .trim_matches('|')
+                .split('|')
+                .map(str::trim)
+                .collect();
+            if line.starts_with('|') && matches!(cells.first(), Some(&"Field" | &"Value")) {
+                in_table = true;
+                continue;
+            }
+            if in_table {
+                if !line.starts_with('|') {
+                    in_table = false;
+                    continue;
+                }
+                let first = cells.first().copied().unwrap_or("").trim_matches('`');
+                if !first.is_empty() && !first.chars().all(|ch| ch == '-') {
+                    fields.push(first.to_string());
+                }
+            }
+        }
+        fields.sort();
+        fields.dedup();
+        fields
+    }
+
+    fn sorted_keys(value: &serde_json::Value) -> Vec<String> {
+        let mut keys: Vec<String> = value
+            .as_object()
+            .expect("json object")
+            .keys()
+            .cloned()
+            .collect();
+        keys.sort();
+        keys
+    }
+
+    #[test]
+    fn schema_docs_audit_json_matches_reference() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../skills/aw-swe-schema/references/audit-report.md");
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
+        let json = report_json(&sample_report()).expect("json");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("parse json");
+        assert_eq!(
+            sorted_keys(&value),
+            documented_fields(&text, "AuditReport (JSON envelope)"),
+            "audit envelope keys"
+        );
+        assert_eq!(
+            sorted_keys(&value["coupling"][0]),
+            documented_fields(&text, "CouplingOutcome (observed)"),
+            "observed coupling keys"
+        );
+        assert_eq!(
+            sorted_keys(&value["coupling"][0]["modules"][0]),
+            documented_fields(&text, "ModuleCoupling"),
+            "module coupling keys"
+        );
+        assert_eq!(
+            sorted_keys(&value["coupling"][0]["top"][0]),
+            documented_fields(&text, "FileFanout"),
+            "file fanout keys"
+        );
+        assert_eq!(
+            sorted_keys(&value["coupling"][1]),
+            documented_fields(&text, "CouplingOutcome (undefined)"),
+            "undefined coupling keys"
+        );
+        assert_eq!(
+            sorted_keys(&value["change_surface"]),
+            documented_fields(&text, "ChangeSurfaceOutcome (undefined)"),
+            "undefined change surface keys"
+        );
     }
 
     #[test]

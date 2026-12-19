@@ -8,6 +8,8 @@
 
 use serde::{Serialize, Serializer};
 pub mod counters;
+#[cfg(test)]
+mod schema_docs_tests;
 pub mod seam;
 
 /// Overall outcome of a check, serialized as its numeric code.

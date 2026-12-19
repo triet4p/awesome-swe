@@ -360,6 +360,54 @@ fn validation_rejects_useless_globs_but_allows_bootstrap_manifest() {
 }
 
 #[test]
+fn validation_allows_globs_whose_literal_prefix_exists_at_base() {
+    // A glob matching nothing at base still passes when its literal
+    // prefix (segments before the first `*` segment) exists at base,
+    // symmetrically for allow and forbid.
+    let mut allow_py = manifest();
+    allow_py.allow = vec!["src/*.py".into()];
+    allow_py
+        .validate(&EXISTING)
+        .expect("src/*.py allow passes via existing src prefix");
+    let mut forbid_py = manifest();
+    forbid_py.forbid = vec!["src/*.py".into()];
+    forbid_py
+        .validate(&EXISTING)
+        .expect("src/*.py forbid passes via existing src prefix");
+    let mut nested = manifest();
+    nested.allow = vec!["src/*/gen/**".into()];
+    nested
+        .validate(&EXISTING)
+        .expect("src/*/gen/** passes via existing src prefix");
+    let with_artifacts: Vec<&str> = EXISTING
+        .iter()
+        .copied()
+        .chain(["artifacts/a.txt"])
+        .collect();
+    let mut artifacts = manifest();
+    artifacts.allow = vec!["artifacts/**".into()];
+    artifacts
+        .validate(&with_artifacts)
+        .expect("artifacts/** passes when artifacts/a.txt exists at base");
+    // No exception without an existing literal prefix, for exact
+    // paths, or for wildcard-leading patterns.
+    for pattern in ["nope/**", "src/gen/**", "src/missing.py", "**/*.py", "*.py"] {
+        let mut m = manifest();
+        m.allow = vec![pattern.into()];
+        assert!(
+            matches!(m.validate(&EXISTING), Err(ScopeError::UselessGlob(_))),
+            "{pattern} must stay useless on EXISTING"
+        );
+        let mut m = manifest();
+        m.forbid = vec![pattern.into()];
+        assert!(
+            matches!(m.validate(&EXISTING), Err(ScopeError::UselessGlob(_))),
+            "{pattern} forbid must stay useless on EXISTING"
+        );
+    }
+}
+
+#[test]
 fn glob_matching_star_double_star_and_case() {
     assert!(glob_matches("src/*.rs", "src/a.rs") && !glob_matches("src/*.rs", "src/sub/a.rs"));
     assert!(glob_matches("src/**", "src/sub/a.rs") && !glob_matches("src/**", "src"));

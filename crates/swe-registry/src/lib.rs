@@ -9,6 +9,8 @@
 
 pub mod doctor;
 pub mod record;
+#[cfg(test)]
+mod schema_docs_tests;
 
 pub use doctor::{
     ALL_VERIFIERS, CatalogSource, DEFAULT_RETIREMENT_WINDOW, DoctorOptions, DoctorProfile,

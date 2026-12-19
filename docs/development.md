@@ -441,7 +441,7 @@ home — the child's `HOME` and `USERPROFILE` both point at that
 home, so your own home and environment are never touched — from
 an empty working directory outside the checkout. It then judges
 the installed payload: exactly the checkout `skills/` tree (the
-seven folder skills and their references) is present and
+eight folder skills and their references) is present and
 recorded in the install marker, every installed file matches
 the checkout bytes with independently recomputed SHA-256
 digests, and each installed `SKILL.md` carries the required
@@ -451,7 +451,10 @@ shape (front matter whose `name` equals its folder, a concrete
 internal `references/…` pointer resolving to an installed file).
 Finally it checks a clean `skills status` reporting every
 installed file matched, hand-edits one installed file, and
-requires status to report drift for exactly that path. It
+requires status to report drift for exactly that path. Every
+domain skill (every folder except the router and the schema
+skill) must also carry at least one
+`../aw-swe-schema/references/` pointer. It
 needs only the Rust toolchain to build `aw-swe`. It exits
 with code `0` only when every case ran and matched, `1` on
 evidence mismatch, and `2` when a case could not be built or
@@ -462,6 +465,39 @@ coordinator over shared setup.
 
 ```powershell
 cargo xtask release-check skills-content
+```
+
+`cargo xtask release-check schema-docs` runs the standalone
+schema-docs suite, the anti-drift gate between the serde
+shapes, the shipped JSON schemas, the per-command help, and
+the `aw-swe-schema` references. Leg A runs the in-crate
+`schema_docs_*` tests (`cargo test --workspace schema_docs`
+runs them directly): exhaustive struct literals and
+destructuring (so an added, renamed, or removed field breaks
+compilation), serialized key sets compared exactly with the
+documented field tables in
+`skills/aw-swe-schema/references/`, enum value sets, the
+schema version constants, and the `schema/context.schema.json`
+and `schema/result.schema.json` property sets. Leg B builds
+`aw-swe` once, runs `aw-swe --help` and the fifteen
+per-command `--help` paths (each must exit 0 and print its
+own section), requires the top-level help to contain every
+lane section heading, requires every pointer named in help
+(schema references, the two JSON schemas, and
+`plugins/acme-tools`) to resolve to an existing file, and
+requires `docs/cli.md` to match fresh captures through the
+same render `cargo xtask docs cli --check` uses. It needs
+only the Rust toolchain, so it runs on the hosted
+`ubuntu-24.04` gate. Exit codes are `0` only when every leg
+ran and matched, `1` on drift, and `2` when a case could not
+be built or run. It is a standalone suite and is not part of
+the `r1`-`r6` aggregates; the hosted `aw-swe-gate` job runs
+it (with `cargo xtask docs cli --check` and
+`cargo xtask docs rules --check`) after Clippy and before
+the `r1` release check.
+
+```powershell
+cargo xtask release-check schema-docs
 ```
 
 `cargo xtask release-check change-hygiene` runs the standalone
@@ -705,12 +741,12 @@ outside the candidate.
 
 - `crates/swe-cli/` — `aw-swe` binary package (`aw-swe check`).
 - `crates/` — the other workspace crates behind the check: the Git changed-set, the built-in suppression predicate, the pinned-Ruff adapter, and the report model and formatters.
-- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check java-floor`, `cargo xtask release-check cpp-floor`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check seam`, `cargo xtask release-check skills-content`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, `cargo xtask release-check r4`, `cargo xtask release-check r5`, and `cargo xtask release-check scope-registry`).
+- `xtask/` — internal tooling binary (`cargo xtask release-check pilot`, `cargo xtask release-check pilot-policy`, `cargo xtask release-check plugin-v1`, `cargo xtask release-check java-floor`, `cargo xtask release-check cpp-floor`, `cargo xtask release-check protected-inputs`, `cargo xtask release-check python-floor`, `cargo xtask release-check rust-floor`, `cargo xtask release-check schema-description`, `cargo xtask release-check schema-docs`, `cargo xtask release-check seam`, `cargo xtask release-check skills-content`, `cargo xtask release-check skills-install`, `cargo xtask release-check r1`, `cargo xtask release-check r2`, `cargo xtask release-check r3`, `cargo xtask release-check r4`, `cargo xtask release-check r5`, and `cargo xtask release-check scope-registry`).
 - `rules/*.toml` — the embedded rule catalog: `SUP-001` (suppression), `SCP-001` (scope), `SCP-004` (seam narrowing for a declared use case), `SUP-002` (grant data validated by `doctor`), `CFG-002` (the required Ruff run is attributed to the pinned version in `tools/ruff.lock`), `DEP-004` (the advisory file-budget ratchet), `DEP-001` (new import cycles in the declared Python graph), `TST-006` (declared stage mapped to its workflow job with positive collection), and `SUP-003` (stale inline `# noqa: F401` under the base Ruff pin), and `DOC-005` (non-empty descriptions on the required fields of schema exports registered in the base policy).
 - `tools/ruff.lock` — the single pinned Ruff version read by the adapter as `RUFF_VERSION`.
 - `tools/ruff-fixture.lock` — the test-only counter-proof Ruff version installed by CI for the release-check pin cases; never embedded in the product.
 - `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
-- `skills/` — the seven default folder skills (nine files with references) embedded in the binary for `aw-swe skills install`.
+- `skills/` — the eight default folder skills (twenty-five files with references, including `aw-swe-schema`) embedded in the binary for `aw-swe skills install`.
 - `plugins/acme-tools/` — the sample protocol-1 plugin (with the frozen `template-v1/` replay plugin), exercised by `aw-swe plugin test` and committed into fixture repositories under `.swe/plugins/acme-tools/` for protected checks.

@@ -133,7 +133,13 @@ mod tests {
         );
         assert_eq!(
             crate::parse(&args(&["scope", "seam", "--help"])),
-            Ok(crate::Command::Help)
+            Ok(crate::Command::HelpFor(crate::usage::Section::ScopeSeam))
+        );
+        assert_eq!(
+            crate::parse(&args(&["scope", "seam", "derive", "--help"])),
+            Ok(crate::Command::HelpFor(
+                crate::usage::Section::ScopeSeamDerive
+            ))
         );
         for invocation in [
             args(&["scope", "seam"]),

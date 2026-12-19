@@ -15,7 +15,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
         Some("test") => {
             let rest = &args[1..];
             if rest.len() == 1 && matches!(rest[0].to_str(), Some("--help" | "-h" | "help")) {
-                return Ok(crate::Command::Help);
+                return Ok(crate::Command::HelpFor(crate::usage::Section::PluginTest));
             }
             if rest.len() != 1 {
                 return Err("`plugin test` expects exactly one <dir> argument".to_string());
@@ -24,7 +24,9 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
                 dir: PathBuf::from(&rest[0]),
             }))
         }
-        Some("--help" | "-h" | "help") if args.len() == 1 => Ok(crate::Command::Help),
+        Some("--help" | "-h" | "help") if args.len() == 1 => {
+            Ok(crate::Command::HelpFor(crate::usage::Section::Plugin))
+        }
         _ => Err(format!(
             "unknown plugin command `{}`; expected `plugin test <dir>`",
             subcommand.to_string_lossy()
@@ -79,7 +81,13 @@ mod tests {
 
     #[test]
     fn plugin_help_is_help() {
-        assert_eq!(parse(&args(&["--help"])), Ok(crate::Command::Help));
-        assert_eq!(parse(&args(&["test", "--help"])), Ok(crate::Command::Help));
+        assert_eq!(
+            parse(&args(&["--help"])),
+            Ok(crate::Command::HelpFor(crate::usage::Section::Plugin))
+        );
+        assert_eq!(
+            parse(&args(&["test", "--help"])),
+            Ok(crate::Command::HelpFor(crate::usage::Section::PluginTest))
+        );
     }
 }

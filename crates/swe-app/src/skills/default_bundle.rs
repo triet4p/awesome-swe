@@ -9,7 +9,7 @@
 
 use super::{Bundle, BundleFile};
 
-const DEFAULT_FILES: [(&str, &str); 9] = [
+const DEFAULT_FILES: [(&str, &str); 25] = [
     (
         "aw-swe-catalog/SKILL.md",
         include_str!("../../../../skills/aw-swe-catalog/SKILL.md"),
@@ -37,6 +37,70 @@ const DEFAULT_FILES: [(&str, &str); 9] = [
     (
         "aw-swe-receipt/references/phases.md",
         include_str!("../../../../skills/aw-swe-receipt/references/phases.md"),
+    ),
+    (
+        "aw-swe-schema/SKILL.md",
+        include_str!("../../../../skills/aw-swe-schema/SKILL.md"),
+    ),
+    (
+        "aw-swe-schema/references/audit-report.md",
+        include_str!("../../../../skills/aw-swe-schema/references/audit-report.md"),
+    ),
+    (
+        "aw-swe-schema/references/check-report.md",
+        include_str!("../../../../skills/aw-swe-schema/references/check-report.md"),
+    ),
+    (
+        "aw-swe-schema/references/doctor-counters.md",
+        include_str!("../../../../skills/aw-swe-schema/references/doctor-counters.md"),
+    ),
+    (
+        "aw-swe-schema/references/exceptions.md",
+        include_str!("../../../../skills/aw-swe-schema/references/exceptions.md"),
+    ),
+    (
+        "aw-swe-schema/references/plugin-context.md",
+        include_str!("../../../../skills/aw-swe-schema/references/plugin-context.md"),
+    ),
+    (
+        "aw-swe-schema/references/plugin-manifest.md",
+        include_str!("../../../../skills/aw-swe-schema/references/plugin-manifest.md"),
+    ),
+    (
+        "aw-swe-schema/references/plugin-result.md",
+        include_str!("../../../../skills/aw-swe-schema/references/plugin-result.md"),
+    ),
+    (
+        "aw-swe-schema/references/policy.md",
+        include_str!("../../../../skills/aw-swe-schema/references/policy.md"),
+    ),
+    (
+        "aw-swe-schema/references/receipt-context.md",
+        include_str!("../../../../skills/aw-swe-schema/references/receipt-context.md"),
+    ),
+    (
+        "aw-swe-schema/references/receipt.md",
+        include_str!("../../../../skills/aw-swe-schema/references/receipt.md"),
+    ),
+    (
+        "aw-swe-schema/references/review-records.md",
+        include_str!("../../../../skills/aw-swe-schema/references/review-records.md"),
+    ),
+    (
+        "aw-swe-schema/references/rule-record.md",
+        include_str!("../../../../skills/aw-swe-schema/references/rule-record.md"),
+    ),
+    (
+        "aw-swe-schema/references/scope-manifest.md",
+        include_str!("../../../../skills/aw-swe-schema/references/scope-manifest.md"),
+    ),
+    (
+        "aw-swe-schema/references/seam.md",
+        include_str!("../../../../skills/aw-swe-schema/references/seam.md"),
+    ),
+    (
+        "aw-swe-schema/references/skills-marker.md",
+        include_str!("../../../../skills/aw-swe-schema/references/skills-marker.md"),
     ),
     (
         "aw-swe-scope/SKILL.md",

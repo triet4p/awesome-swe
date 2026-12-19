@@ -12,8 +12,14 @@
 //! `SKILL.md` carries the required shape — front matter whose
 //! `name` equals its folder, a `Use when …` description, a body
 //! within its line cap (router 30, domain skills 60), and every
-//! internal `references/…` pointer resolving to an installed
-//! file. A clean `skills status` is checked against those
+//! internal `references/…` pointer — same-skill or cross-skill
+//! (`../<skill>/…`) — resolving inside the installed skills
+//! root to an installed file, plus the `aw-swe-schema`
+//! reference-map coverage check (map targets exactly the files
+//! under its `references/`) and a check that every domain flow
+//! skill (every folder except the router and the schema skill)
+//! carries at least one `../aw-swe-schema/references/` pointer.
+//! A clean `skills status` is checked against those
 //! hashes, then one installed file is hand-edited and status
 //! must report drift for exactly that path.
 //!
@@ -53,6 +59,10 @@ const ROUTER_MAX_BODY_LINES: usize = 30;
 /// Maximum skill body lines after the front matter, per domain
 /// skill.
 const MAX_BODY_LINES: usize = 60;
+
+/// The schema skill folder whose `SKILL.md` reference map must
+/// cover exactly the files under its `references/`.
+const SCHEMA_SKILL: &str = "aw-swe-schema";
 
 /// Run the gate suite; see the module docs for exit codes.
 pub fn run() -> i32 {
@@ -369,34 +379,164 @@ fn check_shape(suite: &mut Suite, dest: &Path, rel_path: &str, text: &str) {
         body_ok,
         "no parseable front matter or body over budget",
     );
-    let skill_dir = dest_path(dest, folder);
-    for target in reference_targets(text) {
-        let resolved = dest_path(&skill_dir, &target);
+    for target in skill_pointers(text) {
+        match resolve_pointer(folder, &target) {
+            Some(resolved) => {
+                let resolved_path = dest_path(dest, &resolved);
+                suite.check(
+                    &format!("content: {rel_path}: internal reference `{target}` resolves"),
+                    resolved_path.is_file(),
+                    &format!("{} does not exist", resolved_path.display()),
+                );
+            }
+            None => suite.check(
+                &format!("content: {rel_path}: internal reference `{target}` resolves"),
+                false,
+                &format!("pointer `{target}` escapes the installed skills root"),
+            ),
+        }
+    }
+    if folder == SCHEMA_SKILL {
+        check_reference_map(suite, dest, rel_path, text);
+    }
+    if folder != ROUTER_SKILL && folder != SCHEMA_SKILL {
         suite.check(
-            &format!("content: {rel_path}: internal reference `{target}` resolves"),
-            resolved.is_file(),
-            &format!("{} does not exist", resolved.display()),
+            &format!("content: {rel_path}: domain skill points at the aw-swe-schema references"),
+            has_schema_reference_pointer(text),
+            "no `../aw-swe-schema/references/…` pointer in this domain skill",
         );
     }
 }
 
-/// Every `references/<file>.md` pointer named in the text, in
-/// order of first appearance, without duplicates.
-fn reference_targets(text: &str) -> Vec<String> {
-    let mut targets: Vec<String> = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("references/") {
-        let tail = &rest[start..];
-        let end = tail
-            .find(|ch: char| !(ch.is_alphanumeric() || matches!(ch, '/' | '-' | '_' | '.')))
-            .unwrap_or(tail.len());
-        let target = &tail[..end];
-        if target.ends_with(".md") && !targets.iter().any(|seen| seen == target) {
-            targets.push(target.to_string());
+/// Whether the text carries at least one cross-skill pointer
+/// into the schema references (`../aw-swe-schema/references/…`).
+fn has_schema_reference_pointer(text: &str) -> bool {
+    skill_pointers(text)
+        .iter()
+        .any(|pointer| pointer.starts_with("../aw-swe-schema/references/"))
+}
+
+/// The `aw-swe-schema` reference-map coverage check: the set of
+/// `references/…` targets named in its map must equal the set
+/// of files actually installed under its `references/` — no
+/// orphan file left off the map, no map target without a file.
+fn check_reference_map(suite: &mut Suite, dest: &Path, rel_path: &str, text: &str) {
+    let refs_dir = dest_path(dest, &format!("{SCHEMA_SKILL}/references"));
+    let entries = match fs::read_dir(&refs_dir) {
+        Ok(entries) => entries,
+        Err(err) => {
+            suite.check(
+                &format!("content: {rel_path}: reference map matches installed references"),
+                false,
+                &format!("could not list {}: {err}", refs_dir.display()),
+            );
+            return;
         }
-        rest = &tail[end.max(1)..];
+    };
+    let mut actual: Vec<String> = Vec::new();
+    for entry in entries.flatten() {
+        if entry.path().is_file() {
+            actual.push(format!(
+                "references/{}",
+                entry.file_name().to_string_lossy()
+            ));
+        }
     }
-    targets
+    actual.sort();
+    let prefix = format!("{SCHEMA_SKILL}/");
+    let map_targets: Vec<String> = skill_pointers(text)
+        .iter()
+        .filter_map(|pointer| resolve_pointer(SCHEMA_SKILL, pointer))
+        .filter_map(|resolved| resolved.strip_prefix(&prefix).map(str::to_string))
+        .filter(|resolved| resolved.starts_with("references/"))
+        .collect();
+    match reference_map_coverage(&map_targets, &actual) {
+        Ok(()) => suite.check(
+            &format!("content: {rel_path}: reference map matches installed references"),
+            true,
+            "",
+        ),
+        Err(detail) => suite.check(
+            &format!("content: {rel_path}: reference map matches installed references"),
+            false,
+            &detail,
+        ),
+    }
+}
+
+/// Every skill-relative pointer named in the text, in order of
+/// first appearance, without duplicates: same-skill
+/// `references/<file>.md` and cross-skill
+/// `../<skill>/references/<file>.md` / `../<skill>/SKILL.md`.
+fn skill_pointers(text: &str) -> Vec<String> {
+    fn is_path_char(ch: char) -> bool {
+        ch.is_alphanumeric() || matches!(ch, '/' | '-' | '_' | '.')
+    }
+    let mut pointers: Vec<String> = Vec::new();
+    let mut token = String::new();
+    for ch in text.chars().chain([' ']) {
+        if is_path_char(ch) {
+            token.push(ch);
+            continue;
+        }
+        let candidate = token.trim_end_matches('.');
+        let is_pointer = candidate.ends_with(".md")
+            && (candidate.starts_with("references/") || candidate.starts_with("../"));
+        if is_pointer && !pointers.iter().any(|seen| seen == candidate) {
+            pointers.push(candidate.to_string());
+        }
+        token.clear();
+    }
+    pointers
+}
+
+/// Resolve a skill-relative pointer against its skill folder,
+/// returning the normalized path relative to the installed
+/// skills root. `..` segments pop one folder level; a pointer
+/// that would escape the root, or is absolute or malformed,
+/// returns `None`.
+fn resolve_pointer(skill_folder: &str, pointer: &str) -> Option<String> {
+    if pointer.starts_with('/') || pointer.contains('\\') || pointer.contains(':') {
+        return None;
+    }
+    let mut parts: Vec<&str> = vec![skill_folder];
+    for part in pointer.split('/') {
+        match part {
+            "" => return None,
+            "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            segment => parts.push(segment),
+        }
+    }
+    if parts.len() < 2 {
+        return None;
+    }
+    // A cross-skill hop must land in a sibling skill, and a
+    // same-skill pointer must stay under its own folder: both
+    // are exactly the normalized join, so only the escape
+    // above (or a bare folder) can fail here.
+    Some(parts.join("/"))
+}
+
+/// Compare a reference map's targets with the files actually
+/// present, both as `references/<file>` strings. `Ok` only
+/// when the sets are equal; otherwise the error names files
+/// missing from the map and map targets with no file.
+fn reference_map_coverage(map_targets: &[String], actual_files: &[String]) -> Result<(), String> {
+    let map: std::collections::BTreeSet<&str> = map_targets.iter().map(String::as_str).collect();
+    let actual: std::collections::BTreeSet<&str> =
+        actual_files.iter().map(String::as_str).collect();
+    if map == actual {
+        return Ok(());
+    }
+    let missing_from_map: Vec<&str> = actual.difference(&map).copied().collect();
+    let without_file: Vec<&str> = map.difference(&actual).copied().collect();
+    Err(format!(
+        "reference map mismatch: files missing from map {missing_from_map:?}; \
+         map targets with no file {without_file:?}"
+    ))
 }
 
 /// The lines between the opening and closing front-matter
@@ -410,4 +550,88 @@ fn front_matter<'a>(lines: &[&'a str]) -> Option<Vec<&'a str>> {
         .position(|line| line.trim() == "---")
         .map(|index| index + 1)?;
     Some(lines[1..closing].to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cross_skill_pointers_resolve_from_the_installed_root() {
+        let text = "See `../aw-swe-check/references/protected-inputs.md` and \
+                    `../aw-swe-schema/SKILL.md`, plus `references/seam.md` here.";
+        let pointers = skill_pointers(text);
+        assert_eq!(
+            pointers,
+            [
+                "../aw-swe-check/references/protected-inputs.md",
+                "../aw-swe-schema/SKILL.md",
+                "references/seam.md",
+            ]
+        );
+        assert_eq!(
+            resolve_pointer("aw-swe-schema", &pointers[0]).as_deref(),
+            Some("aw-swe-check/references/protected-inputs.md")
+        );
+        assert_eq!(
+            resolve_pointer("aw-swe-check", &pointers[1]).as_deref(),
+            Some("aw-swe-schema/SKILL.md")
+        );
+        assert_eq!(
+            resolve_pointer("aw-swe-schema", &pointers[2]).as_deref(),
+            Some("aw-swe-schema/references/seam.md")
+        );
+    }
+
+    #[test]
+    fn pointers_escaping_the_skills_root_are_rejected() {
+        assert_eq!(resolve_pointer("aw-swe-schema", "../../CHANGELOG.md"), None);
+        assert_eq!(
+            resolve_pointer("aw-swe-schema", "../aw-swe-check/../../etc/passwd.md"),
+            None
+        );
+        assert_eq!(resolve_pointer("aw-swe-schema", "/etc/passwd.md"), None);
+        assert_eq!(
+            skill_pointers("Escape `../../outside.md` here."),
+            ["../../outside.md"]
+        );
+    }
+
+    #[test]
+    fn domain_pointer_check_requires_a_references_pointer() {
+        assert!(has_schema_reference_pointer(
+            "See `../aw-swe-schema/references/seam.md` here."
+        ));
+        // A same-skill pointer alone does not count.
+        assert!(!has_schema_reference_pointer(
+            "See `references/seam.md` here."
+        ));
+        // Pointing at the schema skill itself is not a reference pointer.
+        assert!(!has_schema_reference_pointer(
+            "See `../aw-swe-schema/SKILL.md` here."
+        ));
+        assert!(!has_schema_reference_pointer("No pointers at all."));
+    }
+
+    #[test]
+    fn reference_map_must_match_the_actual_reference_files() {
+        let actual = vec![
+            "references/seam.md".to_string(),
+            "references/policy.md".to_string(),
+        ];
+        let exact_reversed = vec![
+            "references/policy.md".to_string(),
+            "references/seam.md".to_string(),
+        ];
+        assert!(reference_map_coverage(&exact_reversed, &actual).is_ok());
+        // A file left off the map (orphan) fails.
+        let missing_one = vec!["references/seam.md".to_string()];
+        let err = reference_map_coverage(&missing_one, &actual).expect_err("expect mismatch");
+        assert!(err.contains("references/policy.md"), "{err}");
+        // A map target with no file behind it fails.
+        let mut extra = actual.clone();
+        extra.push("references/gone.md".to_string());
+        let err = reference_map_coverage(&extra, &actual).expect_err("expect mismatch");
+        assert!(err.contains("references/gone.md"), "{err}");
+    }
 }

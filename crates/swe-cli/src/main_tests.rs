@@ -379,16 +379,248 @@ fn version_is_a_command_and_renders_the_package_version() {
         version_string(),
         format!("aw-swe {}", env!("CARGO_PKG_VERSION"))
     );
-    assert!(USAGE.contains("aw-swe --version"));
-    assert!(USAGE.contains("aw-swe -V"));
+    let usage = usage::full_usage();
+    assert!(usage.contains("aw-swe --version"));
+    assert!(usage.contains("aw-swe -V"));
 }
 
 #[test]
 fn help_is_a_command() {
     assert_eq!(parse(&args(&["--help"])), Ok(Command::Help));
-    assert!(USAGE.contains("scope init"));
-    assert!(USAGE.contains("scope seam derive"));
-    assert!(USAGE.contains("--scope-ref"));
-    assert!(USAGE.contains("--plan <path>"));
-    assert!(USAGE.contains("Exit codes"));
+    let usage = usage::full_usage();
+    assert!(usage.contains("scope init"));
+    assert!(usage.contains("scope seam derive"));
+    assert!(usage.contains("--scope-ref"));
+    assert!(usage.contains("--plan <path>"));
+    assert!(usage.contains("Exit codes"));
+}
+
+#[test]
+fn lane_help_prints_only_its_own_section() {
+    struct Case {
+        path: &'static [&'static str],
+        section: usage::Section,
+        headings: &'static [&'static str],
+        flag: &'static str,
+        exit_marker: &'static str,
+    }
+    let cases = [
+        Case {
+            path: &["check"],
+            section: usage::Section::Check,
+            headings: &["check:"],
+            flag: "--changed <base>",
+            exit_marker: "0 pass, 1 a required run completed",
+        },
+        Case {
+            path: &["scope"],
+            section: usage::Section::Scope,
+            headings: &["scope init:", "scope check:", "scope seam derive:"],
+            flag: "--plan <path>",
+            exit_marker: "0 created, 2 not created",
+        },
+        Case {
+            path: &["scope", "init"],
+            section: usage::Section::ScopeInit,
+            headings: &["scope init:"],
+            flag: "--plan <path>",
+            exit_marker: "0 created, 2 not created",
+        },
+        Case {
+            path: &["scope", "check"],
+            section: usage::Section::ScopeCheck,
+            headings: &["scope check:"],
+            flag: "Standalone scope check never runs Ruff.",
+            exit_marker: "0 pass, 1 a required run completed",
+        },
+        Case {
+            path: &["scope", "seam"],
+            section: usage::Section::ScopeSeam,
+            headings: &["scope seam derive:"],
+            flag: "--from <base>..<head>",
+            exit_marker: "0 draft created, 2 not created",
+        },
+        Case {
+            path: &["scope", "seam", "derive"],
+            section: usage::Section::ScopeSeamDerive,
+            headings: &["scope seam derive:"],
+            flag: "--from <base>..<head>",
+            exit_marker: "0 draft created, 2 not created",
+        },
+        Case {
+            path: &["doctor"],
+            section: usage::Section::Doctor,
+            headings: &["doctor:"],
+            flag: "--catalog <root>",
+            exit_marker: "0 only notes/warnings",
+        },
+        Case {
+            path: &["audit"],
+            section: usage::Section::Audit,
+            headings: &["audit:"],
+            flag: "--metrics",
+            exit_marker: "0 metrics reported",
+        },
+        Case {
+            path: &["plugin"],
+            section: usage::Section::Plugin,
+            headings: &["plugin test:"],
+            flag: "trusted local code",
+            exit_marker: "0 valid, 1 the plugin failed",
+        },
+        Case {
+            path: &["plugin", "test"],
+            section: usage::Section::PluginTest,
+            headings: &["plugin test:"],
+            flag: "trusted local code",
+            exit_marker: "0 valid, 1 the plugin failed",
+        },
+        Case {
+            path: &["skills"],
+            section: usage::Section::Skills,
+            headings: &["skills install:", "skills status:"],
+            flag: "--source <dir>",
+            exit_marker: "0 installed, 2 not installed",
+        },
+        Case {
+            path: &["skills", "install"],
+            section: usage::Section::SkillsInstall,
+            headings: &["skills install:"],
+            flag: "--source <dir>",
+            exit_marker: "0 installed, 2 not installed",
+        },
+        Case {
+            path: &["skills", "status"],
+            section: usage::Section::SkillsStatus,
+            headings: &["skills status:"],
+            flag: ".aw-swe-skills.json marker",
+            exit_marker: "0 clean (every marker-listed file matches)",
+        },
+        Case {
+            path: &["receipt"],
+            section: usage::Section::Receipt,
+            headings: &["receipt capture:", "receipt verify:"],
+            flag: "--view <view>",
+            exit_marker: "0 receipt printed, 2 incomplete",
+        },
+        Case {
+            path: &["receipt", "capture"],
+            section: usage::Section::ReceiptCapture,
+            headings: &["receipt capture:"],
+            flag: "--view <view>",
+            exit_marker: "0 receipt printed, 2 incomplete",
+        },
+        Case {
+            path: &["receipt", "verify"],
+            section: usage::Section::ReceiptVerify,
+            headings: &["receipt verify:"],
+            flag: "--phase <phase>",
+            exit_marker: "0 candidate matches (pass)",
+        },
+    ];
+    const ALL_HEADINGS: &[&str] = &[
+        "check:",
+        "scope init:",
+        "scope check:",
+        "scope seam derive:",
+        "doctor:",
+        "audit:",
+        "plugin test:",
+        "skills install:",
+        "skills status:",
+        "receipt capture:",
+        "receipt verify:",
+    ];
+    fn has_heading(text: &str, heading: &str) -> bool {
+        text.lines().any(|line| line == heading)
+    }
+    fn aw_swe_binary() -> std::path::PathBuf {
+        let exe = std::env::current_exe().expect("current test executable");
+        for ancestor in exe.ancestors() {
+            let mut binary = ancestor.join("aw-swe");
+            if let Some(extension) = exe.extension() {
+                binary.set_extension(extension);
+            }
+            if binary.is_file() {
+                return binary;
+            }
+        }
+        panic!("aw-swe binary not found beside test executable {exe:?}");
+    }
+    for case in &cases {
+        for token in ["--help", "-h", "help"] {
+            let mut argv: Vec<&str> = case.path.to_vec();
+            argv.push(token);
+            assert_eq!(
+                parse(&args(&argv)),
+                Ok(Command::HelpFor(case.section)),
+                "{argv:?}"
+            );
+            let text = usage::help_for(case.section);
+            for heading in case.headings {
+                assert!(has_heading(&text, heading), "{argv:?} missing {heading}");
+            }
+            for heading in ALL_HEADINGS {
+                if !case.headings.contains(heading) {
+                    assert!(
+                        !has_heading(&text, heading),
+                        "{argv:?} unexpectedly contains {heading}"
+                    );
+                }
+            }
+            assert!(text.contains(case.flag), "{argv:?} missing {}", case.flag);
+            assert!(text.contains("Exit codes:"), "{argv:?} missing Exit codes:");
+            assert!(
+                text.contains(case.exit_marker),
+                "{argv:?} missing exit marker {}",
+                case.exit_marker
+            );
+            let output = std::process::Command::new(aw_swe_binary())
+                .args(&argv)
+                .output()
+                .expect("run aw-swe");
+            assert_eq!(
+                output.status.code(),
+                Some(0),
+                "{argv:?} status {:?}",
+                output.status
+            );
+            let stdout = String::from_utf8(output.stdout).expect("utf8 stdout");
+            assert!(output.stderr.is_empty(), "{argv:?} stderr not empty");
+            for heading in case.headings {
+                assert!(has_heading(&stdout, heading), "{argv:?} missing {heading}");
+            }
+            assert!(stdout.contains(case.flag), "{argv:?} missing {}", case.flag);
+        }
+    }
+    // Top-level help still prints the full usage text.
+    for token in ["--help", "-h", "help"] {
+        assert_eq!(parse(&args(&[token])), Ok(Command::Help));
+        let output = std::process::Command::new(aw_swe_binary())
+            .arg(token)
+            .output()
+            .expect("run aw-swe");
+        assert_eq!(output.status.code(), Some(0), "{token} status");
+        let stdout = String::from_utf8(output.stdout).expect("utf8 stdout");
+        assert_eq!(stdout, format!("{}\n", usage::full_usage()));
+        for heading in ALL_HEADINGS {
+            assert!(has_heading(&stdout, heading), "{token} missing {heading}");
+        }
+        assert!(
+            stdout.contains("Exit codes:"),
+            "{token} missing Exit codes:"
+        );
+    }
+    // A help token with extra arguments stays a usage error.
+    for argv in [
+        vec!["--help", "extra"],
+        vec!["check", "--help", "extra"],
+        vec!["doctor", "--help", "extra"],
+        vec!["audit", "--help", "extra"],
+        vec!["plugin", "test", "--help", "extra"],
+        vec!["scope", "seam", "derive", "--help", "extra"],
+        vec!["receipt", "verify", "--help", "extra"],
+    ] {
+        assert!(parse(&args(&argv)).is_err(), "{argv:?} must be rejected");
+    }
 }

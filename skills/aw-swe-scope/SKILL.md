@@ -6,7 +6,8 @@ description: Use when creating a scope manifest a later check can trust, or judg
 # aw-swe scope — approved manifest, then judgement
 
 Non-binding guidance: no gate or verdict comes from this file;
-`aw-swe --help` is the authority. For verifier usage, run `aw-swe --help`.
+`aw-swe scope init --help`, `aw-swe scope check --help`, and
+`aw-swe scope seam derive --help` are the authority for flags/exits.
 
 ## Order: init -> approve -> check
 
@@ -24,11 +25,15 @@ Non-binding guidance: no gate or verdict comes from this file;
 ```sh
 aw-swe scope init --task <id> --base "$base" --plan <path> --section <heading> --allow <glob> --forbid <glob>
 aw-swe scope check --task <id> --scope-ref <approved-oid> --head "$H" --json; echo "exit=$?"
+aw-swe scope seam derive --uc <slug> --from "$B..$H"
 ```
 
 A candidate that edits its own copy of the manifest grants itself
 nothing. A stale manifest (e.g. its hashed plan section changed) is
 incomplete, not a pass.
+
+Manifest and seam fields: `../aw-swe-schema/references/scope-manifest.md`,
+`../aw-swe-schema/references/seam.md`.
 
 ## Seam drafts are not approvals
 

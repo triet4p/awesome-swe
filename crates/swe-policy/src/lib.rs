@@ -9,4 +9,6 @@ pub mod protected_inputs;
 pub mod python_floor;
 pub mod rust_floor;
 pub mod schema_description;
+#[cfg(test)]
+mod schema_docs_tests;
 pub mod scope;

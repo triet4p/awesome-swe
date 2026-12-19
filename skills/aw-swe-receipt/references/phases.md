@@ -4,6 +4,10 @@ Non-binding guidance; `aw-swe --help` is the authority. Run the
 phases in order; each phase binds to the same frozen candidate
 digest, so a later phase never re-freezes a newer snapshot.
 
+Field tables: `../aw-swe-schema/references/receipt-context.md`,
+`../aw-swe-schema/references/receipt.md`, and
+`../aw-swe-schema/references/review-records.md`.
+
 ## candidate
 
 - Inputs: fresh approved context + frozen receipt.

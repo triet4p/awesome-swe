@@ -1,8 +1,33 @@
-//! The full `aw-swe` usage text, printed for `--help` and on
-//! usage errors. Kept in its own module so the entry point stays
+//! The full `aw-swe` usage text, printed for top-level `--help` and
+//! on usage errors, plus the per-lane sections printed for
+//! `<lane> --help`. The full text is composed from the same section
+//! constants the lane texts are built from, so the two can never
+//! drift apart. Kept in its own module so the entry point stays
 //! small.
 
-pub(crate) const USAGE: &str = "\
+/// A help target: one lane or subcommand path whose `--help` prints
+/// that lane's own section (a parent path prints its child sections).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Section {
+    Check,
+    Scope,
+    ScopeInit,
+    ScopeCheck,
+    ScopeSeam,
+    ScopeSeamDerive,
+    Doctor,
+    Audit,
+    Plugin,
+    PluginTest,
+    Skills,
+    SkillsInstall,
+    SkillsStatus,
+    Receipt,
+    ReceiptCapture,
+    ReceiptVerify,
+}
+
+const HEADER: &str = "\
 Usage: aw-swe <command> [options]
 
 Commands:
@@ -31,8 +56,17 @@ Commands:
   aw-swe --help
   aw-swe --version
   aw-swe -V
+";
 
+const CHECK: &str = "\
 check:
+  Use when verifying a committed change before it lands (base..head), judging an approved scope,
+  or judging protected inputs. Prerequisites: the base snapshot must carry the catalog — each
+  active rule needs its rules/<ID>.toml at the base; a rule missing at the base is incomplete
+  (exit 2), never silently dropped. Bindings and the Ruff pin are read at the base, never the head.
+  Schema: skills/aw-swe-schema/references/check-report.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe check --changed <base> --json
   --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
   --head <head>             Head rev to check.
   --scope-task <task>       Approved scope task id. Must be given together with --scope-ref.
@@ -41,47 +75,83 @@ check:
   --protected-inputs      Judge the exact full base/head commit pair: bindings and the Ruff pin are read at the base, the checks
                             run over the head snapshot, and each changed protected input is a CFG-001 finding. Requires --head,
                             and both --changed and --head must be full commit OIDs (40 or 64 hex digits); refs and short forms are
-                            not accepted. Without this flag, check behaves exactly as before. Plugins declared at the base also
+                            rejected with exit 2. Without this flag, check behaves exactly as before. Plugins declared at the base also
                             run under their declared timeouts; see plugin test below.
   --protected-review-stdin Read one JSON review record from stdin. Requires --protected-inputs; given alone it is a usage error. An
                             approved protected change stays visible as an advisory CFG-001 finding and never waives other findings;
                             unreadable review bytes exit 2.
   --json                    Print the report as JSON (including per-rule counters).
+";
 
+const SCOPE_INIT: &str = "\
 scope init:
-  Creates .swe/scope/<task>.toml in the worktree and never overwrites an existing manifest (a repeated call exits 2). Commit the
+  Use when creating the approved scope manifest a later check will be judged against. Creates
+  .swe/scope/<task>.toml in the worktree and never overwrites an existing manifest (a repeated call exits 2). Commit the
   result to create the approved ref that later checks are judged against.
+  Schema: skills/aw-swe-schema/references/scope-manifest.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe scope init --task <id> --base <ref> --plan <path> --section <heading> --allow <glob> --forbid <glob>
   --task <id>               Scope task id (one safe ASCII component).
   --base <ref>              Base rev; resolved to a full commit OID and stored.
   --plan <path>             Repository-relative plan path, read at the base.
   --section <heading>       The unique plan heading whose bytes are hashed into the manifest (plan_hash); later edits make scope stale.
-  --allow <glob>...         Repeatable. Each glob must match a path existing at base.
-                            The literal manifest path is added automatically.
-  --forbid <glob>...        Repeatable, at least one required. Each glob must
-                            match a path existing at base; forbid wins over allow.
+  --allow <glob>...         Repeatable. Base-existence rule: each glob must match a path existing at base, unless it
+                            qualifies for the literal-prefix exception — the glob has a wildcard-bearing segment and
+                            its static literal prefix (the non-empty segments before the first wildcard segment) exists
+                            at base as a path or directory containing at least one base path, e.g. artifacts/** when
+                            artifacts exists at base, or src/*.py when src/a.rs exists at base. The literal manifest
+                            path is added automatically.
+  --forbid <glob>...        Repeatable, at least one required. The same base-existence and literal-prefix rules apply
+                            to forbid globs; forbid wins over allow. Exact paths with no wildcard and wildcard-leading
+                            globs (e.g. **/*.py, *.py) get no literal-prefix exception and must match a path existing
+                            at base.
+
   --criterion <id>...       Repeatable, optional criterion ids stored in the manifest.
   --uc <slug>               Optional use-case slug requiring a seam predicate.
+";
 
+const SCOPE_CHECK: &str = "\
 scope check:
+  Use when judging a candidate head against an approved scope manifest (and its seam, when the
+  manifest declares a use case). The manifest and seam are read at --scope-ref, never from the
+  candidate. Standalone scope check never runs Ruff.
+  Schema: skills/aw-swe-schema/references/scope-manifest.md and
+  skills/aw-swe-schema/references/seam.md (repo paths; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe scope check --task <id> --scope-ref <approved-oid> --json
   --task <id>               Scope task id whose manifest should be judged.
   --scope-ref <approved-oid> Approved manifest commit OID (see check --scope-ref).
   --head <head>             Head rev to judge (default HEAD).
   --json                    Print the report as JSON (including per-rule counters).
-  Standalone scope check never runs Ruff.
+";
 
+const SCOPE_SEAM_DERIVE: &str = "\
 scope seam derive:
-  Derives a seam draft from the exact two-dot --from range into
+  Use when drafting a seam for a use case from a known diff, before an approver tightens and
+  commits it. Derives a seam draft from the exact two-dot --from range into
   .swe/seams/<uc>.toml (created new, never overwritten): fewer than three
   files in a directory stay exact, three or more collapse to dir/**, and
   derived_from records the endpoint OIDs. It grants no approval: tighten
   and commit it before it can be read as an approved seam.
+  Schema: skills/aw-swe-schema/references/seam.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe scope seam derive --uc <slug> --from <base>..<head>
   --uc <slug>               Use-case slug the draft seam belongs to.
   --from <base>..<head>     Exact two-dot range, e.g. main..HEAD.
+";
 
+const DOCTOR: &str = "\
 doctor:
-  Lints a catalog snapshot (default: the current directory as product root, holding rules/ and fixtures/), replays every active rule's
+  Use when linting a rule catalog before shipping it, or after editing rules/fixtures, to catch
+  catalog errors and fixture regressions locally. Lints a catalog snapshot (default: the current directory as product root, holding rules/ and fixtures/), replays every active rule's
   red/green fixtures through the same bindings as check, and reports diagnostics. The default profile judges only the default-verifier
   records and never acquires Python floor tools. The snapshot is only read, never modified.
+  Prerequisites: the catalog/base snapshot must use the rules/ and fixtures/ layout — rules/<ID>.toml
+  records under rules/, each rule's red/green fixture trees under fixtures/.
+  Schema: skills/aw-swe-schema/references/doctor-counters.md,
+  skills/aw-swe-schema/references/exceptions.md, and skills/aw-swe-schema/references/policy.md
+  (repo paths; installed under ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe doctor --json
   --catalog <root>          Product root to lint and replay (default: current directory).
   --previous-catalog <root> Previous product root; lifecycle transitions from
                             it to the current catalog are validated.
@@ -97,9 +167,12 @@ doctor:
                             instead of replaying fixtures. Requires --changed.
   --changed <base>          Base rev for --coverage; bindings are read there.
   --head <head>             Head rev for --coverage (default HEAD).
+";
 
+const AUDIT: &str = "\
 audit:
-  Report-only metrics over the declared facts, with no finding, counter, or verdict: module coupling
+  Use when you want report-only coupling/change-surface metrics over a base..head pair, without
+  gating anything. Report-only metrics over the declared facts, with no finding, counter, or verdict: module coupling
   (ca = distinct outside source nodes with a direct edge in, ce = distinct outside target nodes directly
   depended on, fan_in = ca, instability I = ce/(ca+ce)) and file fan-out (distinct direct targets per
   source file, as a histogram and a top-20 ranking) from the graph bound at the base and built at the
@@ -118,21 +191,45 @@ audit:
                           seam are read there, never from the candidate. The resolved --changed base
                           must match the manifest base, otherwise exit 2.
   --json                    Print the metrics as JSON, with each metric marked observed or undefined.
+  Schema: skills/aw-swe-schema/references/audit-report.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe audit --metrics --changed <base> --json
+";
 
+const PLUGIN_TEST: &str = "\
 plugin test:
-  Runs the plugin at <dir> as trusted local code on fixture-local scenarios: each declared rule's green/red
+  Use when authoring a protocol-1 plugin and you want a local verdict before committing it under
+  .swe/plugins/. Runs the plugin at <dir> as trusted local code on fixture-local scenarios: each declared rule's green/red
   fixture trees from its rule record, or one empty scenario when no rule declares complete fixtures. Every
   scenario runs twice and must produce the same result; output is validated with the same host rules as the
   protected check (declared rules only, completed coverage, manifest timeout), the rule under test must not
   fire on its green tree, and any file the plugin creates, modifies, or deletes inside the fixture tree
   fails the test. This is not a sandbox: I/O outside the fixture tree is neither observed nor blocked, and
   the plugin directory itself is never modified.
+  Invocation contract: cwd is the scenario tree copy (each scenario runs in a scratch copy of its
+  fixture tree, never in <dir> as given); the context JSON is sent on stdin; no extra argv beyond
+  the manifest `command` is added; the host injects no env vars — the environment is inherited
+  except PYTHONPATH, which is removed.
+  Output rules: every rule id in findings/runs must be namespaced as local/<plugin>/<rule>, and
+  fixture paths declared by a rule must lie inside fixtures/<rule-id>/.
+  Covered semantics: offered = changed-set ∩ manifest applies patterns (a green scenario has an
+  empty changed-set by design, so offered is empty there); expected = offered ∩ the rule record's
+  applies.include − applies.exclude; completed ⇒ covered = expected; skipped ⇒ covered = [] plus
+  a reason. Derive covered from the ctx.files keys, as in plugins/acme-tools/template-v1/checks.py:20.
+  Schema: skills/aw-swe-schema/references/plugin-manifest.md,
+  skills/aw-swe-schema/references/rule-record.md, skills/aw-swe-schema/references/plugin-context.md,
+  and skills/aw-swe-schema/references/plugin-result.md (repo paths; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`); JSON schemas
+  schema/context.schema.json and schema/result.schema.json; worked example plugin plugins/acme-tools.
+  Example: aw-swe plugin test plugins/acme-tools
+";
 
+const SKILLS_INSTALL: &str = "\
 skills install:
-  Installs a skills bundle into ~/.agents/skills (the home directory is resolved from HOME, then
+  Use when installing or upgrading the aw-swe skills bundle in your skills home. Installs a skills bundle into ~/.agents/skills (the home directory is resolved from HOME, then
   USERPROFILE). Without --source it installs the default bundle embedded in this binary at this
   binary's version, with no source tree and no network access needed. With --source <dir> it installs
-  only that explicit local directory: <dir> holds a bundle.json naming a version and a list of
+  only that explicit local directory: <dir> holds a bundle.json (version + files[]) naming a version and a list of
   relative payload paths, plus the listed payload files; every listed path must stay inside the
   bundle and inside the destination. An explicit source never falls back to the embedded default,
   and a missing or invalid explicit source fails without installing anything. The install writes the
@@ -140,9 +237,17 @@ skills install:
   version and the SHA-256 of each installed file; a failed install writes no success marker. Files
   that are not part of the bundle are left untouched. An explicit source must be a local directory
   in this build: a URL source is refused with a diagnostic rather than fetched.
+  Note: the source bundle.json (version, files[]) names the payload; the install writes the
+  payload first, then the ~/.agents/skills/.aw-swe-skills.json marker (version + per-file SHA-256).
+  Schema: skills/aw-swe-schema/references/skills-marker.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe skills install
+";
 
+const RECEIPT_CAPTURE: &str = "\
 receipt capture:
-  Freezes the candidate delta between the approved base in the context and one observed view: raw worktree bytes
+  Use when freezing a candidate snapshot for later review/checkpoint verification. The context
+  JSON must carry the exact version `aw-swe-receipt-context-v1`. Freezes the candidate delta between the approved base in the context and one observed view: raw worktree bytes
   (--view worktree), the staged blob bytes actually in the index (--view index), or the blobs in a head tree
   (--view head, --head <oid> defaults to HEAD). Output is one versioned JSON receipt on stdout with a
   domain-separated candidate digest: in-scope inventory entries (add/modify/delete tombstones with base and
@@ -156,8 +261,14 @@ receipt capture:
                           foreign paths. Expected values are never taken from the receipt being produced.
   --view <view>           worktree, index, or head.
   --head <oid>            Full commit OID for --view head only.
+  Schema: skills/aw-swe-schema/references/receipt-context.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe receipt capture --context <approved-context.json> --view worktree
+";
 
+const RECEIPT_VERIFY: &str = "\
 receipt verify:
+  Use when re-checking a frozen receipt: candidate match, review binding, or a checkpoint phase.
   Recaptures the receipt's view and compares it entry by entry against the frozen receipt under a fresh
   caller-supplied context, printing a JSON diagnostic. The receipt is first checked against its own digest and
   then bound field by field to the context (attempt, base, tip, scope commit and manifest digest, foreign
@@ -196,37 +307,69 @@ receipt verify:
   --artifact-root <dir>   Review or checkpoint phases. Root under which portable report pointers resolve.
   --protected-report <f>  Post-checkpoint phase only. Protected check result JSON bytes (from check
                           --changed <base> --head <tip> --protected-inputs --json) to bind by digest.
+  Schema: skills/aw-swe-schema/references/receipt-context.md,
+  skills/aw-swe-schema/references/receipt.md, and
+  skills/aw-swe-schema/references/review-records.md (repo paths; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase candidate
+";
 
+const SKILLS_STATUS: &str = "\
 skills status:
+  Use when checking whether the installed skills files still match what the last install recorded.
   Judges ~/.agents/skills against the ~/.agents/skills/.aw-swe-skills.json marker left by the last install: the marker
   version is reported and every marker-listed file is rehashed, so each path is reported matched, edited, or missing.
   Files that are not in the marker are outside the drift scope and are never judged. A missing file is distinct from
   clean, and a missing or invalid marker is never reported clean. Status never writes, reinstalls, or rewrites the
   marker, so payload bytes left newer than the marker by an interrupted install report drift for those paths.
+  Note: status judges only the marker inventory left by the last install (source bundle.json
+  version/files[] recorded as the ~/.agents/skills/.aw-swe-skills.json marker).
+  Schema: skills/aw-swe-schema/references/skills-marker.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  Example: aw-swe skills status
+";
 
-Exit codes:
-  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
+const EXIT_CODES: &str = "Exit codes:\n";
+
+const EXIT_CHECK: &str = "  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
                         uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
                         blockers (exit 2) but suppression findings and runs are still reported.
-  scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
-  scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
+";
+
+const EXIT_SCOPE_INIT: &str = "  scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
+";
+
+const EXIT_SCOPE_SEAM_DERIVE: &str =
+    "  scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
                         empty range, or seam file already exists).
-  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
+";
+
+const EXIT_DOCTOR: &str = "  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
                         or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
                         unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
                         axis gap or an incomplete mandatory session; 2 takes precedence.
-  audit:            0 metrics reported (observed or undefined; metric values never decide this code),
+";
+
+const EXIT_AUDIT: &str = "  audit:            0 metrics reported (observed or undefined; metric values never decide this code),
                         2 usage error or unresolvable repository, base, head, or approved scope input.
-  skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
+";
+
+const EXIT_SKILLS_INSTALL: &str = "  skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
                         manifest, a bundle path escaping the source or destination, an unresolvable home
                         directory, or a write failure); a failed install writes no success marker and
                         never falls back to another source.
-  skills status:          0 clean (every marker-listed file matches), 1 drifted or missing/invalid marker (the check
+";
+
+const EXIT_SKILLS_STATUS: &str = "  skills status:          0 clean (every marker-listed file matches), 1 drifted or missing/invalid marker (the check
                         ran and the reported paths are the finding), 2 usage error or unresolvable home directory.
                         Status never modifies any file. This 1 is the status command's own code, not a suite code.
-  receipt capture:        0 receipt printed, 2 incomplete (unreadable context or scope manifest, unresolvable base/ref,
+";
+
+const EXIT_RECEIPT_CAPTURE: &str = "  receipt capture:        0 receipt printed, 2 incomplete (unreadable context or scope manifest, unresolvable base/ref,
                         unsupported entry or view, or usage error).
-  receipt verify:         0 candidate matches (pass); for the review phase, candidate plus required
+";
+
+const EXIT_RECEIPT_VERIFY: &str = "  receipt verify:         0 candidate matches (pass); for the review phase, candidate plus required
                         evidence plus reviewer disposition all bind (pass); for the checkpoint phases, the
                         staged view or the tip/chain/partition/cumulative/leftover observations all match
                         (pass), 1 mismatch (digest, context binding, bytes/mode/status drift, missing or
@@ -238,8 +381,98 @@ Exit codes:
                         (unreadable inputs, an unrecapturable view, missing required evidence, reviewer
                         record, or operator expectation, a missing checkpoint head or protected report, a
                         protected report without a declared digest, or a missing or unreadable report).
-  plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
+";
+
+const EXIT_PLUGIN_TEST: &str = "  plugin test:            0 valid, 1 the plugin failed an author check (invalid output, missing or incomplete
                         run, undeclared or duplicate rule, timeout, nondeterministic result, fixture write, or
                         green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or
                         command, unreadable fixture, or a spawn failure).
 ";
+
+/// The full usage text: the command list, every lane section, and
+/// every lane's exit-code lines, printed for top-level `--help` and
+/// on usage errors. Composed from the section constants above so
+/// it always matches the per-lane texts.
+pub(crate) fn full_usage() -> String {
+    let mut text = String::new();
+    text.push_str(HEADER);
+    for body in [
+        CHECK,
+        SCOPE_INIT,
+        SCOPE_CHECK,
+        SCOPE_SEAM_DERIVE,
+        DOCTOR,
+        AUDIT,
+        PLUGIN_TEST,
+        SKILLS_INSTALL,
+        RECEIPT_CAPTURE,
+        RECEIPT_VERIFY,
+        SKILLS_STATUS,
+    ] {
+        text.push('\n');
+        text.push_str(body);
+    }
+    text.push('\n');
+    text.push_str(EXIT_CODES);
+    for exit_lines in [
+        EXIT_CHECK,
+        EXIT_SCOPE_INIT,
+        EXIT_SCOPE_SEAM_DERIVE,
+        EXIT_DOCTOR,
+        EXIT_AUDIT,
+        EXIT_SKILLS_INSTALL,
+        EXIT_SKILLS_STATUS,
+        EXIT_RECEIPT_CAPTURE,
+        EXIT_RECEIPT_VERIFY,
+        EXIT_PLUGIN_TEST,
+    ] {
+        text.push_str(exit_lines);
+    }
+    text
+}
+
+/// The help text for one lane path: the lane's own section (a parent
+/// path lists its child sections) followed by that lane's
+/// exit-code lines under an `Exit codes:` heading.
+pub(crate) fn help_for(section: Section) -> String {
+    let (bodies, exits): (&[&str], &[&str]) = match section {
+        Section::Check => (&[CHECK], &[EXIT_CHECK]),
+        Section::Scope => (
+            &[SCOPE_INIT, SCOPE_CHECK, SCOPE_SEAM_DERIVE],
+            &[EXIT_SCOPE_INIT, EXIT_CHECK, EXIT_SCOPE_SEAM_DERIVE],
+        ),
+        Section::ScopeInit => (&[SCOPE_INIT], &[EXIT_SCOPE_INIT]),
+        Section::ScopeCheck => (&[SCOPE_CHECK], &[EXIT_CHECK]),
+        Section::ScopeSeam | Section::ScopeSeamDerive => {
+            (&[SCOPE_SEAM_DERIVE], &[EXIT_SCOPE_SEAM_DERIVE])
+        }
+        Section::Doctor => (&[DOCTOR], &[EXIT_DOCTOR]),
+        Section::Audit => (&[AUDIT], &[EXIT_AUDIT]),
+        Section::Plugin | Section::PluginTest => (&[PLUGIN_TEST], &[EXIT_PLUGIN_TEST]),
+        Section::Skills => (
+            &[SKILLS_INSTALL, SKILLS_STATUS],
+            &[EXIT_SKILLS_INSTALL, EXIT_SKILLS_STATUS],
+        ),
+        Section::SkillsInstall => (&[SKILLS_INSTALL], &[EXIT_SKILLS_INSTALL]),
+        Section::SkillsStatus => (&[SKILLS_STATUS], &[EXIT_SKILLS_STATUS]),
+        Section::Receipt => (
+            &[RECEIPT_CAPTURE, RECEIPT_VERIFY],
+            &[EXIT_RECEIPT_CAPTURE, EXIT_RECEIPT_VERIFY],
+        ),
+        Section::ReceiptCapture => (&[RECEIPT_CAPTURE], &[EXIT_RECEIPT_CAPTURE]),
+        Section::ReceiptVerify => (&[RECEIPT_VERIFY], &[EXIT_RECEIPT_VERIFY]),
+    };
+    let mut text = String::new();
+    for (index, body) in bodies.iter().enumerate() {
+        if index > 0 {
+            text.push('\n');
+        }
+        text.push_str(body);
+    }
+    text.push('\n');
+    text.push_str(EXIT_CODES);
+    for exit_lines in exits {
+        text.push_str(exit_lines);
+    }
+    text
+}

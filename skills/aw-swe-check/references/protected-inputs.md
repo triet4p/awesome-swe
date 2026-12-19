@@ -4,6 +4,10 @@ Non-binding guidance; `aw-swe --help` is the authority. Full rules
 live in the binary's protected lane — this file only names the
 invariants a caller must not weaken.
 
+Report and review-record fields:
+`../aw-swe-schema/references/check-report.md` and
+`../aw-swe-schema/references/review-records.md`.
+
 ## Exact pair, trusted base
 
 - B and H are an exact pair of full commit OIDs (40 hex digits, or

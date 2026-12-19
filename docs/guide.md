@@ -89,6 +89,13 @@ check that blocks (`1`) is a result to report, not a tool
 failure, and an incomplete result (`2`) is never cured by
 dropping a required run or input.
 
+Exact field tables for the files you write or read are not copied
+into this guide: they live in the
+[aw-swe-schema skill](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/SKILL.md),
+whose reference map names one reference per surface. Each lane
+below points at its reference; for `check` that is
+[check-report.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/check-report.md).
+
 Usage: `aw-swe check --changed <base> [--head <head>] [--json]`. Run it
 from inside the Git repository you want to check. `--changed <base>` is
 a required commit ref and `--head <head>` defaults to `HEAD`. Both refs
@@ -545,6 +552,14 @@ write, or a green-fixture finding), and `2` when the test itself cannot run
 record, or command, an unreadable fixture tree, or a spawn
 failure such as a missing interpreter). The sample plugin is a
 ready-made passing example: `aw-swe plugin test plugins/acme-tools`.
+Schema references for plugin authors:
+[plugin-manifest.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/plugin-manifest.md),
+[rule-record.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/rule-record.md),
+[plugin-context.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/plugin-context.md), and
+[plugin-result.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/plugin-result.md),
+plus the JSON schemas `schema/context.schema.json` and
+`schema/result.schema.json` and the worked example `plugins/acme-tools`.
+
 Version 1 has this one plugin subcommand only — there is no
 `plugin init`, `plugin schema`, `plugin doctor`, or `plugin run`
 yet — and no catalog-wide collision report; duplicate rule
@@ -555,11 +570,12 @@ declarations inside the tested plugin are rejected as above.
 `aw-swe skills install` installs a skills bundle into
 `~/.agents/skills` (the home directory is resolved from `HOME`,
 then `USERPROFILE`). Without `--source` it installs the default
-bundle embedded in the binary — the seven folder skills in
+bundle embedded in the binary — the eight folder skills in
 `skills/` (`aw-swe-cli`, `aw-swe-check`, `aw-swe-scope`,
-`aw-swe-receipt`, `aw-swe-catalog`, `aw-swe-plugin`,
-`aw-swe-skills-distribution`, nine files including two
-references) at the binary's own version — with no source tree
+`aw-swe-receipt`, `aw-swe-schema`, `aw-swe-catalog`,
+`aw-swe-plugin`, `aw-swe-skills-distribution`, twenty-five
+files including seventeen references) at the binary's own
+version — with no source tree
 and no network access needed. Upgrading a home that carries
 the previous payload: the new bundle overwrites its own listed
 paths but does not delete legacy files it no longer lists, so
@@ -596,7 +612,9 @@ without installing the default instead. The explicit source
 must be a local directory in this build — a URL source is
 refused rather than fetched. Exit status is `0` when the bundle was
 installed and `2` when it was not (usage error, invalid source,
-unresolvable home, or a write failure).
+unresolvable home, or a write failure). The bundle/marker fields
+(`bundle.json`, the `.aw-swe-skills.json` marker) are specified in
+[skills-marker.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/skills-marker.md).
 
 ### Skills status: `aw-swe skills status`
 
@@ -626,9 +644,15 @@ being repaired. Exit status is `0` when every marker-listed
 file matches, `1` when the check ran and found drift or a
 missing/invalid marker (the reported paths are the finding;
 this is the status command's own code, not a suite code), and
-`2` on a usage error or an unresolvable home directory.
+`2` on a usage error or an unresolvable home directory. The
+marker fields status judges are specified in
+[skills-marker.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/skills-marker.md).
 
 ### Scope seam: narrowing a task to its use case (`SCP-004`)
+
+The scope manifest and seam fields are specified in
+[scope-manifest.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/scope-manifest.md)
+and [seam.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/seam.md).
 
 A scope manifest may declare a use case with `--uc <slug>` on
 `aw-swe scope init`. Only then does the seam rule `SCP-004`
@@ -688,6 +712,11 @@ run is incomplete — a missing seam included — which outranks
 blockers; while incomplete, no seam findings are reported.
 
 ### Receipt freeze: `aw-swe receipt capture` / `verify`
+
+The context, receipt, and review-record fields are specified in
+[receipt-context.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/receipt-context.md),
+[receipt.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/receipt.md), and
+[review-records.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/review-records.md).
 
 `receipt capture` freezes the delta between an approved base commit
 and one observed view of the repository as a versioned JSON receipt
@@ -798,6 +827,9 @@ not install into or rewrite a live home.
 
 ### Audit metrics: `aw-swe audit --metrics`
 
+The audit report fields are specified in
+[audit-report.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/audit-report.md).
+
 Usage: `aw-swe audit --metrics --changed <base> [--head <head>] [--scope-task <task> --scope-ref <approved-oid>] [--json]`.
 Run it from inside the Git repository being measured. `--changed`
 is required; `--head` defaults to `HEAD`. Boundaries and
@@ -858,6 +890,12 @@ stay green — audit is never a dependency of `check`, `doctor`,
 or any required aggregate.
 
 ## Command-line binary (`aw-swe doctor`)
+
+The counters input, exception grants, and policy fields are
+specified in
+[doctor-counters.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/doctor-counters.md),
+[exceptions.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/exceptions.md), and
+[policy.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/policy.md).
 
 Usage: `aw-swe doctor [--catalog <product-root>] [--previous-catalog <product-root>] [--counters <evaluations.json>] [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]`. Run it from the repository whose snapshot is being judged; `--catalog` defaults to the current directory as the product root holding `rules/` and `fixtures/`. The catalog snapshot is only read, never modified. With `--json` the report carries `diagnostics[]` and fixture `replays[]`; otherwise the same evidence prints as text. The default profile judges only the five default-verifier records (`CFG-002`, `DEP-004`, `SCP-001`, `SUP-001`, `SUP-002`) and replays their fixtures; it never acquires Python floor tools. The full profile additionally routes the three Python floor records, the edge-policy record `DEP-002`, the four change-hygiene records (`SCP-002`, `HYG-001`, `HYG-002`, `HYG-004`), and the opt-in schema-description record `DOC-005` — fourteen active records in all — without changing the default profile or its replay set; the default profile never acquires the secret scanner or judges registered schemas. With `--coverage --changed <base> [--head <head>]` (head defaults to `HEAD`), doctor instead runs the protected check over that pair and reports one coverage row per declared floor axis per language (`DEP-001`, `TST-006`, `SUP-003` for Python; `DEP-001`, `TST-006`, `SUP-001` for Rust; `DEP-001` package/slice import cycles,
 `TST-006` stage/build scope, `SUP-001` source suppression for
