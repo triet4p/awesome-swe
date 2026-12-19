@@ -652,7 +652,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "swe-adapter"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "swe-app"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -678,7 +678,7 @@ dependencies = [
 
 [[package]]
 name = "swe-check"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "proc-macro2",
  "rustpython-parser",
@@ -689,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "swe-cli"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde_json",
  "sha2",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "swe-context"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "proc-macro2",
  "rustpython-parser",
@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "swe-model"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -717,7 +717,7 @@ dependencies = [
 
 [[package]]
 name = "swe-policy"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_yaml_ng",
@@ -728,7 +728,7 @@ dependencies = [
 
 [[package]]
 name = "swe-registry"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "toml",
@@ -736,14 +736,14 @@ dependencies = [
 
 [[package]]
 name = "swe-report"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "swe-model",
 ]
 
 [[package]]
 name = "swe-verifier"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "schemars",
  "serde",
@@ -994,7 +994,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde_json",
  "sha2",
