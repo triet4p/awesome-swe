@@ -5,8 +5,9 @@
 //! `rules/{SUP-001,CFG-002,DEP-004,SCP-001}.toml` records and
 //! `tools/ruff.lock`. Neither the worktree, nor `HEAD`, nor the
 //! embedded catalog or pin is consulted as a fallback: a binding
-//! that is missing, non-regular, inactive, mismatched, or malformed
-//! at the base is an error the caller records as incomplete.
+//! required by a consumer that runs for the pair is missing,
+//! non-regular, inactive, mismatched, or malformed at the base is
+//! an error the caller records as incomplete.
 
 use std::fmt;
 use std::path::Path;
@@ -55,12 +56,14 @@ const EDGE_POLICY: ExpectedBinding = ExpectedBinding {
     verifier: VERIFIER_EDGE_POLICY,
 };
 /// The effective bindings loaded from one resolved base commit.
+/// A field is `None` when no consumer for that binding runs for
+/// the checked pair, so the record was not required at the base.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BaseBindings {
-    pub(crate) suppression: BindingInfo,
-    pub(crate) pin: BindingInfo,
-    pub(crate) budget: BindingInfo,
-    pub(crate) scope: BindingInfo,
+    pub(crate) suppression: Option<BindingInfo>,
+    pub(crate) pin: Option<BindingInfo>,
+    pub(crate) budget: Option<BindingInfo>,
+    pub(crate) scope: Option<BindingInfo>,
 }
 
 /// Why the bindings at a base commit could not be loaded. The path
@@ -116,55 +119,40 @@ pub(crate) fn load_record(
     base_oid: &str,
     expected: &ExpectedBinding,
 ) -> Result<RuleRecord, BaseBindingsError> {
+    let bad = |message: String| failure(expected.path, message);
     let text = read_regular_text(dir, base_oid, expected.path)?;
     let parsed = parse_record(expected.path, &text);
     if let Some(diag) = parsed.diagnostics.iter().find(|d| d.is_error()) {
-        return Err(failure(
-            expected.path,
-            format!(
-                "invalid catalog record at base: {}: {}",
-                diag.code, diag.message
-            ),
-        ));
+        return Err(bad(format!(
+            "invalid catalog record at base: {}: {}",
+            diag.code, diag.message
+        )));
     }
     let Some(record) = parsed.record else {
-        return Err(failure(
-            expected.path,
-            "invalid catalog record at base: no record parsed".to_string(),
+        return Err(bad(
+            "invalid catalog record at base: no record parsed".into()
         ));
     };
     if record.id != expected.id {
-        return Err(failure(
-            expected.path,
-            format!(
-                "catalog record at base has id {:?}, expected {:?}",
-                record.id, expected.id
-            ),
-        ));
+        return Err(bad(format!(
+            "catalog record at base has id {:?}, expected {:?}",
+            record.id, expected.id
+        )));
     }
     if record.verifier != expected.verifier {
-        return Err(failure(
-            expected.path,
-            format!(
-                "catalog record at base has verifier {:?}, expected {:?}",
-                record.verifier, expected.verifier
-            ),
-        ));
+        return Err(bad(format!(
+            "catalog record at base has verifier {:?}, expected {:?}",
+            record.verifier, expected.verifier
+        )));
     }
     if record.status != Status::Active {
-        return Err(failure(
-            expected.path,
-            format!(
-                "catalog record at base is not active (status {:?})",
-                record.status.as_str()
-            ),
-        ));
+        return Err(bad(format!(
+            "catalog record at base is not active (status {:?})",
+            record.status.as_str()
+        )));
     }
     if !record.binding.resolves() {
-        return Err(failure(
-            expected.path,
-            "catalog binding at base has no gate".to_string(),
-        ));
+        return Err(bad("catalog binding at base has no gate".into()));
     }
     Ok(record)
 }
@@ -177,25 +165,39 @@ pub(crate) fn to_binding_info(record: RuleRecord) -> BindingInfo {
     }
 }
 
-/// Load and validate one applied catalog record at the base commit.
-fn load_one(
+/// Load one binding only when its consumer runs for this pair;
+/// an inapplicable record is never read at the base.
+fn load_applicable(
     dir: &Path,
     base_oid: &str,
     expected: &ExpectedBinding,
-) -> Result<BindingInfo, BaseBindingsError> {
-    Ok(to_binding_info(load_record(dir, base_oid, expected)?))
+    applicable: bool,
+) -> Result<Option<BindingInfo>, BaseBindingsError> {
+    if applicable {
+        Ok(Some(to_binding_info(load_record(dir, base_oid, expected)?)))
+    } else {
+        Ok(None)
+    }
 }
 
-/// Load the applied suppression, pin, budget, and scope bindings
-/// from the resolved base commit `base_oid`. Any missing or invalid
-/// record fails the whole load; nothing is taken from the head tree,
-/// the worktree, or the embedded catalog.
-pub(crate) fn load_bindings(dir: &Path, base_oid: &str) -> Result<BaseBindings, BaseBindingsError> {
+/// Load the effective bindings from the resolved base commit
+/// `base_oid`, requiring each record only when its consumer runs
+/// for the pair: suppression, pin, and budget are consumed only
+/// over changed Python targets, and scope only under a scope
+/// request. A required record that is missing or invalid at the
+/// base fails the load naming its path; nothing is taken from the
+/// head tree, the worktree, or the embedded catalog.
+pub(crate) fn load_bindings(
+    dir: &Path,
+    base_oid: &str,
+    python_targets: bool,
+    scope_requested: bool,
+) -> Result<BaseBindings, BaseBindingsError> {
     Ok(BaseBindings {
-        suppression: load_one(dir, base_oid, &SUPPRESSION)?,
-        pin: load_one(dir, base_oid, &PIN)?,
-        budget: load_one(dir, base_oid, &BUDGET)?,
-        scope: load_one(dir, base_oid, &SCOPE)?,
+        suppression: load_applicable(dir, base_oid, &SUPPRESSION, python_targets)?,
+        pin: load_applicable(dir, base_oid, &PIN, python_targets)?,
+        budget: load_applicable(dir, base_oid, &BUDGET, python_targets)?,
+        scope: load_applicable(dir, base_oid, &SCOPE, scope_requested)?,
     })
 }
 
@@ -569,19 +571,23 @@ mod tests {
         repo.write("rules/SUP-001.toml", &sup_text(1, "error"));
         repo.write("tools/ruff.lock", "ruff = \"7.7.7\"\n");
 
-        let loaded = load_bindings(&repo.root, &base).expect("base bindings load");
-        assert_eq!(loaded.suppression.rule_id, "SUP-001");
-        assert_eq!(loaded.suppression.severity, "warning");
-        assert_eq!(loaded.suppression.version, "7");
-        assert_eq!(loaded.pin.rule_id, "CFG-002");
-        assert_eq!(loaded.pin.severity, "warning");
-        assert_eq!(loaded.pin.version, "7");
-        assert_eq!(loaded.budget.rule_id, "DEP-004");
-        assert_eq!(loaded.budget.version, "7");
-        assert_eq!(loaded.scope.rule_id, "SCP-001");
-        assert_eq!(loaded.scope.version, "7");
+        let loaded = load_bindings(&repo.root, &base, true, true).expect("base bindings load");
+        let suppression = loaded.suppression.as_ref().expect("suppression binding");
+        assert_eq!(suppression.rule_id, "SUP-001");
+        assert_eq!(suppression.severity, "warning");
+        assert_eq!(suppression.version, "7");
+        let pin = loaded.pin.as_ref().expect("pin binding");
+        assert_eq!(pin.rule_id, "CFG-002");
+        assert_eq!(pin.severity, "warning");
+        assert_eq!(pin.version, "7");
+        let budget = loaded.budget.as_ref().expect("budget binding");
+        assert_eq!(budget.rule_id, "DEP-004");
+        assert_eq!(budget.version, "7");
+        let scope = loaded.scope.as_ref().expect("scope binding");
+        assert_eq!(scope.rule_id, "SCP-001");
+        assert_eq!(scope.version, "7");
         let embedded = crate::embedded_binding(VERIFIER_SUPPRESSION).expect("embedded SUP");
-        assert_ne!(loaded.suppression, embedded);
+        assert_ne!(suppression, &embedded);
         assert_eq!(
             load_expected_ruff_version(&repo.root, &base).expect("base pin loads"),
             "9.9.9"
@@ -599,7 +605,8 @@ mod tests {
         base_files.push(("sample.py", "VALUE = 0\n"));
         let (repo, base, _head) = repo_with(&base_files, &owned(&head_files));
 
-        let err = load_bindings(&repo.root, &base).expect_err("missing SUP at base must fail");
+        let err = load_bindings(&repo.root, &base, true, true)
+            .expect_err("missing SUP at base must fail");
         assert_eq!(err.path, "rules/SUP-001.toml");
         assert!(err.message.contains("missing"), "{err}");
         let err = load_expected_ruff_version(&repo.root, &base)
@@ -633,7 +640,8 @@ mod tests {
         repo.write("rules/SUP-001.toml", &sup_text(1, "error"));
         let _head = repo.commit("head with regular rule");
 
-        let err = load_bindings(&repo.root, &base).expect_err("symlink rule at base must fail");
+        let err = load_bindings(&repo.root, &base, true, true)
+            .expect_err("symlink rule at base must fail");
         assert_eq!(err.path, "rules/SUP-001.toml");
         assert!(err.message.contains("not a regular file"), "{err}");
     }
@@ -671,7 +679,7 @@ mod tests {
                     ("rules/SUP-001.toml", good_head_sup.as_str()),
                 ],
             );
-            let err = load_bindings(&repo.root, &base)
+            let err = load_bindings(&repo.root, &base, true, true)
                 .expect_err("broken suppression record at base must fail");
             assert_eq!(err.path, "rules/SUP-001.toml");
             assert!(err.to_string().contains(needle), "{err} lacks {needle:?}");
@@ -702,15 +710,16 @@ mod tests {
         let head_files = full_files("error", 1, "8.8.8");
         let (repo, base, _head) = repo_with(&owned(&base_files), &owned(&head_files));
         for not_oid in ["HEAD", &base[..7]] {
-            let err =
-                load_bindings(&repo.root, not_oid).expect_err("non-OID base must not resolve HEAD");
+            let err = load_bindings(&repo.root, not_oid, true, true)
+                .expect_err("non-OID base must not resolve HEAD");
             assert!(err.to_string().contains("full commit OID"), "{err}");
             let err = load_expected_ruff_version(&repo.root, not_oid)
                 .expect_err("non-OID base must not resolve HEAD");
             assert!(err.to_string().contains("full commit OID"), "{err}");
         }
         let unknown = "0".repeat(40);
-        let err = load_bindings(&repo.root, &unknown).expect_err("unknown OID must fail");
+        let err =
+            load_bindings(&repo.root, &unknown, true, true).expect_err("unknown OID must fail");
         assert!(err.to_string().contains("cannot resolve"), "{err}");
     }
 

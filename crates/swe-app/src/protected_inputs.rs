@@ -1,19 +1,15 @@
 //! Protected-inputs verdict for one explicit commit pair.
 //!
-//! The caller supplies full base and head commit OIDs. The effective
-//! rule bindings and expected Ruff version are read from the base
-//! tree; the plain checks then run over the head snapshot with those
-//! base values. The tree-to-tree delta is classified against the
-//! protected-input inventory, and every changed protected path
-//! yields one `CFG-001` finding. A review record supplied over a
-//! byte channel is judged against that exact pair and path set: only
-//! a matched approval downgrades the finding to advisory, and a
-//! channel failure is incompleteness, never a silent decline. No
-//! head or worktree content supplies bindings, selectors, or review
-//! material, and no head workflow or plugin bytes are executed.
-//! Findings and runs merge into one report through the shared
-//! report model. With no changed Python file, no Ruff run is
-//! reported: the protected-inputs run alone decides.
+//! The caller supplies full base and head commit OIDs. Effective
+//! bindings and the expected Ruff version are read from the base
+//! tree; plain checks run over the head snapshot with those base
+//! values. Changed protected paths yield one `CFG-001` finding
+//! each. A review record over a byte channel is judged against
+//! that exact pair and path set: only a matched approval
+//! downgrades the finding to advisory; a channel failure is
+//! incompleteness. No head or worktree content supplies bindings,
+//! selectors, or review material. With no Python change, no Ruff
+//! run is reported: the protected-inputs run decides.
 
 use std::path::Path;
 
@@ -52,8 +48,7 @@ pub enum ReviewInput<'a> {
     ChannelError(String),
 }
 
-/// A full commit OID in either repository object format: 40
-/// (SHA-1) or 64 (SHA-256) hex digits.
+/// A full commit OID: 40 (SHA-1) or 64 (SHA-256) hex digits.
 fn is_full_oid(text: &str) -> bool {
     (text.len() == 40 || text.len() == 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -66,9 +61,8 @@ fn reason_only(base: Option<String>, head: Option<String>, reason: String) -> Ch
     }
 }
 
-/// Merge the base outcome (when it ran), the protected-inputs parts,
-/// an optional scope evaluation, and extra incompleteness reasons
-/// into one report; [`Report::new`] derives the verdict once.
+/// Merge the base outcome, protected-inputs parts, optional scope
+/// evaluation, and incompleteness reasons into one report.
 fn merge(
     base: Option<CheckOutcome>,
     cfg: &CfgParts,
@@ -77,25 +71,19 @@ fn merge(
     head_oid: &str,
     mut reasons: Vec<String>,
 ) -> CheckOutcome {
-    let (mut findings, mut runs, mut counters, mut warnings, base_reason) = match base {
+    let mut reason_parts: Vec<String> = Vec::new();
+    let (mut findings, mut runs, mut counters, mut warnings) = match base {
         Some(outcome) => {
-            let CheckOutcome {
-                report,
-                counters,
-                warnings,
-            } = outcome;
+            reason_parts.extend(outcome.report.reason().iter().map(ToString::to_string));
             (
-                report.findings().to_vec(),
-                report.runs().to_vec(),
-                counters,
-                warnings,
-                report.reason().map(str::to_string),
+                outcome.report.findings().to_vec(),
+                outcome.report.runs().to_vec(),
+                outcome.counters,
+                outcome.warnings,
             )
         }
-        None => (Vec::new(), Vec::new(), Vec::new(), Vec::new(), None),
+        None => (Vec::new(), Vec::new(), Vec::new(), Vec::new()),
     };
-    let mut reason_parts: Vec<String> = Vec::new();
-    reason_parts.extend(base_reason.iter().cloned());
     if let Some(parts) = &scope_extra {
         findings.extend(parts.findings.iter().cloned());
         runs.extend(parts.runs());
@@ -124,11 +112,11 @@ fn scope_parts_for(
     request: Option<scope::ScopeRequest<'_>>,
     head_oid: &str,
     base_oid: &str,
-    binding: &crate::BindingInfo,
+    binding: Option<&crate::BindingInfo>,
 ) -> Option<ScopeParts> {
     request.map(|request| {
         let eval = scope::evaluate_scope(cwd, &request, head_oid, Some(base_oid));
-        crate::scope_parts(&eval, Some(binding))
+        crate::scope_parts(&eval, binding)
     })
 }
 
@@ -153,7 +141,13 @@ fn run_base_checks(
         // No Python target: no suppression predicate and no Ruff run
         // are applicable, so none is fabricated. A requested scope
         // evaluation still joins the report on its own.
-        let parts = scope_parts_for(cwd, scope_request, head_oid, base_oid, &bindings.scope);
+        let parts = scope_parts_for(
+            cwd,
+            scope_request,
+            head_oid,
+            base_oid,
+            bindings.scope.as_ref(),
+        );
         return (None, parts, None);
     }
     let expected_version = match base_bindings::load_expected_ruff_version(cwd, base_oid) {
@@ -165,12 +159,10 @@ fn run_base_checks(
             return (None, None, None);
         }
     };
-    let budget_parts = Some(file_budget::evaluate(
-        cwd,
-        base_oid,
-        head_oid,
-        &bindings.budget,
-    ));
+    let budget_parts = bindings
+        .budget
+        .as_ref()
+        .map(|budget| file_budget::evaluate(cwd, base_oid, head_oid, budget));
     // With a bound Python floor the shared lint-and-format outcome
     // is captured from the one Ruff execution; without a floor the
     // plain lint closure is used exactly as before.
@@ -181,9 +173,15 @@ fn run_base_checks(
         head_oid,
         &changeset.files,
         changeset.snapshot.root(),
-        &Some(bindings.suppression.clone()),
-        &Some(bindings.pin.clone()),
-        scope_parts_for(cwd, scope_request, head_oid, base_oid, &bindings.scope),
+        &bindings.suppression,
+        &bindings.pin,
+        scope_parts_for(
+            cwd,
+            scope_request,
+            head_oid,
+            base_oid,
+            bindings.scope.as_ref(),
+        ),
         budget_parts,
         &expected_version,
         |root, targets| match &floor_expected {
@@ -199,14 +197,9 @@ fn run_base_checks(
     (Some(outcome), None, captured.into_inner())
 }
 
-/// Check the explicit tree-to-tree pair `base`..`head`: run the base
-/// checks over the head snapshot with the bindings effective at
-/// `base`, report each changed protected input as a `CFG-001`
-/// finding, and judge the optional review record against that pair.
-/// Both OIDs must be full commit OIDs; refs, short forms, `HEAD`
-/// inference, merge-base substitution, and worktree state are never
-/// used. Unresolvable input or an unreadable binding, snapshot, or
-/// review channel yields an incomplete report with the real reason.
+/// Check the explicit pair `base`..`head` with base bindings.
+/// Both OIDs must be full OIDs; refs and worktree are never used.
+/// Unresolvable input yields an incomplete report.
 pub fn check_protected(
     cwd: &Path,
     base: &str,
@@ -266,21 +259,24 @@ pub fn check_protected(
     if let Some(message) = &cfg.channel_error {
         reasons.push(format!("protected review channel error: {message}"));
     }
-    let bindings = match base_bindings::load_bindings(cwd, &base_oid) {
-        Ok(bindings) => bindings,
-        Err(err) => {
-            reasons.push(format!(
-                "cannot load the effective bindings at base {base_oid}: {err}"
-            ));
-            return merge(None, &cfg, None, &base_oid, &head_oid, reasons);
-        }
-    };
     let changeset = match git::collect_resolved(cwd, &base_oid, &head_oid) {
         Ok(changeset) => changeset,
         Err(err) => {
             reasons.push(format!(
                 "cannot collect the head snapshot between {base_oid} and \
                  {head_oid}: {err}"
+            ));
+            return merge(None, &cfg, None, &base_oid, &head_oid, reasons);
+        }
+    };
+    // Applicability comes from this changeset and request alone.
+    let python_targets = !changeset.files.is_empty();
+    let scoped = scope_request.is_some();
+    let bindings = match base_bindings::load_bindings(cwd, &base_oid, python_targets, scoped) {
+        Ok(bindings) => bindings,
+        Err(err) => {
+            reasons.push(format!(
+                "cannot load the effective bindings at base {base_oid}: {err}"
             ));
             return merge(None, &cfg, None, &base_oid, &head_oid, reasons);
         }
@@ -798,3 +794,7 @@ mod tests {
         assert!(reason.contains("cannot resolve base"), "{reason}");
     }
 }
+
+#[cfg(test)]
+#[path = "protected_inputs/applicability_tests.rs"]
+mod applicability_tests;

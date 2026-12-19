@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- `check --protected-inputs` now requires a rule record at the base commit only when the corresponding check actually runs for the checked pair: the suppression, Ruff pin, and file-budget records are required only when a changed Python file is present, and the scope record only when a scope evaluation is requested. A repository without those records at the base (for example a Go-only change) is no longer reported incomplete for records that would never be used; a record that does apply but is missing or invalid at the base still reports incomplete and names its path.
+
 ## [1.0.1] - 2026-12-20
 
 ### Added
