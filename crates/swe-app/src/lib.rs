@@ -14,6 +14,7 @@
 
 pub mod audit;
 pub mod base_bindings;
+pub mod catalog_init;
 pub mod change_hygiene;
 pub mod coverage;
 pub mod edge_policy;

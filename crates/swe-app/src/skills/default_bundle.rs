@@ -9,7 +9,7 @@
 
 use super::{Bundle, BundleFile};
 
-const DEFAULT_FILES: [(&str, &str); 25] = [
+const DEFAULT_FILES: [(&str, &str); 26] = [
     (
         "aw-swe-catalog/SKILL.md",
         include_str!("../../../../skills/aw-swe-catalog/SKILL.md"),
@@ -45,6 +45,10 @@ const DEFAULT_FILES: [(&str, &str); 25] = [
     (
         "aw-swe-schema/references/audit-report.md",
         include_str!("../../../../skills/aw-swe-schema/references/audit-report.md"),
+    ),
+    (
+        "aw-swe-schema/references/catalog-report.md",
+        include_str!("../../../../skills/aw-swe-schema/references/catalog-report.md"),
     ),
     (
         "aw-swe-schema/references/check-report.md",

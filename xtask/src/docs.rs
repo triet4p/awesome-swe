@@ -193,6 +193,8 @@ pub(crate) const CLI_HELP_PATHS: &[&[&str]] = &[
     &["scope", "seam", "derive"],
     &["doctor"],
     &["audit"],
+    &["catalog"],
+    &["catalog", "init"],
     &["plugin"],
     &["plugin", "test"],
     &["skills"],
@@ -331,6 +333,7 @@ generated reference below:
 | Derive a seam draft from a range (a draft, never an approval) | `scope seam derive` |
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; this lane never gates | `audit` |
+| Vendor the rule catalog embedded in this binary into a repository | `catalog init` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle into the home directory | `skills install` |
 | Report drift against the last install marker; never writes | `skills status` |
@@ -451,6 +454,7 @@ mod tests {
         );
         assert!(text.contains("`receipt capture`"), "lane table: {text}");
         assert!(text.contains("`receipt verify`"), "lane table: {text}");
+        assert!(text.contains("`catalog init`"), "lane table: {text}");
         assert!(
             text.contains("aw-swe-schema/references/"),
             "schema pointer: {text}"
@@ -471,6 +475,6 @@ mod tests {
             "Usage: aw-swe\n\nExit codes:\n  check: 0 pass\n".to_string(),
         )];
         assert!(render_cli_with_captures(help, &no_heading).is_err());
-        assert_eq!(CLI_HELP_PATHS.len(), 15);
+        assert_eq!(CLI_HELP_PATHS.len(), 17);
     }
 }

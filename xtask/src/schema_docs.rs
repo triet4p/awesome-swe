@@ -38,8 +38,8 @@ use crate::release_support::{Suite, build_aw_swe};
 
 /// Section headings every lane section in the top-level help
 /// opens with. The parent paths (`scope`, `plugin`, `skills`,
-/// `receipt`) print their child sections, so the eleven leaf
-/// headings cover all fifteen captured paths.
+/// `receipt`, `catalog`) print their child sections, so the
+/// twelve leaf headings cover all seventeen captured paths.
 const SECTION_HEADINGS: &[&str] = &[
     "check:\n",
     "scope init:\n",
@@ -47,6 +47,7 @@ const SECTION_HEADINGS: &[&str] = &[
     "scope seam derive:\n",
     "doctor:\n",
     "audit:\n",
+    "catalog init:\n",
     "plugin test:\n",
     "skills install:\n",
     "skills status:\n",
@@ -56,7 +57,7 @@ const SECTION_HEADINGS: &[&str] = &[
 
 /// Minimum number of `schema_docs_*` tests Leg A must execute:
 /// at least one per documented surface.
-const MIN_LEG_A_TESTS: usize = 15;
+const MIN_LEG_A_TESTS: usize = 16;
 
 /// Run the gate suite; see the module docs for exit codes.
 pub fn run() -> i32 {
@@ -149,11 +150,13 @@ fn executed_test_count(output: &str) -> usize {
 }
 
 fn tail(text: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
     let start = text
         .char_indices()
         .rev()
-        .take(max_chars)
-        .next()
+        .nth(max_chars - 1)
         .map(|(index, _)| index)
         .unwrap_or(0);
     text[start..].to_string()
@@ -321,6 +324,15 @@ mod tests {
             missing_section_headings(global, &["check:\n", "doctor:\n", "audit:\n"]),
             ["doctor:\n"]
         );
+    }
+
+    #[test]
+    fn tail_keeps_only_the_last_chars() {
+        assert_eq!(tail("abcdef", 3), "def");
+        assert_eq!(tail("abcdef", 6), "abcdef");
+        assert_eq!(tail("abcdef", 99), "abcdef");
+        assert_eq!(tail("abcdef", 0), "");
+        assert_eq!(tail("aébc", 2), "bc");
     }
 
     #[test]
