@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- New `catalog init` command vendors the rule records embedded in the binary into a repository's `rules/` directory (`aw-swe catalog init [--root <dir>] [--only <id,id,...>] [--trigger <t,...>] [--force] [--json]`), so a downstream repository can satisfy `check --protected-inputs` without copying files from the upstream source by hand. It writes only `rules/*.toml`, never reads the worktree catalog as its source, and never deletes a file or creates a commit; a file that differs from the embedded record is kept and reported as a conflict (exit 1) unless `--force` overwrites it. Doctor replay fixtures and `tools/*.lock` pins are not embedded and are not vendored by this command.
+
 ### Changed
 - `check --protected-inputs` now requires a rule record at the base commit only when the corresponding check actually runs for the checked pair: the suppression, Ruff pin, and file-budget records are required only when a changed Python file is present, and the scope record only when a scope evaluation is requested. A repository without those records at the base (for example a Go-only change) is no longer reported incomplete for records that would never be used; a record that does apply but is missing or invalid at the base still reports incomplete and names its path.
 

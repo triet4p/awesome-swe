@@ -517,6 +517,20 @@ fn lane_help_prints_only_its_own_section() {
             flag: "--phase <phase>",
             exit_marker: "0 candidate matches (pass)",
         },
+        Case {
+            path: &["catalog"],
+            section: usage::Section::CatalogInit,
+            headings: &["catalog init:"],
+            flag: "--trigger <t,t,...>",
+            exit_marker: "0 vendored (files written or unchanged",
+        },
+        Case {
+            path: &["catalog", "init"],
+            section: usage::Section::CatalogInit,
+            headings: &["catalog init:"],
+            flag: "--only <id,id,...>",
+            exit_marker: "0 vendored (files written or unchanged",
+        },
     ];
     const ALL_HEADINGS: &[&str] = &[
         "check:",
@@ -530,6 +544,7 @@ fn lane_help_prints_only_its_own_section() {
         "skills status:",
         "receipt capture:",
         "receipt verify:",
+        "catalog init:",
     ];
     fn has_heading(text: &str, heading: &str) -> bool {
         text.lines().any(|line| line == heading)
@@ -620,6 +635,7 @@ fn lane_help_prints_only_its_own_section() {
         vec!["plugin", "test", "--help", "extra"],
         vec!["scope", "seam", "derive", "--help", "extra"],
         vec!["receipt", "verify", "--help", "extra"],
+        vec!["catalog", "init", "--help", "extra"],
     ] {
         assert!(parse(&args(&argv)).is_err(), "{argv:?} must be rejected");
     }

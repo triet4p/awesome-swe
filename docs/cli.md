@@ -59,6 +59,8 @@ Commands:
              [--review <file>] [--artifact-root <dir>]
   aw-swe receipt verify --context <approved-context.json> --receipt <file> --phase post-checkpoint
              [--review <file>] [--artifact-root <dir>] [--protected-report <file>]
+  aw-swe catalog init [--root <dir>] [--only <id,id,...>] [--trigger <t,...>]
+             [--force] [--json]
   aw-swe --help
   aw-swe --version
   aw-swe -V
@@ -188,6 +190,27 @@ audit:
   Schema: skills/aw-swe-schema/references/audit-report.md (repo path; installed under
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
   Example: aw-swe audit --metrics --changed <base> --json
+
+catalog init:
+  Use when vendoring the rule catalog embedded in this binary into a repository before running
+  `aw-swe check --protected-inputs` there. Writes the selected records to <root>/rules/<id>.toml
+  from the embedded catalog only: the worktree rules/ is never read as a source, no file is
+  deleted, nothing outside <root>/rules/ is written, and no commit is created. Only the
+  rules/*.toml records are vendored; doctor replay fixtures and tools/*.lock pins are not
+  embedded in the binary and do not come with this command. A file already identical to the
+  embedded record is reported unchanged.
+  Example: aw-swe catalog init --trigger git
+  --root <dir>            Repository root to vendor into (default: current directory; must exist).
+  --only <id,id,...>      Vendor only these record ids (comma-separated, spaces trimmed). Cannot
+                          be combined with --trigger; an unknown id is a usage error.
+  --trigger <t,t,...>     Vendor only records whose trigger includes t (comma-separated and
+                          repeatable; valid values come from the embedded catalog). Cannot be
+                          combined with --only; an unknown trigger is a usage error. With
+                          neither flag, every embedded record is vendored.
+  --force                 Overwrite an existing file whose contents differ from the embedded
+                          record. Without it a differing file is kept untouched, reported under
+                          conflicts, and the command exits 1.
+  --json                    Print the report as JSON.
 
 plugin test:
   Use when authoring a protocol-1 plugin and you want a local verdict before committing it under
@@ -325,6 +348,9 @@ Exit codes:
                         axis gap or an incomplete mandatory session; 2 takes precedence.
   audit:            0 metrics reported (observed or undefined; metric values never decide this code),
                         2 usage error or unresolvable repository, base, head, or approved scope input.
+  catalog init:         0 vendored (files written or unchanged, no conflicts), 1 conflicts reported and left
+                        untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
+                        missing or unwritable root, or an unreadable or unwritable destination).
   skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
                         manifest, a bundle path escaping the source or destination, an unresolvable home
                         directory, or a write failure); a failed install writes no success marker and
