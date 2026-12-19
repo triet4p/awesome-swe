@@ -399,6 +399,10 @@ pub(crate) fn cfg_parts(
 }
 
 #[cfg(test)]
+#[path = "protected_review_schema_docs_tests.rs"]
+mod schema_docs_tests;
+
+#[cfg(test)]
 mod tests {
     use std::io;
 

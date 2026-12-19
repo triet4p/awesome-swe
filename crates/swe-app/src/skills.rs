@@ -28,6 +28,8 @@ pub mod default_bundle;
 pub mod status;
 
 #[cfg(test)]
+mod schema_docs_tests;
+#[cfg(test)]
 mod tests;
 
 /// Marker file written into the skills directory after a

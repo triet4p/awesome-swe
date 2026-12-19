@@ -7,4 +7,6 @@
 //! that consume this contract; nothing here executes plugin code.
 
 pub mod manifest;
+#[cfg(test)]
+mod schema_docs_tests;
 pub mod wire;
