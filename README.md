@@ -64,7 +64,7 @@ intent.
 - [CLI reference](docs/cli.md) — generated command index, flags, and exit codes.
 - [Rules reference](docs/rules.md) — generated rule catalog.
 - [CHANGELOG](CHANGELOG.md) — release history and upgrade notes.
-- [Sprint plan](https://github.com/triet4p/awesome-swe/blob/main/docs/plan/R8.S1.md) — current packaging plan (not in the release zip).
+- [Sprint plan](https://github.com/triet4p/awesome-swe/blob/main/docs/plan/R9.S1.md) — current packaging plan (not in the release zip).
 
 ## Layout
 

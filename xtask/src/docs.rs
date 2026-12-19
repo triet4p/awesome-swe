@@ -6,9 +6,10 @@
 //! Drift is exit 1; a read or render failure is exit 2.
 //!
 //! The CLI reference follows the same contract: its generated
-//! section is the real stdout of `aw-swe --help` (captured from
-//! `cargo run -q -p swe-cli -- --help`), framed by hand-written
-//! lane guidance that repeats no flags or exit codes.
+//! sections are the real stdout of `aw-swe --help` and of each
+//! per-command `<path> --help` (captured from
+//! `cargo run -q -p swe-cli -- <path> --help`), framed by
+//! hand-written lane guidance that repeats no flags or exit codes.
 
 use std::env;
 use std::fs;
@@ -181,40 +182,99 @@ pub(crate) fn cli_target_path(root: &Path) -> PathBuf {
     root.join("docs/cli.md")
 }
 
+/// Every per-command help path captured into `docs/cli.md`, in
+/// page order. Parent paths capture their child sections exactly
+/// as the binary prints them.
+pub(crate) const CLI_HELP_PATHS: &[&[&str]] = &[
+    &["check"],
+    &["scope"],
+    &["scope", "init"],
+    &["scope", "check"],
+    &["scope", "seam", "derive"],
+    &["doctor"],
+    &["audit"],
+    &["plugin"],
+    &["plugin", "test"],
+    &["skills"],
+    &["skills", "install"],
+    &["skills", "status"],
+    &["receipt"],
+    &["receipt", "capture"],
+    &["receipt", "verify"],
+];
+
 /// Render `docs/cli.md`: hand-written lane guidance framing the
-/// captured `aw-swe --help` stdout between generated markers.
+/// captured global and per-command `--help` stdout between
+/// generated markers.
 pub(crate) fn render_cli_docs(root: &Path) -> Result<Vec<u8>, String> {
-    let help = capture_cli_help(root)?;
-    render_cli_with_help(&help)
+    let help = capture_help(root, &["--help"])?;
+    let mut captures = Vec::with_capacity(CLI_HELP_PATHS.len());
+    for path in CLI_HELP_PATHS {
+        let mut args: Vec<&str> = path.to_vec();
+        args.push("--help");
+        let text = capture_help(root, &args)?;
+        captures.push((path.join(" "), text));
+    }
+    render_cli_with_captures(&help, &captures)
 }
 
-/// Frame one captured help text as `docs/cli.md`. The help must
-/// look like the binary's own usage (usage header plus the
-/// per-command exit-code section); anything else is a capture
+/// Frame the captured global help plus per-command captures as
+/// `docs/cli.md`. The global help must look like the binary's own
+/// usage (usage header plus the exit-code section), and each
+/// per-command capture must open with its section heading and
+/// carry its own exit-code lines; anything else is a capture
 /// failure, not a page to publish.
-pub(crate) fn render_cli_with_help(help: &str) -> Result<Vec<u8>, String> {
-    let help = help.replace("\r\n", "\n");
-    let help = if help.ends_with('\n') {
-        help
-    } else {
-        format!("{help}\n")
-    };
+pub(crate) fn render_cli_with_captures(
+    help: &str,
+    captures: &[(String, String)],
+) -> Result<Vec<u8>, String> {
+    fn normalized(text: &str) -> String {
+        let text = text.replace("\r\n", "\n");
+        if text.ends_with('\n') {
+            text
+        } else {
+            format!("{text}\n")
+        }
+    }
+    let help = normalized(help);
     if !help.starts_with("Usage: aw-swe") || !help.contains("\nExit codes:\n") {
         return Err(
             "captured `aw-swe --help` output does not look like the binary usage text".to_string(),
         );
     }
-    let rendered = format!(
+    let mut rendered = format!(
         "{CLI_GUIDE}<!-- BEGIN GENERATED: stdout of `aw-swe --help`; \
          do not edit by hand -- regenerate with `cargo xtask docs cli` -->\n\
          ```text\n{help}```\n\
-         <!-- END GENERATED -->\n\n\
-         ## Regenerating and checking\n\n\
+         <!-- END GENERATED -->\n"
+    );
+    if !captures.is_empty() {
+        rendered.push_str("\n## Per-command help\n");
+        for (label, text) in captures {
+            let text = normalized(text);
+            let first_line = text.lines().next().unwrap_or_default();
+            if !first_line.ends_with(':') || !text.contains("\nExit codes:\n") {
+                return Err(format!(
+                    "captured `aw-swe {label} --help` output does not look like \
+                     a lane help section (section heading plus exit codes)"
+                ));
+            }
+            rendered.push_str(&format!(
+                "\n### `aw-swe {label} --help`\n\n\
+                 <!-- BEGIN GENERATED: stdout of `aw-swe {label} --help`; \
+                 do not edit by hand -- regenerate with `cargo xtask docs cli` -->\n\
+                 ```text\n{text}```\n\
+                 <!-- END GENERATED -->\n"
+            ));
+        }
+    }
+    rendered.push_str(
+        "\n## Regenerating and checking\n\n\
          Regenerate this file from the current binary:\n\n\
          ```text\ncargo xtask docs cli\n```\n\n\
          Check it without modifying it (drift exits 1, a capture or read\n\
          failure exits 2):\n\n\
-         ```text\ncargo xtask docs cli --check\n```\n"
+         ```text\ncargo xtask docs cli --check\n```\n",
     );
     if rendered.contains('\r') {
         return Err("rendered CLI reference contains CR characters".to_string());
@@ -222,24 +282,28 @@ pub(crate) fn render_cli_with_help(help: &str) -> Result<Vec<u8>, String> {
     Ok(rendered.into_bytes())
 }
 
-/// Capture the real binary's `--help` stdout via
-/// `cargo run -q -p swe-cli -- --help` at the workspace root.
-fn capture_cli_help(root: &Path) -> Result<String, String> {
+/// Capture the real binary's help stdout for `args` (a lane path
+/// plus `--help`, or just `--help`) via
+/// `cargo run -q -p swe-cli -- <args>` at the workspace root.
+fn capture_help(root: &Path, args: &[&str]) -> Result<String, String> {
+    let label = args.join(" ");
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let output = Command::new(cargo)
-        .current_dir(root)
-        .args(["run", "-q", "-p", "swe-cli", "--", "--help"])
+    let mut cmd = Command::new(cargo);
+    cmd.current_dir(root)
+        .args(["run", "-q", "-p", "swe-cli", "--"])
+        .args(args);
+    let output = cmd
         .output()
-        .map_err(|err| format!("could not run `cargo run -q -p swe-cli -- --help`: {err}"))?;
+        .map_err(|err| format!("could not run `cargo run -q -p swe-cli -- {label}`: {err}"))?;
     if !output.status.success() {
         return Err(format!(
-            "could not capture `aw-swe --help` ({}): {}",
+            "could not capture `aw-swe {label}` ({}): {}",
             output.status,
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
     String::from_utf8(output.stdout)
-        .map_err(|err| format!("`aw-swe --help` output is not UTF-8: {err}"))
+        .map_err(|err| format!("`aw-swe {label}` output is not UTF-8: {err}"))
 }
 
 /// Hand-written part of `docs/cli.md`: choosing a lane by intent.
@@ -270,6 +334,14 @@ generated reference below:
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle into the home directory | `skills install` |
 | Report drift against the last install marker; never writes | `skills status` |
+| Freeze a candidate receipt from an approved context | `receipt capture` |
+| Verify a frozen receipt against its context later | `receipt verify` |
+
+Field tables for the formats these commands read and write
+(manifests, policies, reports, receipts) live in the
+`aw-swe-schema` skill references -- `skills/aw-swe-schema/references/*.md`
+in the checkout, installed under `~/.agents/skills/aw-swe-schema/references/`
+after `aw-swe skills install` -- and are not repeated here.
 
 ## Generated reference
 
@@ -317,7 +389,7 @@ mod tests {
     #[test]
     fn cli_render_frames_help_between_generated_markers() {
         let help = "Usage: aw-swe <command> [options]\n\nExit codes:\n  check: 0 pass\n";
-        let bytes = render_cli_with_help(help).expect("help frames");
+        let bytes = render_cli_with_captures(help, &[]).expect("help frames");
         let text = String::from_utf8(bytes).expect("UTF-8");
         let guide = text.find("## Choosing a lane").expect("lane guide");
         let begin = text.find("<!-- BEGIN GENERATED").expect("begin marker");
@@ -335,8 +407,70 @@ mod tests {
 
     #[test]
     fn cli_render_rejects_help_without_usage_shape() {
-        assert!(render_cli_with_help("not usage\n").is_err());
-        assert!(render_cli_with_help("Usage: aw-swe\nno exits\n").is_err());
-        assert!(render_cli_with_help("").is_err());
+        assert!(render_cli_with_captures("not usage\n", &[]).is_err());
+        assert!(render_cli_with_captures("Usage: aw-swe\nno exits\n", &[]).is_err());
+        assert!(render_cli_with_captures("", &[]).is_err());
+    }
+
+    #[test]
+    fn cli_render_frames_per_command_captures_under_their_own_markers() {
+        let help = "Usage: aw-swe <command> [options]\n\nExit codes:\n  check: 0 pass\n";
+        let captures = vec![
+            (
+                "check".to_string(),
+                "check:\n  Verify things.\n\nExit codes:\n  check: 0 pass\n".to_string(),
+            ),
+            (
+                "receipt verify".to_string(),
+                "receipt verify:\n  Verify a receipt.\n\nExit codes:\n  receipt verify: 0 pass\n"
+                    .to_string(),
+            ),
+        ];
+        let bytes = render_cli_with_captures(help, &captures).expect("per-command captures frame");
+        let text = String::from_utf8(bytes).expect("UTF-8");
+        let global = text.find("```text\nUsage: aw-swe").expect("global capture");
+        let per_command = text
+            .find("## Per-command help")
+            .expect("per-command section");
+        let check = text
+            .find("### `aw-swe check --help`")
+            .expect("check capture");
+        let receipt = text
+            .find("### `aw-swe receipt verify --help`")
+            .expect("receipt capture");
+        let regen = text
+            .find("## Regenerating and checking")
+            .expect("regen section");
+        assert!(
+            global < per_command && per_command < check && check < receipt && receipt < regen,
+            "{text}"
+        );
+        assert!(
+            text.contains("<!-- BEGIN GENERATED: stdout of `aw-swe receipt verify --help`"),
+            "{text}"
+        );
+        assert!(text.contains("`receipt capture`"), "lane table: {text}");
+        assert!(text.contains("`receipt verify`"), "lane table: {text}");
+        assert!(
+            text.contains("aw-swe-schema/references/"),
+            "schema pointer: {text}"
+        );
+        assert_eq!(text.matches("<!-- BEGIN GENERATED").count(), 3, "{text}");
+        assert!(!text.contains('\r'), "LF only: {text}");
+    }
+
+    #[test]
+    fn cli_render_rejects_per_command_help_without_lane_shape() {
+        let help = "Usage: aw-swe <command> [options]\n\nExit codes:\n  check: 0 pass\n";
+        // No exit-code lines in the per-command capture.
+        let no_exits = vec![("check".to_string(), "check:\n  Verify.\n".to_string())];
+        assert!(render_cli_with_captures(help, &no_exits).is_err());
+        // No section heading opening the per-command capture.
+        let no_heading = vec![(
+            "check".to_string(),
+            "Usage: aw-swe\n\nExit codes:\n  check: 0 pass\n".to_string(),
+        )];
+        assert!(render_cli_with_captures(help, &no_heading).is_err());
+        assert_eq!(CLI_HELP_PATHS.len(), 15);
     }
 }

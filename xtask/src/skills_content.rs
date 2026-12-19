@@ -16,7 +16,10 @@
 //! (`../<skill>/…`) — resolving inside the installed skills
 //! root to an installed file, plus the `aw-swe-schema`
 //! reference-map coverage check (map targets exactly the files
-//! under its `references/`). A clean `skills status` is checked against those
+//! under its `references/`) and a check that every domain flow
+//! skill (every folder except the router and the schema skill)
+//! carries at least one `../aw-swe-schema/references/` pointer.
+//! A clean `skills status` is checked against those
 //! hashes, then one installed file is hand-edited and status
 //! must report drift for exactly that path.
 //!
@@ -396,6 +399,21 @@ fn check_shape(suite: &mut Suite, dest: &Path, rel_path: &str, text: &str) {
     if folder == SCHEMA_SKILL {
         check_reference_map(suite, dest, rel_path, text);
     }
+    if folder != ROUTER_SKILL && folder != SCHEMA_SKILL {
+        suite.check(
+            &format!("content: {rel_path}: domain skill points at the aw-swe-schema references"),
+            has_schema_reference_pointer(text),
+            "no `../aw-swe-schema/references/…` pointer in this domain skill",
+        );
+    }
+}
+
+/// Whether the text carries at least one cross-skill pointer
+/// into the schema references (`../aw-swe-schema/references/…`).
+fn has_schema_reference_pointer(text: &str) -> bool {
+    skill_pointers(text)
+        .iter()
+        .any(|pointer| pointer.starts_with("../aw-swe-schema/references/"))
 }
 
 /// The `aw-swe-schema` reference-map coverage check: the set of
@@ -577,6 +595,22 @@ mod tests {
             skill_pointers("Escape `../../outside.md` here."),
             ["../../outside.md"]
         );
+    }
+
+    #[test]
+    fn domain_pointer_check_requires_a_references_pointer() {
+        assert!(has_schema_reference_pointer(
+            "See `../aw-swe-schema/references/seam.md` here."
+        ));
+        // A same-skill pointer alone does not count.
+        assert!(!has_schema_reference_pointer(
+            "See `references/seam.md` here."
+        ));
+        // Pointing at the schema skill itself is not a reference pointer.
+        assert!(!has_schema_reference_pointer(
+            "See `../aw-swe-schema/SKILL.md` here."
+        ));
+        assert!(!has_schema_reference_pointer("No pointers at all."));
     }
 
     #[test]
