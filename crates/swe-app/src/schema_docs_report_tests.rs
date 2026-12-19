@@ -16,6 +16,7 @@ use crate::audit::{
     AuditReport, ChangeSurfaceOutcome, ChangeSurfaceUndefined, CouplingOutcome, CouplingReport,
     CouplingUndefined, EdgeGraph, FileFanout, ModuleCoupling,
 };
+use crate::catalog_init::{CatalogFileEntry, CatalogInitReport};
 use crate::coverage::{CoverageLanguage, CoverageReport, CoverageRow, CoverageStatus};
 use crate::registry::{DoctorOutcome, FixtureReplay};
 
@@ -35,17 +36,16 @@ fn documented_fields(text: &str, heading: &str) -> Vec<String> {
     let mut in_table = false;
     let mut fields = Vec::new();
     for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("### ") {
+        if let Some(rest) = line
+            .strip_prefix("### ")
+            .or_else(|| line.strip_prefix("## "))
+        {
             let matched = rest
                 .trim()
                 .strip_prefix(heading)
                 .is_some_and(|tail| tail.is_empty() || tail.starts_with([' ', '(']));
             in_section = matched;
             in_table = false;
-            continue;
-        }
-        if line.starts_with("## ") {
-            in_section = false;
             continue;
         }
         if !in_section {
@@ -564,4 +564,47 @@ fn schema_docs_audit_report_matches_reference() {
             "surface kind {name} documented"
         );
     }
+}
+
+#[test]
+fn schema_docs_catalog_init_report_matches_reference() {
+    let entry = CatalogFileEntry {
+        id: "HYG-001".to_string(),
+        path: PathBuf::from("repo/rules/HYG-001.toml"),
+    };
+    let CatalogFileEntry { id, path } = &entry;
+    assert_eq!(id, "HYG-001");
+    assert_eq!(path, &PathBuf::from("repo/rules/HYG-001.toml"));
+
+    let report = CatalogInitReport {
+        root: PathBuf::from("repo"),
+        version: "1.0.1".to_string(),
+        written: vec![entry.clone()],
+        unchanged: Vec::new(),
+        conflicts: Vec::new(),
+    };
+    let CatalogInitReport {
+        root,
+        version,
+        written,
+        unchanged,
+        conflicts,
+    } = &report;
+    assert_eq!(root, &PathBuf::from("repo"));
+    assert_eq!(version, "1.0.1");
+    assert_eq!(written.len(), 1);
+    assert!(unchanged.is_empty() && conflicts.is_empty());
+    assert!(!report.has_conflicts());
+
+    let text = reference_text("catalog-report.md");
+    assert_documented(
+        &keys_of(&report),
+        &documented_fields(&text, "CatalogInitReport"),
+        "CatalogInitReport",
+    );
+    assert_documented(
+        &keys_of(&entry),
+        &documented_fields(&text, "CatalogFileEntry"),
+        "CatalogFileEntry",
+    );
 }

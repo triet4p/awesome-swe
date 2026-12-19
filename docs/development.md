@@ -479,7 +479,7 @@ documented field tables in
 `skills/aw-swe-schema/references/`, enum value sets, the
 schema version constants, and the `schema/context.schema.json`
 and `schema/result.schema.json` property sets. Leg B builds
-`aw-swe` once, runs `aw-swe --help` and the fifteen
+`aw-swe` once, runs `aw-swe --help` and the seventeen
 per-command `--help` paths (each must exit 0 and print its
 own section), requires the top-level help to contain every
 lane section heading, requires every pointer named in help

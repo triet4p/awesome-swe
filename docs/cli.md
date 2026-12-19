@@ -18,6 +18,7 @@ generated reference below:
 | Derive a seam draft from a range (a draft, never an approval) | `scope seam derive` |
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; this lane never gates | `audit` |
+| Vendor the rule catalog embedded in this binary into a repository | `catalog init` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle into the home directory | `skills install` |
 | Report drift against the last install marker; never writes | `skills status` |
@@ -654,6 +655,102 @@ audit:
 Exit codes:
   audit:            0 metrics reported (observed or undefined; metric values never decide this code),
                         2 usage error or unresolvable repository, base, head, or approved scope input.
+
+```
+<!-- END GENERATED -->
+
+### `aw-swe catalog --help`
+
+<!-- BEGIN GENERATED: stdout of `aw-swe catalog --help`; do not edit by hand -- regenerate with `cargo xtask docs cli` -->
+```text
+catalog init:
+  Use when vendoring the rule catalog embedded in this binary into a repository before running
+  `aw-swe check --protected-inputs` there: a repository that has never committed rules/ cannot
+  load the bindings a protected check reads at its base. Writes the selected records to
+  <root>/rules/<id>.toml from the embedded catalog at this binary's version only: the worktree
+  rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ is written,
+  and no commit is created. Commit the vendored files afterwards; a protected check reads its
+  bindings at the base commit, so a base older than that commit still reports the records missing
+  (exit 2) -- vendoring does not rewrite history. A subset smaller than the whole catalog is valid
+  because a protected check requires a record at the base only when its check actually runs for
+  the checked pair; the converse also holds: add a file of a kind whose records were not vendored
+  and the check stays incomplete (exit 2) until the extra records are vendored and committed, so
+  a later base carries them.
+  Only the rules/*.toml records are vendored. The doctor replay fixtures (fixtures/<id>/...) and
+  the tools/*.lock pins the Python path reads (tools/ruff.lock, through CFG-002) are not embedded
+  in the binary and do not come with this command: copy them by hand from the upstream source
+  repository and commit them where doctor or check needs them. A file already identical to the
+  embedded record is reported unchanged.
+  Example: aw-swe catalog init --trigger git
+  --root <dir>            Repository root to vendor into (default: current directory; must exist).
+  --only <id,id,...>      Vendor only these record ids (comma-separated, spaces trimmed). Cannot
+                          be combined with --trigger; an unknown id is a usage error naming the
+                          valid ids.
+  --trigger <t,t,...>     Vendor only records whose trigger includes t (comma-separated and
+                          repeatable; valid values from the embedded catalog: cargo, exceptions,
+                          git, python). Cannot be combined with --only; an unknown trigger is a
+                          usage error naming the valid values. With neither flag, every embedded
+                          record is vendored.
+  --force                 Overwrite an existing file whose contents differ from the embedded
+                          record. Without it a differing file is kept untouched, reported under
+                          conflicts, and the command exits 1; the other selected records are
+                          still written or reported unchanged.
+  --json                    Print the report as JSON.
+  Schema: skills/aw-swe-schema/references/catalog-report.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+
+Exit codes:
+  catalog init:         0 vendored (files written or unchanged, no conflicts), 1 conflicts reported and left
+                        untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
+                        missing or unwritable root, or an unreadable or unwritable destination).
+
+```
+<!-- END GENERATED -->
+
+### `aw-swe catalog init --help`
+
+<!-- BEGIN GENERATED: stdout of `aw-swe catalog init --help`; do not edit by hand -- regenerate with `cargo xtask docs cli` -->
+```text
+catalog init:
+  Use when vendoring the rule catalog embedded in this binary into a repository before running
+  `aw-swe check --protected-inputs` there: a repository that has never committed rules/ cannot
+  load the bindings a protected check reads at its base. Writes the selected records to
+  <root>/rules/<id>.toml from the embedded catalog at this binary's version only: the worktree
+  rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ is written,
+  and no commit is created. Commit the vendored files afterwards; a protected check reads its
+  bindings at the base commit, so a base older than that commit still reports the records missing
+  (exit 2) -- vendoring does not rewrite history. A subset smaller than the whole catalog is valid
+  because a protected check requires a record at the base only when its check actually runs for
+  the checked pair; the converse also holds: add a file of a kind whose records were not vendored
+  and the check stays incomplete (exit 2) until the extra records are vendored and committed, so
+  a later base carries them.
+  Only the rules/*.toml records are vendored. The doctor replay fixtures (fixtures/<id>/...) and
+  the tools/*.lock pins the Python path reads (tools/ruff.lock, through CFG-002) are not embedded
+  in the binary and do not come with this command: copy them by hand from the upstream source
+  repository and commit them where doctor or check needs them. A file already identical to the
+  embedded record is reported unchanged.
+  Example: aw-swe catalog init --trigger git
+  --root <dir>            Repository root to vendor into (default: current directory; must exist).
+  --only <id,id,...>      Vendor only these record ids (comma-separated, spaces trimmed). Cannot
+                          be combined with --trigger; an unknown id is a usage error naming the
+                          valid ids.
+  --trigger <t,t,...>     Vendor only records whose trigger includes t (comma-separated and
+                          repeatable; valid values from the embedded catalog: cargo, exceptions,
+                          git, python). Cannot be combined with --only; an unknown trigger is a
+                          usage error naming the valid values. With neither flag, every embedded
+                          record is vendored.
+  --force                 Overwrite an existing file whose contents differ from the embedded
+                          record. Without it a differing file is kept untouched, reported under
+                          conflicts, and the command exits 1; the other selected records are
+                          still written or reported unchanged.
+  --json                    Print the report as JSON.
+  Schema: skills/aw-swe-schema/references/catalog-report.md (repo path; installed under
+  ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+
+Exit codes:
+  catalog init:         0 vendored (files written or unchanged, no conflicts), 1 conflicts reported and left
+                        untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
+                        missing or unwritable root, or an unreadable or unwritable destination).
 
 ```
 <!-- END GENERATED -->
