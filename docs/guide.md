@@ -498,6 +498,54 @@ Exit statuses:
 - `1` — blocked: every required run completed, but a non-advisory finding blocks the change (a `SUP-001` finding, a `DOC-005` registered-schema finding, and/or a native Ruff diagnostic such as `F401` or `RUF100`). Any advisory findings present are still reported alongside it.
 - `2` — incomplete: the check could not complete, for example because Ruff is missing or is not `0.11.13`, a ref cannot be resolved, no changed Python files were found, or the snapshot could not be read. The report records the reason and never reports a pass, and incompleteness outranks both blockers and advisory findings (which stay visible in the report). Invalid usage also exits `2`, as described above.
 
+### Using check in your repo: vendor the catalog first
+
+A repository that has never committed `rules/` cannot run a
+protected check: the bindings are read at the base commit, and
+there is nothing there to read. Vendor the records embedded
+in the binary you run, commit them, and only then check
+against a base at or after that commit. For a Go repository
+the `git`-trigger records are the worked example:
+
+```
+aw-swe catalog init --trigger git
+git add rules/
+git commit -m "Vendor aw-swe catalog records"
+aw-swe check --changed <base> --head <head> --protected-inputs
+```
+
+`<base>` must name a commit at or after the vendoring commit.
+A base from before it still reports the missing records and
+exits `2`: bindings are never borrowed from the binary's
+embedded catalog at check time, and vendoring does not rewrite
+history — old bases stay exactly as incomplete as they were.
+
+A subset smaller than the whole catalog is a valid starting
+point because a protected check requires a record at the base
+only when its check actually runs for the checked pair: a
+Go-only change never needs the Python records. The converse
+also holds. Add the first Python files and the check stays
+incomplete until the records it now applies are vendored and
+committed, so a later base carries them:
+
+```
+aw-swe catalog init --only SUP-001,CFG-002
+```
+
+That command writes only `rules/*.toml`. It does not bring
+the `doctor` replay fixtures or the `tools/ruff.lock` pin the
+Python path reads at the base: copy `tools/ruff.lock` by hand
+from the upstream source repository and commit it together
+with the new records. The same manual-copy rule applies to
+fixtures if you run `doctor` replay in that repository.
+
+Re-running `catalog init` reports files already identical to
+the embedded record as unchanged and keeps a hand-edited file
+as a conflict (exit `1`) unless `--force` overwrites it; it
+never deletes a file and never creates a commit. The report
+fields, both output forms, and exit codes are pinned in
+[catalog-report.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/catalog-report.md).
+
 ### Plugin author test: `aw-swe plugin test <dir>`
 
 `aw-swe plugin test <dir>` exercises one plugin directory locally,
@@ -573,8 +621,8 @@ then `USERPROFILE`). Without `--source` it installs the default
 bundle embedded in the binary — the eight folder skills in
 `skills/` (`aw-swe-cli`, `aw-swe-check`, `aw-swe-scope`,
 `aw-swe-receipt`, `aw-swe-schema`, `aw-swe-catalog`,
-`aw-swe-plugin`, `aw-swe-skills-distribution`, twenty-five
-files including seventeen references) at the binary's own
+`aw-swe-plugin`, `aw-swe-skills-distribution`, twenty-six
+files including eighteen references) at the binary's own
 version — with no source tree
 and no network access needed. Upgrading a home that carries
 the previous payload: the new bundle overwrites its own listed

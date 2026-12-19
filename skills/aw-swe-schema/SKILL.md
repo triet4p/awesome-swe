@@ -28,6 +28,7 @@ its worked example shape instead of guessing field names.
 | Doctor counters input and doctor/coverage reports | `references/doctor-counters.md` |
 | Check report JSON (`check --json`) | `references/check-report.md` |
 | Audit report JSON (`audit --json`) | `references/audit-report.md` |
+| Catalog init report (`catalog init --json`) | `references/catalog-report.md` |
 | Skills bundle manifest and install marker | `references/skills-marker.md` |
 
 ## How each reference is organized

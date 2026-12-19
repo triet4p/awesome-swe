@@ -748,5 +748,5 @@ outside the candidate.
 - `.github/workflows/aw-swe.yml` — the `aw-swe-gate` job that runs formatting, Clippy, and the aggregate release check on pull requests targeting `main` and on pushes to `main`.
 - `fixtures/SUP-001/` — tracked pilot cases that the release-check suite turns into real commits.
 - `docs/` — documentation.
-- `skills/` — the eight default folder skills (twenty-five files with references, including `aw-swe-schema`) embedded in the binary for `aw-swe skills install`.
+- `skills/` — the eight default folder skills (twenty-six files with references, including `aw-swe-schema`) embedded in the binary for `aw-swe skills install`.
 - `plugins/acme-tools/` — the sample protocol-1 plugin (with the frozen `template-v1/` replay plugin), exercised by `aw-swe plugin test` and committed into fixture repositories under `.swe/plugins/acme-tools/` for protected checks.
