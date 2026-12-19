@@ -550,6 +550,47 @@ Version 1 has this one plugin subcommand only — there is no
 yet — and no catalog-wide collision report; duplicate rule
 declarations inside the tested plugin are rejected as above.
 
+#### Plugin authoring contract
+
+The manifest (`plugin.toml`) fields are `name`, `version`,
+`protocol` (currently `1`), `command` (argv array; every argument
+after the executable must name a file shipped in the plugin
+directory), `rules` (plugin-relative rule-record paths),
+`applies` (glob list), and `timeout_ms`. A rule record carries
+`version` (integer), `id`, `kind` (`hard`, `advisory`,
+`protocol`, or `skill`), `claim`, `trigger` (string list),
+`applies` (a list of include-lists, or an
+`{include, exclude}` table), `verifier`, `predicate`,
+`precedence` (`default`, `project`, or `floor`), `verdict`
+(`code`, `artifact`, or `consumer`), `bypass` (string list),
+`evidence` (string list), `status` (`draft`, `active`,
+`deprecated`, or `dead`), `owner`, a `binding` table
+(`{required, severity}`; `gate` optional), and `fixtures`.
+Fixture paths must stay under `fixtures/<rule-id>/`. The
+sample plugin under `plugins/acme-tools/` is the canonical
+record layout.
+
+The host invokes the command with cwd at the scenario tree and
+writes one context JSON object to stdin: `repo` (the candidate
+root) and `files` (the offered files, keyed by
+repository-relative path). The green turn offers an empty
+changed set; the red turn offers the green-to-red diff. The
+plugin writes one result JSON object to stdout,
+`{"findings": [...], "runs": [...]}`. Rule ids in output are
+namespaced `local/<plugin-name>/<rule-id>`; the bare record id
+is rejected. A finding is `{rule, severity, message,
+locations, evidence, remediation}` with `severity` one of
+`error`, `warning`, or `advisory`, each location
+`{role, path, span}` where `span` is a `[start_line, end_line]`
+pair (a single-line finding uses `[n, n]`),
+`evidence` is `{observed, expected}`, and `remediation` is
+`{action, verify}`. A run is `{rule, status, reason,
+covered}` with `status` one of `completed`, `skipped`, or
+`timeout`; `covered` lists the offered files (keys of the
+context `files` map) that the run covered for that rule —
+paths the host did not offer are rejected, as are offered
+files left uncovered.
+
 ### Skills install: `aw-swe skills install [--source <dir>]`
 
 `aw-swe skills install` installs a skills bundle into
