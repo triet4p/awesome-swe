@@ -1,7 +1,8 @@
 //! Vendor the catalog embedded in the binary into a repository's
-//! `rules/` directory. The embedded catalog is the only source:
-//! the worktree `rules/` tree is never read, no file is deleted,
-//! and nothing is written outside `<root>/rules/`.
+//! `rules/` directory and record a lock beside it. The embedded
+//! catalog is the only source: the worktree `rules/` tree is
+//! never read as a source, no file is deleted, and nothing is
+//! written outside `<root>/rules/` except `<root>/aw-swe.lock`.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -10,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use swe_registry::{embedded_catalog, parse_record};
+
+use crate::catalog_lock::{self, CatalogLockEntry};
 
 /// Which embedded records to vendor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,13 +49,24 @@ pub struct CatalogInitReport {
     pub unchanged: Vec<CatalogFileEntry>,
     /// Records whose existing file differs and was left untouched.
     pub conflicts: Vec<CatalogFileEntry>,
+    /// The lock file written (or already current) by this run,
+    /// with the digest of the inventory it certifies. Absent
+    /// from the serialized report when no lock was updated.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock: Option<CatalogLockEntry>,
+    /// True when an existing `aw-swe.lock` differs from the lock
+    /// this run would generate and was left untouched because
+    /// `force` is not set.
+    #[serde(skip)]
+    pub lock_conflict: bool,
 }
 
 impl CatalogInitReport {
     /// True when at least one existing file differs from the
-    /// embedded contents and was kept.
+    /// embedded contents and was kept, or the existing lock
+    /// differs from the generated lock and was kept.
     pub fn has_conflicts(&self) -> bool {
-        !self.conflicts.is_empty()
+        !self.conflicts.is_empty() || self.lock_conflict
     }
 }
 
@@ -232,9 +246,16 @@ struct Planned {
 /// the embedded contents is reported unchanged, and a differing
 /// destination is reported as a conflict and left untouched
 /// unless `force` is set, in which case it is overwritten. The
-/// root must already exist; only `<root>/rules/` may be created.
-/// A bad selection or unusable root fails before anything is
-/// written.
+/// root must already exist; only `<root>/rules/` may be created,
+/// plus `<root>/aw-swe.lock` on a conflict-free run. A bad
+/// selection or unusable root fails before anything is written.
+///
+/// The lock certifies the inventory present after vendoring.
+/// It is written only when no vendored file conflicts. An
+/// existing lock whose bytes differ from the generated lock is
+/// itself a conflict unless `force` is set; in either conflict
+/// case the existing lock (if any) is left byte-for-byte intact
+/// and the report carries no lock entry.
 pub fn init_catalog(
     root: &Path,
     selection: &CatalogSelection,
@@ -288,6 +309,37 @@ pub fn init_catalog(
             )));
         }
     }
+
+    // Inspect any existing lock before writing anything, for the
+    // same reason: a symbolic link or unreadable lock fails the
+    // run without a partial tree. Its bytes are compared with
+    // the generated lock only after vendoring, once the
+    // inventory the lock certifies is final.
+    let lock_path = root.join("aw-swe.lock");
+    let existing_lock: Option<Vec<u8>> = match fs::symlink_metadata(&lock_path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(CatalogInitError::Incomplete(format!(
+                "`{}` is a symbolic link; refusing to write through it",
+                lock_path.display()
+            )));
+        }
+        Ok(metadata) if !metadata.is_file() => {
+            return Err(CatalogInitError::Incomplete(format!(
+                "`{}` is not a regular file",
+                lock_path.display()
+            )));
+        }
+        Ok(_) => Some(fs::read(&lock_path).map_err(|err| {
+            CatalogInitError::Incomplete(format!("cannot read `{}`: {err}", lock_path.display()))
+        })?),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => {
+            return Err(CatalogInitError::Incomplete(format!(
+                "cannot inspect `{}`: {err}",
+                lock_path.display()
+            )));
+        }
+    };
 
     // Classify every destination before writing anything, so an
     // unreadable or non-regular destination fails the run without
@@ -348,6 +400,8 @@ pub fn init_catalog(
         written: Vec::new(),
         unchanged: Vec::new(),
         conflicts: Vec::new(),
+        lock: None,
+        lock_conflict: false,
     };
     for plan in planned {
         match plan.state {
@@ -364,12 +418,44 @@ pub fn init_catalog(
             }
         }
     }
+
+    // Write the lock only on a conflict-free run, certifying the
+    // inventory as it stands after vendoring. A differing
+    // existing lock is a conflict of its own unless `force` is
+    // set; either way a conflicted run leaves it untouched.
+    if report.conflicts.is_empty() {
+        let inventory = catalog_lock::read_inventory(&rules_dir)?;
+        let digest = catalog_lock::digest(&inventory);
+        let generated = catalog_lock::render(version, &digest, inventory.len());
+        let entry = CatalogLockEntry {
+            path: lock_path.clone(),
+            digest,
+        };
+        match &existing_lock {
+            Some(existing) if existing.as_slice() == generated.as_bytes() => {
+                report.lock = Some(entry);
+            }
+            Some(_) if !force => {
+                report.lock_conflict = true;
+            }
+            _ => {
+                fs::write(&lock_path, &generated).map_err(|err| {
+                    CatalogInitError::Incomplete(format!(
+                        "cannot write `{}`: {err}",
+                        lock_path.display()
+                    ))
+                })?;
+                report.lock = Some(entry);
+            }
+        }
+    }
     Ok(report)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -396,6 +482,38 @@ mod tests {
 
         fn rules_dir(&self) -> PathBuf {
             self.root.join("rules")
+        }
+
+        fn lock_path(&self) -> PathBuf {
+            self.root.join("aw-swe.lock")
+        }
+
+        /// Recompute the inventory digest straight from the
+        /// files on disk, framing per the lock format definition,
+        /// without using the production digest code.
+        fn recomputed_digest(&self) -> String {
+            let mut names: Vec<String> = fs::read_dir(self.rules_dir())
+                .expect("read rules dir")
+                .map(|entry| {
+                    entry
+                        .expect("rules entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .filter(|name| name.ends_with(".toml"))
+                .collect();
+            names.sort();
+            let mut hasher = Sha256::new();
+            for name in names {
+                let rel = format!("rules/{name}");
+                let contents = fs::read(self.rules_dir().join(&name)).expect("rule reads");
+                hasher.update((rel.len() as u64).to_le_bytes());
+                hasher.update(rel.as_bytes());
+                hasher.update((contents.len() as u64).to_le_bytes());
+                hasher.update(&contents);
+            }
+            format!("{:x}", hasher.finalize())
         }
 
         fn vendored_ids(&self) -> Vec<String> {
@@ -549,6 +667,10 @@ mod tests {
                 "no rules directory is created for {selection:?}"
             );
             assert!(test.vendored_ids().is_empty());
+            assert!(
+                !test.lock_path().exists(),
+                "no lock is created for {selection:?}"
+            );
         }
 
         let only_err = validate_selection(&CatalogSelection::Only(vec!["NOPE-1".to_string()]))
@@ -588,7 +710,14 @@ mod tests {
         keys.sort();
         assert_eq!(
             keys,
-            ["conflicts", "root", "unchanged", "version", "written"]
+            [
+                "conflicts",
+                "lock",
+                "root",
+                "unchanged",
+                "version",
+                "written"
+            ]
         );
         let entry = object["written"][0].as_object().expect("entry object");
         assert_eq!(entry["id"], "DEP-004");
@@ -597,6 +726,17 @@ mod tests {
                 .as_str()
                 .expect("path string")
                 .contains("DEP-004")
+        );
+        let lock = object["lock"].as_object().expect("lock object");
+        assert!(
+            lock["path"]
+                .as_str()
+                .expect("lock path string")
+                .contains("aw-swe.lock")
+        );
+        assert_eq!(
+            lock["digest"],
+            serde_json::Value::String(test.recomputed_digest())
         );
     }
 }

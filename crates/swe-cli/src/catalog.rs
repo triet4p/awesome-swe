@@ -169,6 +169,14 @@ fn report_text(report: &CatalogInitReport) -> String {
     let mut out = String::new();
     out.push_str(&format!("root: {}\n", report.root.display()));
     out.push_str(&format!("version: {}\n", report.version));
+    match &report.lock {
+        Some(lock) => out.push_str(&format!(
+            "lock: {} digest={}\n",
+            lock.path.display(),
+            lock.digest
+        )),
+        None => out.push_str("lock: not updated\n"),
+    }
     for (heading, entries) in [
         ("written", &report.written),
         ("unchanged", &report.unchanged),
@@ -317,10 +325,19 @@ mod tests {
             written: vec![entry.clone()],
             unchanged: Vec::new(),
             conflicts: vec![entry],
+            lock: Some(swe_app::catalog_lock::CatalogLockEntry {
+                path: PathBuf::from("root/aw-swe.lock"),
+                digest: "abc123".to_string(),
+            }),
+            lock_conflict: false,
         };
         let text = report_text(&report);
         assert!(text.contains("root: root\n"), "{text}");
         assert!(text.contains("version: 1.2.3\n"), "{text}");
+        assert!(
+            text.contains("lock: root/aw-swe.lock digest=abc123\n"),
+            "{text}"
+        );
         assert!(text.contains("written: 1\n"), "{text}");
         assert!(
             text.contains("  DEP-004 root/rules/DEP-004.toml\n"),
@@ -328,5 +345,13 @@ mod tests {
         );
         assert!(text.contains("conflicts: 1\n"), "{text}");
         assert!(text.contains("unchanged: 0\n"), "{text}");
+
+        let conflicted = CatalogInitReport {
+            lock: None,
+            lock_conflict: true,
+            ..report
+        };
+        let text = report_text(&conflicted);
+        assert!(text.contains("lock: not updated\n"), "{text}");
     }
 }

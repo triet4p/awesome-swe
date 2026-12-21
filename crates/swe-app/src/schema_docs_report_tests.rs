@@ -582,6 +582,8 @@ fn schema_docs_catalog_init_report_matches_reference() {
         written: vec![entry.clone()],
         unchanged: Vec::new(),
         conflicts: Vec::new(),
+        lock: None,
+        lock_conflict: false,
     };
     let CatalogInitReport {
         root,
@@ -589,11 +591,14 @@ fn schema_docs_catalog_init_report_matches_reference() {
         written,
         unchanged,
         conflicts,
+        lock,
+        lock_conflict,
     } = &report;
     assert_eq!(root, &PathBuf::from("repo"));
     assert_eq!(version, "1.0.1");
     assert_eq!(written.len(), 1);
     assert!(unchanged.is_empty() && conflicts.is_empty());
+    assert!(lock.is_none() && !lock_conflict);
     assert!(!report.has_conflicts());
 
     let text = reference_text("catalog-report.md");

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- `catalog init` now writes an `aw-swe.lock` file beside the vendored `rules/` directory whenever the run is conflict-free. The lock records the binary version, the number of vendored rule files and a digest of their contents, and the pinned Ruff version, so later checks (and users) can tell whether the vendored catalog still matches what was installed. A run that reports conflicts leaves any existing lock untouched and says so in its output; re-running with `--force` rewrites the vendored files and the lock together.
+
 ## [1.0.2] - 2026-12-20
 
 ### Added
