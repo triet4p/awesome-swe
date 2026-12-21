@@ -20,6 +20,8 @@ pub mod change_hygiene;
 pub mod coverage;
 pub mod edge_policy;
 pub mod file_budget;
+pub(crate) mod gate_spawn;
+pub mod gates;
 pub mod java_floor;
 pub mod protected_inputs;
 pub mod protected_review;

@@ -333,8 +333,10 @@ fn schema_docs_check_report_matches_reference() {
         runs,
         reason,
         lock,
+        gates,
     } = &report;
     assert!(lock.is_none(), "legacy report carries no lock section");
+    assert!(gates.is_none(), "legacy report carries no gates section");
     assert_eq!(base.as_deref().map(str::len), Some(40));
     assert_eq!(head.as_deref().map(str::len), Some(40));
     let _ = verdict;

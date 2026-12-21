@@ -42,6 +42,7 @@ struct CheckArgs {
     scope_ref: Option<String>,
     protected_inputs: bool,
     protected_review_stdin: bool,
+    gates: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -139,6 +140,7 @@ fn parse_check(args: &[OsString]) -> Result<Command, String> {
     let mut json = false;
     let mut protected_inputs = false;
     let mut protected_review_stdin = false;
+    let mut gates = false;
 
     let mut index = 0;
     while index < args.len() {
@@ -183,6 +185,12 @@ fn parse_check(args: &[OsString]) -> Result<Command, String> {
                 }
                 protected_review_stdin = true;
             }
+            "--gates" => {
+                if gates {
+                    return Err("repeated `--gates`; pass it at most once".to_string());
+                }
+                gates = true;
+            }
             "--json" => {
                 if json {
                     return Err("repeated `--json`; pass it at most once".to_string());
@@ -208,6 +216,9 @@ fn parse_check(args: &[OsString]) -> Result<Command, String> {
     if protected_review_stdin && !protected_inputs {
         return Err("`--protected-review-stdin` requires `--protected-inputs`".to_string());
     }
+    if gates && !protected_inputs {
+        return Err("`--gates` requires `--protected-inputs`".to_string());
+    }
     if protected_inputs {
         let Some(head_value) = &head else {
             return Err("`--protected-inputs` requires `--head <head-oid>`".to_string());
@@ -229,6 +240,7 @@ fn parse_check(args: &[OsString]) -> Result<Command, String> {
         scope_ref,
         protected_inputs,
         protected_review_stdin,
+        gates,
     }))
 }
 
@@ -582,11 +594,12 @@ fn main() -> ExitCode {
                 } else {
                     ReviewInput::Absent
                 };
-                swe_app::protected_inputs::check_protected_current(
+                swe_app::gates::check_protected_with_gates_current(
                     &args.base,
                     args.head.as_deref().unwrap_or_default(),
                     scope_request,
                     review,
+                    args.gates,
                 )
             } else {
                 swe_app::check_current_with_scope(&args.base, args.head.as_deref(), scope_request)
