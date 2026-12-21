@@ -9,7 +9,7 @@
 
 use super::{Bundle, BundleFile};
 
-const DEFAULT_FILES: [(&str, &str); 26] = [
+const DEFAULT_FILES: [(&str, &str); 28] = [
     (
         "aw-swe-catalog/SKILL.md",
         include_str!("../../../../skills/aw-swe-catalog/SKILL.md"),
@@ -47,6 +47,10 @@ const DEFAULT_FILES: [(&str, &str); 26] = [
         include_str!("../../../../skills/aw-swe-schema/references/audit-report.md"),
     ),
     (
+        "aw-swe-schema/references/aw-swe-lock.md",
+        include_str!("../../../../skills/aw-swe-schema/references/aw-swe-lock.md"),
+    ),
+    (
         "aw-swe-schema/references/catalog-report.md",
         include_str!("../../../../skills/aw-swe-schema/references/catalog-report.md"),
     ),
@@ -61,6 +65,10 @@ const DEFAULT_FILES: [(&str, &str); 26] = [
     (
         "aw-swe-schema/references/exceptions.md",
         include_str!("../../../../skills/aw-swe-schema/references/exceptions.md"),
+    ),
+    (
+        "aw-swe-schema/references/gates-manifest.md",
+        include_str!("../../../../skills/aw-swe-schema/references/gates-manifest.md"),
     ),
     (
         "aw-swe-schema/references/plugin-context.md",

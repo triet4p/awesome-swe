@@ -192,8 +192,9 @@ resolution inputs (`.cargo/config[.toml]`, `Cargo.toml`,
 `tools/ruff-fixture.lock`), the rule catalogs (`rules/`,
 `.swe/rules/`), policy and scope state (`.swe/policy.toml`,
 `.swe/baseline.json`, `.swe/scope/`), exceptions
-(`.swe/exceptions.toml`), and plugin trees (`.swe/plugins/`,
-`plugins/`). Each changed protected path produces one `CFG-001`
+(`.swe/exceptions.toml`), plugin trees (`.swe/plugins/`,
+`plugins/`), the catalog lock (`aw-swe.lock`), and the declared
+gates manifest (`gates.toml`). Each changed protected path produces one `CFG-001`
 finding at `1:1` whose message starts with `policy-changed`, and one
 required `cfg-001:protected-inputs` run records the targets:
 unapproved, the finding is an `error` and blocks; approved (below),
@@ -509,7 +510,7 @@ the `git`-trigger records are the worked example:
 
 ```
 aw-swe catalog init --trigger git
-git add rules/
+git add rules/ aw-swe.lock
 git commit -m "Vendor aw-swe catalog records"
 aw-swe check --changed <base> --head <head> --protected-inputs
 ```
@@ -532,12 +533,14 @@ committed, so a later base carries them:
 aw-swe catalog init --only SUP-001,CFG-002
 ```
 
-That command writes only `rules/*.toml`. It does not bring
-the `doctor` replay fixtures or the `tools/ruff.lock` pin the
-Python path reads at the base: copy `tools/ruff.lock` by hand
-from the upstream source repository and commit it together
-with the new records. The same manual-copy rule applies to
-fixtures if you run `doctor` replay in that repository.
+That command writes `rules/*.toml` plus `aw-swe.lock` (on a
+conflict-free run; see the adopt-lock flow below). It does not
+bring the `doctor` replay fixtures: copy those by hand from
+the upstream source repository where you run `doctor` replay.
+The lock records the pinned Ruff version, so once a lock is
+committed at the base there is no hand copy of the legacy
+`tools/ruff.lock` pin to maintain; a base with no lock still
+reads that legacy file exactly as before.
 
 Re-running `catalog init` reports files already identical to
 the embedded record as unchanged and keeps a hand-edited file
@@ -545,6 +548,136 @@ as a conflict (exit `1`) unless `--force` overwrites it; it
 never deletes a file and never creates a commit. The report
 fields, both output forms, and exit codes are pinned in
 [catalog-report.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/catalog-report.md).
+
+### Adopt the lock: `aw-swe.lock`
+
+Adopting the lock is a three-step flow, tied together by commits:
+
+1. **`catalog init` writes the lock.** A conflict-free run writes
+   `aw-swe.lock` beside `rules/`: the binary version, the number
+   of vendored files, a sha256 digest of the length-framed
+   inventory (each `rules/<name>.toml` path and its raw contents,
+   in path-byte order), and the embedded pinned Ruff version. A
+   run reporting conflicts writes no lock — an existing lock is
+   left untouched and the report says `lock: not updated` — and a
+   differing existing lock conflicts under the same `--force`
+   rule as a differing vendored file. Commit `rules/` and
+   `aw-swe.lock` together.
+2. **`doctor` verifies the lock.** `aw-swe doctor --json` reports
+   a structured `lock` result for the snapshot it judges:
+   `matched`, `mismatch`, `invalid`, or `not_pinned` (no lock in
+   the snapshot), with expected/actual digests and mismatch/
+   invalid diagnostic codes `lock-mismatch` / `lock-invalid`.
+   `not_pinned` changes no exit code; the other two non-matched
+   statuses are errors.
+3. **`check` reports the lock.** A protected check whose base
+   carries a lock recomputes the catalog digest from the base's
+   committed blobs and takes the expected Ruff version only from
+   the lock — never from `tools/ruff.lock` — recording a `lock`
+   section in the report. A malformed or version-less lock at the
+   base is incomplete (exit `2`) naming `aw-swe.lock`; there is
+   no silent fallback. A base with no lock produces no `lock`
+   section and keeps the legacy `tools/ruff.lock` behavior
+   byte-for-byte. Editing the lock in a change is protected
+   drift (`CFG-001`), like other gate inputs.
+
+The format, digest definition, authority rules, and status
+meanings are pinned in
+[aw-swe-lock.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/aw-swe-lock.md).
+
+### Declared gates (opt-in): `check --protected-inputs --gates`
+
+A repository can declare the commands that count as its gates —
+typecheck, tests, lint — in `gates.toml` at the base commit, and
+`check` can run them for you instead of an operator copying
+results by hand:
+
+```powershell
+aw-swe check --changed <base-oid> --head <head-oid> --protected-inputs --gates --json
+```
+
+This is strictly opt-in. Without `--gates` nothing runs and the
+report has no `gates` section; `--gates` without
+`--protected-inputs` is a usage error (exit `2`). The manifest is
+read at the base (never head or worktree), and editing
+`gates.toml` in a change is protected drift. Each gate is a
+direct `argv` array (never a shell), runs once in a clean
+materialized copy of the head snapshot with the snapshot root as
+its working directory, resolves its program through `PATH`
+excluding the snapshot (a candidate-planted `./tool` never
+runs), inherits only the environment variable *names* its `env`
+list allows (plus a filtered `PATH` for resolution), and is
+bounded in time (`timeout_secs`, default 300, hard ceiling 600)
+and in captured output (64 KiB retained per stream). A timeout
+kills the whole process tree. Raw output never enters the
+report — only a digest of the minimally scrubbed output (snapshot
+paths replaced by `<root>`, CR normalized) — so two runs of one
+gate report the same `output_sha256` while raw markers stay out.
+A gate that lists a Ruff version mismatch against the lock at
+the base is incomplete before it runs.
+
+Outcomes use the check verdict codes: a gate exiting `1` outside
+its `expect_exit` list is `failed` and blocks (exit `1`); a
+missing, hanging, unspawnable, or otherwise unclassifiable gate
+is `incomplete` and makes the whole check exit `2`, naming the
+gate — incompleteness outranks blockers, but measured findings
+are never hidden. Fields, execution semantics, scrubbing, and
+the exit-classification table are pinned in
+[gates-manifest.md](https://github.com/triet4p/awesome-swe/blob/main/skills/aw-swe-schema/references/gates-manifest.md).
+
+> **Trust warning.** The base declares *which* commands run, but
+> the head supplies the code under test, so gates execute
+> candidate-influenced code. Run `--gates` only on an isolated,
+> disposable runner with no credentials and no network access.
+> The runner injects no secrets; a gate gets only its declared
+> environment allowlist. Treat a green gate run as evidence
+> about the checked snapshot on that runner, not as a sandbox
+> guarantee.
+
+### Wide ranges and a late catalog: the diagnostic close-out
+
+A protected check over a wide range `B..H` exits `2` when the
+catalog (or lock) only entered history partway through: bases
+before the vendoring commit have no `rules/` to read, and
+vendoring does not rewrite history. There is **no segmented
+verdict feature**: `check` does not split a range, rebase it, or
+combine two verdicts into one, and nothing in this section
+should be read as claiming otherwise.
+
+The documented close-out for that shape is a manual, diagnostic
+procedure, used when the wide-range report must be explained
+rather than re-judged:
+
+1. **Independently approve a commit `C`** — the first commit at
+   or after the catalog/lock vendoring that a trusted caller
+   accepts as the starting point. `C` is approved by the caller;
+   it is never derived automatically. In particular, never
+   auto-derive `C` by scanning candidate-controlled history for
+   "the first commit carrying a catalog": history the candidate
+   controls cannot create a trusted anchor, because the
+   bindings and policy read at that base would then be
+   candidate-selected executable policy.
+2. **Run a separate diagnostic check on `(C..H)`**, exactly as a
+   normal protected pair:
+   `aw-swe check --changed <C> --head <H> --protected-inputs`
+   (with `--gates` only at the caller's opt-in). Its verdict
+   judges only that pair.
+3. **Cite both reports, plus a prose entry for the pre-catalog segment.**
+   Keep the original `B..H` report untouched with its exit-`2`
+   verdict, cite the `(C..H)` report as the diagnostic, and
+   attach one prose close-out entry named `BASE_PRE_CATALOG`
+   covering the segment `(B,C]`: a short human-written note in
+   the close-out record stating that range predates the catalog
+   at its base, which commits it spans, and that it was not
+   measured by either report. `BASE_PRE_CATALOG` is prose in
+   the close-out record, not a report field or a flag.
+
+The original `B..H` verdict does not change: if it exited `2`,
+it stays `2` in the record, with the diagnostic explaining —
+not replacing — why. A close-out that needs a single passing
+verdict over the whole range needs the range rebuilt on a base
+that already carries the catalog, not a segmented combination
+of partial reports.
 
 ### Plugin author test: `aw-swe plugin test <dir>`
 
@@ -621,8 +754,8 @@ then `USERPROFILE`). Without `--source` it installs the default
 bundle embedded in the binary — the eight folder skills in
 `skills/` (`aw-swe-cli`, `aw-swe-check`, `aw-swe-scope`,
 `aw-swe-receipt`, `aw-swe-schema`, `aw-swe-catalog`,
-`aw-swe-plugin`, `aw-swe-skills-distribution`, twenty-six
-files including eighteen references) at the binary's own
+`aw-swe-plugin`, `aw-swe-skills-distribution`, twenty-eight
+files including twenty references) at the binary's own
 version — with no source tree
 and no network access needed. Upgrading a home that carries
 the previous payload: the new bundle overwrites its own listed

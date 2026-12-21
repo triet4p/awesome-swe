@@ -308,7 +308,7 @@ fn reinstalling_another_source_rewrites_the_marker_to_that_source() {
     );
 }
 
-const DEFAULT_INVENTORY: [&str; 26] = [
+const DEFAULT_INVENTORY: [&str; 28] = [
     "aw-swe-catalog/SKILL.md",
     "aw-swe-check/SKILL.md",
     "aw-swe-check/references/protected-inputs.md",
@@ -318,10 +318,12 @@ const DEFAULT_INVENTORY: [&str; 26] = [
     "aw-swe-receipt/references/phases.md",
     "aw-swe-schema/SKILL.md",
     "aw-swe-schema/references/audit-report.md",
+    "aw-swe-schema/references/aw-swe-lock.md",
     "aw-swe-schema/references/catalog-report.md",
     "aw-swe-schema/references/check-report.md",
     "aw-swe-schema/references/doctor-counters.md",
     "aw-swe-schema/references/exceptions.md",
+    "aw-swe-schema/references/gates-manifest.md",
     "aw-swe-schema/references/plugin-context.md",
     "aw-swe-schema/references/plugin-manifest.md",
     "aw-swe-schema/references/plugin-result.md",
@@ -350,8 +352,8 @@ fn installs_embedded_default_with_binary_version_and_exact_inventory() {
     let recorded: Vec<&str> = outcome.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(recorded, DEFAULT_INVENTORY.to_vec());
 
-    // The installed inventory is exactly the twenty-six managed
-    // files (eight folder skills plus eighteen references) plus
+    // The installed inventory is exactly the twenty-eight managed
+    // files (eight folder skills plus twenty references) plus
     // the marker and the untouched user file.
     fn collect_relative(dir: &Path, base: &Path, out: &mut Vec<String>) {
         for entry in fs::read_dir(dir).expect("read skills dir") {

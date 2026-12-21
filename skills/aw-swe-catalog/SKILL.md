@@ -32,10 +32,17 @@ Exit `0` only when every declared axis is covered; any axis gap
 or incomplete mandatory session is `2` — a gap is never a pass.
 Catalog lint errors are `1`; `2` takes precedence.
 
+`doctor` also verifies `aw-swe.lock` beside the snapshot and
+reports it as a structured `lock` result (`matched` / `mismatch` /
+`not_pinned` / `invalid` with diagnostic codes `lock-mismatch` /
+`lock-invalid`); `catalog init` writes that lock on a
+conflict-free run only.
+
 Field tables: `../aw-swe-schema/references/doctor-counters.md`,
 `../aw-swe-schema/references/exceptions.md`,
 `../aw-swe-schema/references/policy.md`, and
-`../aw-swe-schema/references/audit-report.md`.
+`../aw-swe-schema/references/audit-report.md`; lock format:
+`../aw-swe-schema/references/aw-swe-lock.md`.
 
 ## audit: report-only metrics, no threshold
 

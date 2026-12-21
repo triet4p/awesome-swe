@@ -29,6 +29,8 @@ its worked example shape instead of guessing field names.
 | Check report JSON (`check --json`) | `references/check-report.md` |
 | Audit report JSON (`audit --json`) | `references/audit-report.md` |
 | Catalog init report (`catalog init --json`) | `references/catalog-report.md` |
+| Catalog lock artifact (`aw-swe.lock`) | `references/aw-swe-lock.md` |
+| Declared gates manifest (`gates.toml`, gate execution) | `references/gates-manifest.md` |
 | Skills bundle manifest and install marker | `references/skills-marker.md` |
 
 ## How each reference is organized

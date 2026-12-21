@@ -6,7 +6,9 @@ invariants a caller must not weaken.
 
 Report and review-record fields:
 `../aw-swe-schema/references/check-report.md` and
-`../aw-swe-schema/references/review-records.md`.
+`../aw-swe-schema/references/review-records.md`. Lock format and
+verification: `../aw-swe-schema/references/aw-swe-lock.md`;
+declared gates: `../aw-swe-schema/references/gates-manifest.md`.
 
 ## Exact pair, trusted base
 
@@ -29,6 +31,19 @@ aw-swe check --changed "$B" --head "$H" --protected-inputs --json; echo "exit=$?
 
 Set `base` to the trusted full OID before verifying; never verify
 against a floating ref in this lane.
+
+## Lock and gates at the base
+
+- When B carries `aw-swe.lock`, it is the only Ruff pin source and
+  its catalog digest is recomputed from B's committed blobs; a
+  malformed or version-less lock is incomplete naming
+  `aw-swe.lock`, never a fallback to `tools/ruff.lock`. No lock at
+  B means the legacy pin and no `lock` report section.
+- `--gates` (only with `--protected-inputs`) runs the `gates.toml`
+  declared at B over a clean H snapshot. It executes
+  candidate-influenced code: isolated runner, no credentials, no
+  network. A missing/unclassifiable gate is incomplete (`2`), a
+  failed gate blocks (`1`); without `--gates` nothing runs.
 
 ## Reviews never waive
 

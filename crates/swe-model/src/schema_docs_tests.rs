@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::counters::{Evaluation, EvaluationOutcome, RuleCounters};
 use crate::seam::{DerivedFrom, Seam};
-use crate::{Finding, Report, Run, RunStatus, Verdict};
+use crate::{Finding, GateResult, LockSection, Report, Run, RunStatus, Verdict};
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -373,15 +373,17 @@ fn schema_docs_check_report_matches_reference() {
     );
     // `counters` is not a model field: the CLI merges it into
     // the serialized report (asserted again through the CLI
-    // renderer in `swe-cli`). Documented set minus that one
-    // merged key must equal the model's serialized keys.
+    // renderer in `swe-cli`). `lock`/`gates` are model fields
+    // omitted on this legacy report (pinned below with both
+    // sections attached). Documented set minus those three keys
+    // must equal this report's serialized keys.
     let mut documented = documented_fields(&text, "Report");
     let counters_row = documented_row(&text, "Report", "counters");
     assert!(
         counters_row.contains("Not a model field"),
         "counters row must keep documenting the merge: {counters_row}"
     );
-    documented.retain(|field| field != "counters");
+    documented.retain(|field| field != "counters" && field != "lock" && field != "gates");
     assert_documented(
         &key_set(&serde_json::to_value(&report).expect("report serializes")),
         &documented,
@@ -390,6 +392,102 @@ fn schema_docs_check_report_matches_reference() {
     let verdict_row = documented_row(&text, "Report", "verdict");
     for token in ["0", "1", "2"] {
         assert!(verdict_row.contains(&format!("`{token}`")), "{verdict_row}");
+    }
+
+    // LockSection and GateResult: exhaustive literals whose
+    // serialized key sets must equal the documented tables. A
+    // field added, renamed, or dropped in the reference breaks
+    // this comparison naming the field.
+    let lock = LockSection {
+        status: "matched".to_string(),
+        catalog_expected: Some("a".repeat(64)),
+        catalog_actual: Some("a".repeat(64)),
+        ruff_expected: Some("0.11.13".to_string()),
+        ruff_observed: Some("0.11.13".to_string()),
+    };
+    let LockSection {
+        status: lock_status,
+        catalog_expected,
+        catalog_actual,
+        ruff_expected,
+        ruff_observed,
+    } = &lock;
+    assert_eq!(lock_status, "matched");
+    assert_eq!(catalog_expected.as_deref().map(str::len), Some(64));
+    assert_eq!(catalog_actual.as_deref().map(str::len), Some(64));
+    assert_eq!(ruff_expected.as_deref(), Some("0.11.13"));
+    assert_eq!(ruff_observed.as_deref(), Some("0.11.13"));
+
+    let gate = GateResult {
+        id: "lint".to_string(),
+        status: "pass".to_string(),
+        exit: Some(0),
+        reason_code: "ok".to_string(),
+        output_sha256: Some("b".repeat(64)),
+        output_truncated: false,
+        duration_ms: 3,
+    };
+    let GateResult {
+        id: gate_id,
+        status: gate_status,
+        exit,
+        reason_code,
+        output_sha256,
+        output_truncated,
+        duration_ms,
+    } = &gate;
+    assert_eq!(gate_id, "lint");
+    assert_eq!(gate_status, "pass");
+    assert_eq!(*exit, Some(0));
+    assert_eq!(reason_code, "ok");
+    assert_eq!(output_sha256.as_deref().map(str::len), Some(64));
+    assert!(!output_truncated);
+    assert_eq!(*duration_ms, 3);
+
+    assert_documented(
+        &key_set(&serde_json::to_value(&lock).expect("lock serializes")),
+        &documented_fields(&text, "LockSection"),
+        "LockSection",
+    );
+    assert_documented(
+        &key_set(&serde_json::to_value(&gate).expect("gate serializes")),
+        &documented_fields(&text, "GateResult"),
+        "GateResult",
+    );
+
+    // The documented Report set includes `lock`/`gates`; a
+    // legacy report omits both keys, and attaching both sections
+    // must reproduce exactly the documented set (minus the
+    // CLI-merged `counters` key).
+    let legacy_keys = key_set(&serde_json::to_value(&report).expect("report serializes"));
+    assert!(
+        !legacy_keys
+            .iter()
+            .any(|key| key == "lock" || key == "gates"),
+        "legacy report omits lock/gates: {legacy_keys:?}"
+    );
+    let full = report.clone().with_lock(lock).with_gates(vec![gate]);
+    let mut documented_full = documented_fields(&text, "Report");
+    documented_full.retain(|field| field != "counters");
+    assert_documented(
+        &key_set(&serde_json::to_value(&full).expect("full report serializes")),
+        &documented_full,
+        "Report (model keys with lock+gates)",
+    );
+    let lock_row = documented_row(&text, "Report", "lock");
+    assert!(lock_row.contains("aw-swe-lock.md"), "{lock_row}");
+    let gates_row = documented_row(&text, "Report", "gates");
+    assert!(gates_row.contains("gates-manifest.md"), "{gates_row}");
+    let status_row = documented_row(&text, "LockSection", "status");
+    for token in ["matched", "mismatch", "invalid"] {
+        assert!(status_row.contains(&format!("`{token}`")), "{status_row}");
+    }
+    let gate_status_row = documented_row(&text, "GateResult", "status");
+    for token in ["pass", "failed", "incomplete"] {
+        assert!(
+            gate_status_row.contains(&format!("`{token}`")),
+            "{gate_status_row}"
+        );
     }
 }
 
