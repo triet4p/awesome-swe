@@ -8,9 +8,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use swe_model::LockSection;
 
+use crate::CheckOutcome;
+use crate::base_bindings::{self, BaseBindingsError, failure};
 use crate::catalog_init::CatalogInitError;
 
 /// The written lock file in a [`crate::catalog_init::CatalogInitReport`].
@@ -88,6 +91,334 @@ pub(crate) fn render(version: &str, digest: &str, files: usize) -> String {
         "schema = 1\naw_swe = \"{version}\"\n\n[catalog]\ndigest = \"{digest}\"\nfiles = {files}\n\n[tools.ruff]\nversion = \"{}\"\n",
         swe_adapter::ruff::RUFF_VERSION
     )
+}
+
+/// Repository-relative path of the lock artifact.
+pub(crate) const LOCK_PATH: &str = "aw-swe.lock";
+
+#[derive(Debug, Deserialize)]
+struct LockToml {
+    schema: Option<i64>,
+    catalog: Option<LockCatalog>,
+    tools: Option<LockTools>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LockCatalog {
+    digest: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LockTools {
+    ruff: Option<LockRuff>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LockRuff {
+    version: Option<String>,
+}
+
+/// The fields of a parsed lock that consumers read. A missing
+/// digest or Ruff version stays `None` here; whether that is an
+/// error depends on the consumer (see [`verify_at_base`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ParsedLock {
+    pub(crate) catalog_digest: Option<String>,
+    pub(crate) ruff_version: Option<String>,
+}
+
+/// Parse lock text in the deterministic v1 form. Malformed TOML
+/// and any schema other than `1` are errors naming the lock.
+pub(crate) fn parse_lock(text: &str) -> Result<ParsedLock, String> {
+    let parsed: LockToml = toml::from_str(text).map_err(|err| err.to_string())?;
+    if parsed.schema != Some(1) {
+        return Err(format!(
+            "unsupported schema {:?} (expected 1)",
+            parsed.schema
+        ));
+    }
+    let non_empty = |value: Option<String>| {
+        value.filter(|v| !v.trim().is_empty() && !v.chars().any(|c| c.is_whitespace()))
+    };
+    Ok(ParsedLock {
+        catalog_digest: non_empty(parsed.catalog.and_then(|c| c.digest)),
+        ruff_version: non_empty(
+            parsed
+                .tools
+                .and_then(|tools| tools.ruff)
+                .and_then(|ruff| ruff.version),
+        ),
+    })
+}
+
+/// The expected Ruff version at a resolved base commit. When a
+/// lock is present at the base, the version comes only from the
+/// lock: a malformed lock or a missing `[tools.ruff]` version is
+/// an error naming `aw-swe.lock`, never a fallback to
+/// `tools/ruff.lock`. Without a lock, the legacy `tools/ruff.lock`
+/// pin is read unchanged.
+pub(crate) fn expected_ruff_version_at_base(
+    dir: &Path,
+    base_oid: &str,
+) -> Result<String, BaseBindingsError> {
+    if let Some(text) = base_bindings::read_regular_text_optional(dir, base_oid, LOCK_PATH)? {
+        let parsed = parse_lock(&text).map_err(|err| {
+            failure(
+                LOCK_PATH,
+                format!("malformed lock at base {base_oid}: {err}"),
+            )
+        })?;
+        return parsed.ruff_version.ok_or_else(|| {
+            failure(
+                LOCK_PATH,
+                format!("missing [tools.ruff] version in {LOCK_PATH} at base {base_oid}"),
+            )
+        });
+    }
+    let text = base_bindings::read_regular_text(dir, base_oid, base_bindings::RUFF_LOCK_PATH)?;
+    swe_adapter::ruff::version_from_lock(&text).ok_or_else(|| {
+        failure(
+            base_bindings::RUFF_LOCK_PATH,
+            format!("no quoted Ruff version pinned at base {base_oid}"),
+        )
+    })
+}
+
+/// Verification of the lock present at one base commit, as
+/// recorded on the check report. `status` is `matched`,
+/// `mismatch`, or `invalid`; `reasons` are the incompleteness
+/// reasons the verification itself contributes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LockVerification {
+    pub(crate) status: String,
+    pub(crate) catalog_expected: Option<String>,
+    pub(crate) catalog_actual: Option<String>,
+    pub(crate) ruff_expected: Option<String>,
+    pub(crate) reasons: Vec<String>,
+}
+
+fn committed_actual(dir: &Path, base_oid: &str) -> Result<String, String> {
+    let files = swe_context::inventory::committed_inventory_at_oid(dir, base_oid)
+        .map_err(|err| err.to_string())?;
+    let inventory: Vec<InventoryFile> = files
+        .into_iter()
+        .map(|file| (file.path, file.content))
+        .collect();
+    Ok(digest(&inventory))
+}
+
+/// Verify the lock at a resolved base commit against the
+/// committed catalog blobs in that commit's tree. Returns `None`
+/// when no lock is present at the base (the legacy path). The
+/// Ruff version is required only when `ruff_applicable`; its
+/// absence then marks the lock `invalid` without adding a reason
+/// here, because loading the expected version already records
+/// the incompleteness naming `aw-swe.lock`.
+pub(crate) fn verify_at_base(
+    dir: &Path,
+    base_oid: &str,
+    ruff_applicable: bool,
+) -> Option<LockVerification> {
+    let text = match base_bindings::read_regular_text_optional(dir, base_oid, LOCK_PATH) {
+        Ok(Some(text)) => text,
+        Ok(None) => return None,
+        Err(err) => {
+            return Some(LockVerification {
+                status: "invalid".to_string(),
+                catalog_expected: None,
+                catalog_actual: committed_actual(dir, base_oid).ok(),
+                ruff_expected: None,
+                reasons: vec![err.to_string()],
+            });
+        }
+    };
+    let invalid = |reason: String, expected: Option<String>| LockVerification {
+        status: "invalid".to_string(),
+        catalog_expected: expected,
+        catalog_actual: committed_actual(dir, base_oid).ok(),
+        ruff_expected: None,
+        reasons: vec![reason],
+    };
+    let parsed = match parse_lock(&text) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            return Some(invalid(
+                format!("{LOCK_PATH} at base {base_oid}: malformed lock: {err}"),
+                None,
+            ));
+        }
+    };
+    let ruff_expected = if ruff_applicable {
+        parsed.ruff_version.clone()
+    } else {
+        None
+    };
+    let mut reasons: Vec<String> = Vec::new();
+    let mut status = "matched";
+    let catalog_actual = match committed_actual(dir, base_oid) {
+        Ok(actual) => Some(actual),
+        Err(err) => {
+            reasons.push(format!(
+                "{LOCK_PATH} at base {base_oid}: cannot read committed catalog inventory: {err}"
+            ));
+            status = "invalid";
+            None
+        }
+    };
+    match (&parsed.catalog_digest, &catalog_actual) {
+        (None, _) => {
+            reasons.push(format!(
+                "{LOCK_PATH} at base {base_oid}: missing [catalog] digest"
+            ));
+            status = "invalid";
+        }
+        (Some(expected), Some(actual)) if expected != actual => {
+            reasons.push(format!(
+                "{LOCK_PATH} catalog digest mismatch at base {base_oid}: \
+                 expected {expected}, actual {actual}"
+            ));
+            status = "mismatch";
+        }
+        _ => {}
+    }
+    if ruff_applicable && parsed.ruff_version.is_none() {
+        status = "invalid";
+    }
+    Some(LockVerification {
+        status: status.to_string(),
+        catalog_expected: parsed.catalog_digest,
+        catalog_actual,
+        ruff_expected,
+        reasons,
+    })
+}
+
+/// Structured lock result for `doctor` over a directory snapshot.
+/// `status` is `matched`, `mismatch`, `not_pinned`, or `invalid`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LockResult {
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_digest: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actual_digest: Option<String>,
+    pub snapshot_source: String,
+}
+
+fn directory_actual(root: &Path) -> Option<String> {
+    read_inventory(&root.join("rules"))
+        .ok()
+        .map(|files| digest(&files))
+}
+
+/// Verify the lock beside a directory snapshot's `rules/`
+/// inventory. Returns the structured result and, for `mismatch`
+/// and `invalid`, the reason a named finding should carry.
+pub(crate) fn verify_directory(root: &Path) -> (LockResult, Option<String>) {
+    let result = |status: &str, expected: Option<String>, actual: Option<String>| LockResult {
+        status: status.to_string(),
+        expected_digest: expected,
+        actual_digest: actual,
+        snapshot_source: "directory".to_string(),
+    };
+    let lock_path = root.join(LOCK_PATH);
+    let text = match fs::read(&lock_path) {
+        Ok(bytes) => match String::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(_) => {
+                return (
+                    result("invalid", None, directory_actual(root)),
+                    Some(format!("{LOCK_PATH}: not valid UTF-8")),
+                );
+            }
+        },
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return (result("not_pinned", None, None), None);
+        }
+        Err(err) => {
+            return (
+                result("invalid", None, directory_actual(root)),
+                Some(format!("{LOCK_PATH}: cannot read: {err}")),
+            );
+        }
+    };
+    let parsed = match parse_lock(&text) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            return (
+                result("invalid", None, directory_actual(root)),
+                Some(format!("{LOCK_PATH}: malformed lock: {err}")),
+            );
+        }
+    };
+    let Some(expected) = parsed.catalog_digest else {
+        return (
+            result("invalid", None, directory_actual(root)),
+            Some(format!("{LOCK_PATH}: missing [catalog] digest")),
+        );
+    };
+    match read_inventory(&root.join("rules")) {
+        Ok(files) => {
+            let actual = digest(&files);
+            if actual == expected {
+                (result("matched", Some(expected), Some(actual)), None)
+            } else {
+                let reason = format!(
+                    "{LOCK_PATH} catalog digest mismatch: expected {expected}, actual {actual}"
+                );
+                (
+                    result("mismatch", Some(expected), Some(actual)),
+                    Some(reason),
+                )
+            }
+        }
+        Err(err) => (
+            result("invalid", Some(expected), None),
+            Some(format!(
+                "{LOCK_PATH}: cannot read catalog inventory beside the lock: {err}"
+            )),
+        ),
+    }
+}
+
+/// Merge a base-lock verification into a finished check outcome:
+/// its reasons make the report incomplete, and the lock section
+/// records the observed Ruff version from the check's own Ruff
+/// run (never a second probe). A verification with no lock at the
+/// base leaves the outcome byte-identical to the legacy report.
+pub(crate) fn attach_lock_verification(
+    mut outcome: CheckOutcome,
+    verification: Option<&LockVerification>,
+) -> CheckOutcome {
+    let Some(verification) = verification else {
+        return outcome;
+    };
+    if !verification.reasons.is_empty() {
+        outcome.report = outcome
+            .report
+            .merge_parts(Vec::new(), Vec::new(), &verification.reasons);
+    }
+    let ruff_observed = outcome
+        .report
+        .runs()
+        .iter()
+        .find(|run| run.tool == "ruff")
+        .and_then(|run| run.version.clone());
+    let mut status = verification.status.clone();
+    if status == "matched"
+        && let (Some(expected), Some(observed)) = (&verification.ruff_expected, &ruff_observed)
+        && expected != observed
+    {
+        status = "mismatch".to_string();
+    }
+    outcome.report = outcome.report.with_lock(LockSection {
+        status,
+        catalog_expected: verification.catalog_expected.clone(),
+        catalog_actual: verification.catalog_actual.clone(),
+        ruff_expected: verification.ruff_expected.clone(),
+        ruff_observed,
+    });
+    outcome
 }
 
 #[cfg(test)]

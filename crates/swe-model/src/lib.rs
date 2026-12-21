@@ -116,6 +116,27 @@ impl Run {
     }
 }
 
+/// The lock verification recorded on a check whose base commit
+/// carries `aw-swe.lock`. Absent fields were inapplicable or
+/// unobserved for this check and are never fabricated. `status` is
+/// `matched`, `mismatch`, or `invalid`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LockSection {
+    pub status: String,
+    /// Catalog digest recorded in the lock at the base.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog_expected: Option<String>,
+    /// Catalog digest recomputed from the committed blobs at the base.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog_actual: Option<String>,
+    /// Ruff version pinned in the lock at the base.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ruff_expected: Option<String>,
+    /// Ruff version observed by the check's own Ruff probe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ruff_observed: Option<String>,
+}
+
 /// The merged result of one check: resolved commits, findings, tool
 /// runs, and the derived verdict. `reason` records why the check
 /// could not complete when it could not; it is absent otherwise.
@@ -133,6 +154,10 @@ pub struct Report {
     /// Why the check could not complete, when it could not.
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
+    /// Lock verification, present only when the base commit carries
+    /// a lock; absent on every legacy report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lock: Option<LockSection>,
 }
 
 impl Report {
@@ -166,7 +191,21 @@ impl Report {
             findings,
             runs,
             reason,
+            lock: None,
         }
+    }
+
+    /// Attach the lock verification section observed for this
+    /// check. The verdict is unchanged: lock incompleteness is
+    /// recorded through `reason` before this is attached.
+    pub fn with_lock(mut self, lock: LockSection) -> Self {
+        self.lock = Some(lock);
+        self
+    }
+
+    /// The lock verification section, when the base carried a lock.
+    pub fn lock(&self) -> Option<&LockSection> {
+        self.lock.as_ref()
     }
 
     /// Resolved base commit OID, when resolution succeeded.
@@ -209,13 +248,15 @@ impl Report {
         merged_runs.extend(runs);
         let mut reason_parts: Vec<String> = self.reason.clone().into_iter().collect();
         reason_parts.extend(reasons.iter().cloned());
-        Self::new(
+        let mut merged = Self::new(
             self.base.clone(),
             self.head.clone(),
             merged_findings,
             merged_runs,
             (!reason_parts.is_empty()).then(|| reason_parts.join("; ")),
-        )
+        );
+        merged.lock = self.lock.clone();
+        merged
     }
 
     /// Serialize this report as one JSON object.
@@ -343,5 +384,52 @@ mod tests {
             Some("could not complete".to_string()),
         );
         assert_eq!(reasoned.verdict(), Verdict::Incomplete);
+    }
+
+    fn lock_section() -> LockSection {
+        LockSection {
+            status: "matched".to_string(),
+            catalog_expected: Some("expected-digest".to_string()),
+            catalog_actual: Some("expected-digest".to_string()),
+            ruff_expected: Some("0.11.13".to_string()),
+            ruff_observed: None,
+        }
+    }
+
+    #[test]
+    fn legacy_report_has_no_lock_section() {
+        let report = Report::new(
+            None,
+            None,
+            Vec::new(),
+            vec![required_run(RunStatus::Completed, Some(0))],
+            None,
+        );
+        assert!(report.lock().is_none());
+        let json = report.to_json_string().expect("serialize");
+        assert!(!json.contains("\"lock\""), "{json}");
+    }
+
+    #[test]
+    fn lock_section_serializes_and_survives_merge_parts() {
+        let report = Report::new(
+            None,
+            None,
+            Vec::new(),
+            vec![required_run(RunStatus::Completed, Some(0))],
+            None,
+        )
+        .with_lock(lock_section());
+        let merged = report.merge_parts(Vec::new(), Vec::new(), &[]);
+        let lock = merged.lock().expect("lock survives merge");
+        assert_eq!(lock.status, "matched");
+        assert_eq!(lock.catalog_expected.as_deref(), Some("expected-digest"));
+        assert_eq!(lock.ruff_expected.as_deref(), Some("0.11.13"));
+        assert_eq!(lock.ruff_observed, None);
+        let json = merged.to_json_string().expect("serialize");
+        assert!(json.contains("\"lock\""), "{json}");
+        assert!(json.contains("\"catalog_expected\""), "{json}");
+        assert!(json.contains("\"ruff_expected\""), "{json}");
+        assert!(!json.contains("ruff_observed"), "{json}");
     }
 }

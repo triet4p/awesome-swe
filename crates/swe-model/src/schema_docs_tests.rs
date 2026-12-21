@@ -332,7 +332,9 @@ fn schema_docs_check_report_matches_reference() {
         findings,
         runs,
         reason,
+        lock,
     } = &report;
+    assert!(lock.is_none(), "legacy report carries no lock section");
     assert_eq!(base.as_deref().map(str::len), Some(40));
     assert_eq!(head.as_deref().map(str::len), Some(40));
     let _ = verdict;

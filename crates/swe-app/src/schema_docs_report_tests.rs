@@ -181,15 +181,23 @@ fn schema_docs_doctor_outcomes_match_reference() {
     let outcome = DoctorOutcome {
         diagnostics: vec![],
         replays: vec![replay],
+        lock: crate::catalog_lock::LockResult {
+            status: "not_pinned".to_string(),
+            expected_digest: None,
+            actual_digest: None,
+            snapshot_source: "directory".to_string(),
+        },
         exit_code: 0,
     };
     let DoctorOutcome {
         diagnostics,
         replays,
+        lock,
         exit_code,
     } = &outcome;
     assert!(diagnostics.is_empty());
     assert_eq!(replays.len(), 1);
+    assert_eq!(lock.status, "not_pinned");
     assert_eq!(*exit_code, 0);
 
     let row = CoverageRow {

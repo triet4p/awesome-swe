@@ -1,15 +1,13 @@
 //! Protected-inputs verdict for one explicit commit pair.
 //!
-//! The caller supplies full base and head commit OIDs. Effective
-//! bindings and the expected Ruff version are read from the base
-//! tree; plain checks run over the head snapshot with those base
-//! values. Changed protected paths yield one `CFG-001` finding
-//! each. A review record over a byte channel is judged against
-//! that exact pair and path set: only a matched approval
-//! downgrades the finding to advisory; a channel failure is
-//! incompleteness. No head or worktree content supplies bindings,
-//! selectors, or review material. With no Python change, no Ruff
-//! run is reported: the protected-inputs run decides.
+//! The caller supplies full base and head commit OIDs. Effective bindings and
+//! the expected Ruff version are read from the base tree; plain checks run over
+//! the head snapshot with those base values. Changed protected paths yield one
+//! `CFG-001` finding each. A review record over a byte channel is judged against
+//! that exact pair and path set: only a matched approval downgrades the finding
+//! to advisory; a channel failure is incompleteness. No head or worktree content
+//! supplies bindings, selectors, or review material. With no Python change, no
+//! Ruff run is reported: the protected-inputs run decides.
 
 use std::path::Path;
 
@@ -27,8 +25,8 @@ pub mod plugin_test;
 
 use crate::protected_review::{CfgParts, cfg_parts};
 use crate::{
-    CheckOutcome, ScopeParts, base_bindings, change_hygiene, edge_policy, file_budget, java_floor,
-    python_floor, rust_floor, schema_description, scope,
+    CheckOutcome, ScopeParts, base_bindings, catalog_lock, change_hygiene, edge_policy,
+    file_budget, java_floor, python_floor, rust_floor, schema_description, scope,
 };
 
 /// Rule identifier stamped on protected-input findings.
@@ -61,8 +59,7 @@ fn reason_only(base: Option<String>, head: Option<String>, reason: String) -> Ch
     }
 }
 
-/// Merge the base outcome, protected-inputs parts, optional scope
-/// evaluation, and incompleteness reasons into one report.
+/// Merge the base outcome, protected parts, optional scope, and reasons into one report.
 fn merge(
     base: Option<CheckOutcome>,
     cfg: &CfgParts,
@@ -138,9 +135,8 @@ fn run_base_checks(
     Option<swe_adapter::python::PythonRun>,
 ) {
     if changeset.files.is_empty() {
-        // No Python target: no suppression predicate and no Ruff run
-        // are applicable, so none is fabricated. A requested scope
-        // evaluation still joins the report on its own.
+        // No Python target: no suppression predicate and no Ruff run are
+        // applicable, so none is fabricated. A requested scope still joins.
         let parts = scope_parts_for(
             cwd,
             scope_request,
@@ -249,10 +245,10 @@ pub fn check_protected(
             return reason_only(Some(base_oid), Some(head_oid), reason);
         }
     };
-    let mut drift: Vec<String> = selector::protected_paths(diff.paths())
-        .iter()
+    let mut drift = selector::protected_paths(diff.paths())
+        .into_iter()
         .map(|path| (*path).to_string())
-        .collect();
+        .collect::<Vec<String>>();
     let cpp_gate = cpp_floor::load_gate_and_augment(cwd, &base_oid, diff.paths(), &mut drift);
     let cfg = cfg_parts(&base_oid, &head_oid, &drift, review);
     let mut reasons: Vec<String> = Vec::new();
@@ -272,13 +268,17 @@ pub fn check_protected(
     // Applicability comes from this changeset and request alone.
     let python_targets = !changeset.files.is_empty();
     let scoped = scope_request.is_some();
+    let lock_verification = catalog_lock::verify_at_base(cwd, &base_oid, python_targets);
     let bindings = match base_bindings::load_bindings(cwd, &base_oid, python_targets, scoped) {
         Ok(bindings) => bindings,
         Err(err) => {
             reasons.push(format!(
                 "cannot load the effective bindings at base {base_oid}: {err}"
             ));
-            return merge(None, &cfg, None, &base_oid, &head_oid, reasons);
+            return catalog_lock::attach_lock_verification(
+                merge(None, &cfg, None, &base_oid, &head_oid, reasons),
+                lock_verification.as_ref(),
+            );
         }
     };
     let floor_gate = python_floor::load_gate(cwd, &base_oid);
@@ -367,7 +367,7 @@ pub fn check_protected(
     outcome.report = outcome
         .report
         .merge_parts(plugins.findings, plugins.runs, &plugins.reasons);
-    outcome
+    catalog_lock::attach_lock_verification(outcome, lock_verification.as_ref())
 }
 
 /// [`check_protected`] from the repository containing the current

@@ -699,6 +699,15 @@ fn doctor_text(outcome: &swe_app::registry::DoctorOutcome) -> String {
             out.push_str(&format!(": {}\n", diagnostic.message));
         }
     }
+    out.push_str(&format!(
+        "lock: {} (source {})\n",
+        outcome.lock.status, outcome.lock.snapshot_source
+    ));
+    if let (Some(expected), Some(actual)) =
+        (&outcome.lock.expected_digest, &outcome.lock.actual_digest)
+    {
+        out.push_str(&format!("  expected {expected}\n  actual {actual}\n"));
+    }
     if outcome.replays.is_empty() {
         out.push_str("replays: none\n");
     } else {

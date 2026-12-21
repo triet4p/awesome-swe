@@ -201,20 +201,16 @@ pub(crate) fn load_bindings(
     })
 }
 
-/// Load the expected Ruff version from `tools/ruff.lock` at the
-/// resolved base commit `base_oid`. Callers that run no Ruff check
-/// need not load it. A missing, non-regular, or empty pin fails.
+/// Load the expected Ruff version at the resolved base commit
+/// `base_oid`: from `aw-swe.lock` alone when a lock is present
+/// there, otherwise from the legacy `tools/ruff.lock`. Callers
+/// that run no Ruff check need not load it. A missing,
+/// non-regular, or empty pin fails naming its source path.
 pub(crate) fn load_expected_ruff_version(
     dir: &Path,
     base_oid: &str,
 ) -> Result<String, BaseBindingsError> {
-    let text = read_regular_text(dir, base_oid, RUFF_LOCK_PATH)?;
-    swe_adapter::ruff::version_from_lock(&text).ok_or_else(|| {
-        failure(
-            RUFF_LOCK_PATH,
-            format!("no quoted Ruff version pinned at base {base_oid}"),
-        )
-    })
+    crate::catalog_lock::expected_ruff_version_at_base(dir, base_oid)
 }
 
 /// Read `path` at the base when present as a regular UTF-8 blob;

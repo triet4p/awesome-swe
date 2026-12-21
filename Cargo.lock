@@ -674,6 +674,7 @@ dependencies = [
  "swe-policy",
  "swe-registry",
  "swe-verifier",
+ "toml",
 ]
 
 [[package]]

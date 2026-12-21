@@ -600,6 +600,9 @@ where
     .report
 }
 #[cfg(test)]
+#[path = "lock_tests.rs"]
+mod lock_tests;
+#[cfg(test)]
 mod schema_docs_report_tests;
 #[cfg(test)]
 mod schema_docs_tests;

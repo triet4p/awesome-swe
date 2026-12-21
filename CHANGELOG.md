@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- `catalog init` now writes an `aw-swe.lock` file beside the vendored `rules/` directory whenever the run is conflict-free. The lock records the binary version, the number of vendored rule files and a digest of their contents, and the pinned Ruff version, so later checks (and users) can tell whether the vendored catalog still matches what was installed. A run that reports conflicts leaves any existing lock untouched and says so in its output; re-running with `--force` rewrites the vendored files and the lock together.
+- `catalog init` now writes an `aw-swe.lock` file beside the vendored `rules/` directory whenever the run is conflict-free. The lock records the binary version, the number of vendored rule files and a digest of their contents, and the pinned Ruff version, so later checks (and users) can tell whether the vendored catalog still matches what was installed. A run that reports conflicts leaves any existing lock untouched and says so in its output; re-running with `--force` rewrites the vendored files and the lock together. `check --protected-inputs` and `doctor` now verify that lock: the protected check reads the pinned Ruff version from the lock at the base commit (never falling back to `tools/ruff.lock` when a lock is present but unreadable), recomputes the catalog digest from the committed files, and records the outcome in the report; `doctor` reports the same verification for a catalog directory. A mismatch or unreadable lock fails the check naming `aw-swe.lock` with the expected and actual digests, and once committed the lock is a protected input, so editing it in a change is flagged like other gate inputs. Repositories without a lock keep the previous behavior.
 
 ## [1.0.2] - 2026-12-20
 

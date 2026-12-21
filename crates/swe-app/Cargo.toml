@@ -16,4 +16,5 @@ swe-policy = { path = "../swe-policy" }
 swe-registry = { path = "../swe-registry" }
 swe-verifier = { path = "../swe-verifier" }
 serde_yaml_ng = "0.10"
+toml = "0.8"
 sha2 = "0.10"
