@@ -4,7 +4,7 @@
 
 use std::ffi::OsString;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -94,6 +94,8 @@ fn drain_available(receiver: &mpsc::Receiver<Vec<u8>>, capture: &mut Capture, cl
 fn kill_process_tree(pid: u32, child: &mut Child) {
     #[cfg(windows)]
     {
+        use std::path::PathBuf;
+
         let taskkill = {
             let from_root = std::env::var_os("SystemRoot")
                 .map(|root| PathBuf::from(root).join("System32").join("taskkill.exe"))
