@@ -134,6 +134,47 @@ fn protected_review_stdin_alone_is_a_usage_error() {
 }
 
 #[test]
+fn gates_flag_requires_protected_inputs() {
+    let base = "1111111111111111111111111111111111111111";
+    let head = "2222222222222222222222222222222222222222";
+    let parsed = check_args(&[
+        "check",
+        "--changed",
+        base,
+        "--head",
+        head,
+        "--protected-inputs",
+        "--gates",
+    ]);
+    assert!(parsed.protected_inputs);
+    assert!(parsed.gates);
+
+    let plain = check_args(&["check", "--changed", "base"]);
+    assert!(!plain.gates);
+
+    for invocation in [
+        args(&["check", "--changed", base, "--head", head, "--gates"]),
+        args(&["check", "--changed", base, "--gates"]),
+        args(&[
+            "check",
+            "--changed",
+            base,
+            "--head",
+            head,
+            "--protected-inputs",
+            "--gates",
+            "--gates",
+        ]),
+    ] {
+        let message = parse(&invocation).expect_err("--gates misuse must be rejected");
+        assert!(
+            message.contains("--gates") || message.contains("--protected-inputs"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
 fn parses_changed_with_scope_pair() {
     let parsed = check_args(&[
         "check",

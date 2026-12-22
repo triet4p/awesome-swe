@@ -116,6 +116,45 @@ impl Run {
     }
 }
 
+/// The lock verification recorded on a check whose base commit
+/// carries `aw-swe.lock`. Absent fields were inapplicable or
+/// unobserved for this check and are never fabricated. `status` is
+/// `matched`, `mismatch`, or `invalid`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LockSection {
+    pub status: String,
+    /// Catalog digest recorded in the lock at the base.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog_expected: Option<String>,
+    /// Catalog digest recomputed from the committed blobs at the base.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog_actual: Option<String>,
+    /// Ruff version pinned in the lock at the base.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ruff_expected: Option<String>,
+    /// Ruff version observed by the check's own Ruff probe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ruff_observed: Option<String>,
+}
+
+/// One declared gate execution recorded on a check that opted into
+/// gates. `status` is `pass`, `failed`, or `incomplete`; `exit` is
+/// the observed exit code when the gate process produced one;
+/// `reason_code` is the stable classification token (`ok` on pass);
+/// `output_sha256` digests the minimally scrubbed captured output
+/// when the gate ran and is absent when it never started. Raw gate
+/// output is never recorded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GateResult {
+    pub id: String,
+    pub status: String,
+    pub exit: Option<i32>,
+    pub reason_code: String,
+    pub output_sha256: Option<String>,
+    pub output_truncated: bool,
+    pub duration_ms: u64,
+}
+
 /// The merged result of one check: resolved commits, findings, tool
 /// runs, and the derived verdict. `reason` records why the check
 /// could not complete when it could not; it is absent otherwise.
@@ -133,6 +172,14 @@ pub struct Report {
     /// Why the check could not complete, when it could not.
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
+    /// Lock verification, present only when the base commit carries
+    /// a lock; absent on every legacy report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lock: Option<LockSection>,
+    /// Declared gate outcomes, present only when the caller opted
+    /// into gates for this check; absent on every other report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gates: Option<Vec<GateResult>>,
 }
 
 impl Report {
@@ -158,7 +205,7 @@ impl Report {
         runs: Vec<Run>,
         reason: Option<String>,
     ) -> Self {
-        let verdict = derive_verdict(&findings, &runs, reason.is_some());
+        let verdict = derive_verdict(&findings, &runs, reason.is_some(), None);
         Self {
             base,
             head,
@@ -166,7 +213,43 @@ impl Report {
             findings,
             runs,
             reason,
+            lock: None,
+            gates: None,
         }
+    }
+
+    /// Attach the lock verification section observed for this
+    /// check. The verdict is unchanged: lock incompleteness is
+    /// recorded through `reason` before this is attached.
+    pub fn with_lock(mut self, lock: LockSection) -> Self {
+        self.lock = Some(lock);
+        self
+    }
+
+    /// The lock verification section, when the base carried a lock.
+    pub fn lock(&self) -> Option<&LockSection> {
+        self.lock.as_ref()
+    }
+
+    /// Attach the declared gate outcomes observed for this check,
+    /// in declaration order, re-deriving the verdict over them: a
+    /// failed gate blocks and an incomplete gate makes the check
+    /// incomplete, while findings and runs already measured stay
+    /// recorded exactly as they were.
+    pub fn with_gates(mut self, gates: Vec<GateResult>) -> Self {
+        self.gates = Some(gates);
+        self.verdict = derive_verdict(
+            &self.findings,
+            &self.runs,
+            self.reason.is_some(),
+            self.gates.as_deref(),
+        );
+        self
+    }
+
+    /// The declared gate outcomes, when this check opted into gates.
+    pub fn gates(&self) -> Option<&[GateResult]> {
+        self.gates.as_deref()
     }
 
     /// Resolved base commit OID, when resolution succeeded.
@@ -209,13 +292,24 @@ impl Report {
         merged_runs.extend(runs);
         let mut reason_parts: Vec<String> = self.reason.clone().into_iter().collect();
         reason_parts.extend(reasons.iter().cloned());
-        Self::new(
+        let mut merged = Self::new(
             self.base.clone(),
             self.head.clone(),
             merged_findings,
             merged_runs,
             (!reason_parts.is_empty()).then(|| reason_parts.join("; ")),
-        )
+        );
+        merged.lock = self.lock.clone();
+        merged.gates = self.gates.clone();
+        if merged.gates.is_some() {
+            merged.verdict = derive_verdict(
+                &merged.findings,
+                &merged.runs,
+                merged.reason.is_some(),
+                merged.gates.as_deref(),
+            );
+        }
+        merged
     }
 
     /// Serialize this report as one JSON object.
@@ -224,8 +318,18 @@ impl Report {
     }
 }
 
-fn derive_verdict(findings: &[Finding], runs: &[Run], incomplete: bool) -> Verdict {
-    if incomplete {
+fn derive_verdict(
+    findings: &[Finding],
+    runs: &[Run],
+    incomplete: bool,
+    gates: Option<&[GateResult]>,
+) -> Verdict {
+    if incomplete
+        || gates
+            .unwrap_or_default()
+            .iter()
+            .any(|gate| gate.status == "incomplete")
+    {
         return Verdict::Incomplete;
     }
     let mut required_seen = false;
@@ -245,7 +349,11 @@ fn derive_verdict(findings: &[Finding], runs: &[Run], incomplete: bool) -> Verdi
     let blocking = findings
         .iter()
         .any(|finding| finding.severity != "advisory");
-    if blocking || native_blocked {
+    let gate_blocked = gates
+        .unwrap_or_default()
+        .iter()
+        .any(|gate| gate.status == "failed");
+    if blocking || native_blocked || gate_blocked {
         Verdict::Blocked
     } else {
         Verdict::Pass
@@ -343,5 +451,95 @@ mod tests {
             Some("could not complete".to_string()),
         );
         assert_eq!(reasoned.verdict(), Verdict::Incomplete);
+    }
+
+    fn lock_section() -> LockSection {
+        LockSection {
+            status: "matched".to_string(),
+            catalog_expected: Some("expected-digest".to_string()),
+            catalog_actual: Some("expected-digest".to_string()),
+            ruff_expected: Some("0.11.13".to_string()),
+            ruff_observed: None,
+        }
+    }
+
+    #[test]
+    fn legacy_report_has_no_lock_section() {
+        let report = Report::new(
+            None,
+            None,
+            Vec::new(),
+            vec![required_run(RunStatus::Completed, Some(0))],
+            None,
+        );
+        assert!(report.lock().is_none());
+        let json = report.to_json_string().expect("serialize");
+        assert!(!json.contains("\"lock\""), "{json}");
+    }
+
+    fn gate(status: &str) -> GateResult {
+        GateResult {
+            id: "lint".to_string(),
+            status: status.to_string(),
+            exit: Some(1),
+            reason_code: "exit_failed".to_string(),
+            output_sha256: None,
+            output_truncated: false,
+            duration_ms: 3,
+        }
+    }
+
+    #[test]
+    fn gate_failure_blocks_and_incomplete_gate_outranks_it_without_hiding_findings() {
+        let base = || {
+            Report::new(
+                None,
+                None,
+                vec![finding("error")],
+                vec![required_run(RunStatus::Completed, Some(0))],
+                None,
+            )
+        };
+        let failed = base().with_gates(vec![gate("failed")]);
+        assert_eq!(failed.verdict(), Verdict::Blocked);
+        assert_eq!(failed.findings().len(), 1);
+        let mixed = base().with_gates(vec![gate("failed"), gate("incomplete")]);
+        assert_eq!(mixed.verdict(), Verdict::Incomplete);
+        assert_eq!(mixed.findings().len(), 1);
+        assert_eq!(mixed.gates().expect("gates present").len(), 2);
+        let merged = mixed.merge_parts(Vec::new(), Vec::new(), &[]);
+        assert_eq!(merged.verdict(), Verdict::Incomplete);
+        assert_eq!(merged.gates().expect("gates survive merge").len(), 2);
+        let legacy = base();
+        assert!(legacy.gates().is_none());
+        assert!(
+            !legacy
+                .to_json_string()
+                .expect("serialize")
+                .contains("\"gates\"")
+        );
+    }
+
+    #[test]
+    fn lock_section_serializes_and_survives_merge_parts() {
+        let report = Report::new(
+            None,
+            None,
+            Vec::new(),
+            vec![required_run(RunStatus::Completed, Some(0))],
+            None,
+        )
+        .with_lock(lock_section());
+        let merged = report.merge_parts(Vec::new(), Vec::new(), &[]);
+        let lock = merged.lock().expect("lock survives merge");
+        assert_eq!(lock.status, "matched");
+        assert_eq!(lock.catalog_expected.as_deref(), Some("expected-digest"));
+        assert_eq!(lock.ruff_expected.as_deref(), Some("0.11.13"));
+        assert_eq!(lock.ruff_observed, None);
+        let json = merged.to_json_string().expect("serialize");
+        assert!(json.contains("\"lock\""), "{json}");
+        assert!(json.contains("\"catalog_expected\""), "{json}");
+        assert!(json.contains("\"ruff_expected\""), "{json}");
+        assert!(!json.contains("ruff_observed"), "{json}");
     }
 }

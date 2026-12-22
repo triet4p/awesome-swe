@@ -262,10 +262,10 @@ pub(crate) fn resolve_in(entries: &[PathBuf]) -> Option<PathBuf> {
 }
 
 #[derive(Debug)]
-pub(crate) struct ProbeFailure {
-    pub(crate) status: RuffRunStatus,
-    pub(crate) observed_version: Option<String>,
-    pub(crate) reason: String,
+pub struct ProbeFailure {
+    pub status: RuffRunStatus,
+    pub observed_version: Option<String>,
+    pub reason: String,
 }
 
 pub(crate) fn probe_executable(
@@ -311,7 +311,7 @@ pub(crate) fn probe_executable(
 }
 
 /// Success requires exit 0 and an exact version token.
-fn classify_probe_output(
+pub fn classify_probe_output(
     expected_version: &str,
     exit_code: Option<i32>,
     stdout: &[u8],

@@ -61,7 +61,31 @@ names:
 |---|---|---|---|---|
 | `diagnostics` | Diagnostic[] | Yes | — | Catalog lint, replay, transition, and grant diagnostics |
 | `replays` | FixtureReplay[] | Yes | — | One row per active legacy-profile record replayed |
-| `exit_code` | integer | Yes | `0` clean \| `1` any error diagnostic \| `2` a required replay could not complete (e.g. wrong pinned Ruff) or an exceptions snapshot could not be resolved/read | Derived process exit code |
+| `lock` | LockResult | Yes | See Lock result; `expected_digest`/`actual_digest` omitted when not applicable | Verification of `aw-swe.lock` beside the catalog snapshot, computed from the snapshot files themselves (never from fixture replay) |
+| `exit_code` | integer | Yes | `0` clean \| `1` any error diagnostic (including a lock mismatch/invalid) \| `2` a required replay could not complete (e.g. wrong pinned Ruff) or an exceptions snapshot could not be resolved/read | Derived process exit code |
+
+### Lock result
+
+The structured `lock` result on `DoctorOutcome`. Status meanings:
+`matched` (snapshot inventory digest equals the lock digest),
+`mismatch` (digests differ), `invalid` (the lock is unreadable,
+malformed, or missing its `[catalog] digest`), and `not_pinned`
+(the snapshot carries no lock at all — a structured note only, with
+no diagnostic and no exit-code change). On `mismatch`/`invalid`,
+doctor additionally emits one error diagnostic — code
+`lock-mismatch` / `lock-invalid`, path `aw-swe.lock`, message
+naming the expected and actual digests where applicable — which
+drives the non-zero exit. These diagnostic codes are the lock
+findings' counter identity in doctor output: lock verification
+emits no `RuleCounters` rows. The lock format and digest
+definition are in the `aw-swe-lock.md` reference.
+
+| Field | Type | Required | Constraints | Semantics |
+|---|---|---|---|---|
+| `status` | string | Yes | `matched` \| `mismatch` \| `not_pinned` \| `invalid` | Lock verification outcome for the snapshot |
+| `expected_digest` | string | No (omitted when not applicable) | Hex digest | Catalog digest recorded in the lock |
+| `actual_digest` | string | No (omitted when not applicable) | Hex digest | Catalog digest recomputed from the snapshot's `rules/*.toml` inventory |
+| `snapshot_source` | string | Yes | `directory` \| `ref`; `directory` for the current directory-based doctor API | Which snapshot the lock was verified against |
 
 ### FixtureReplay
 

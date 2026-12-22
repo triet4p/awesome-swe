@@ -1,7 +1,8 @@
 # Check report JSON output
 
 Source of truth: `crates/swe-model/src/lib.rs` (`Report`,
-`Finding`, `Run`, `RunStatus`, `Verdict`) and
+`Finding`, `Run`, `RunStatus`, `Verdict`, `LockSection`,
+`GateResult`) and
 `crates/swe-model/src/counters.rs` (`RuleCounters`, see the
 doctor-counters reference in this skill folder for its field
 table). The CLI merges counters in
@@ -30,6 +31,8 @@ JSON formatting failure also exits `2`.
 | `findings` | Finding[] | Yes | — | Findings from built-in predicates and native tools (and plugin findings mapped by the host) |
 | `runs` | Run[] | Yes | — | One record per tool/plugin execution |
 | `reason` | string | No (omitted when absent) | Present when the check could not complete | Why the check could not complete |
+| `lock` | LockSection | No (omitted when the base has no `aw-swe.lock`) | Present only when a lock is present at the base; see LockSection (the `aw-swe-lock.md` reference) | Lock verification recorded at the base |
+| `gates` | GateResult[] | No (omitted unless `--gates`) | Declaration order; present (possibly `[]`, when the manifest is missing/invalid or the pair did not resolve) only under `check --protected-inputs --gates`; see GateResult (the `gates-manifest.md` reference) | Declared gate outcomes, one per manifest gate |
 | `counters` | RuleCounters[] | Merged by CLI `--json` only | Not a model field; rows omit disposition counters unless evidenced | Per-rule counters merged into the JSON output |
 
 ### Finding
@@ -57,6 +60,44 @@ JSON formatting failure also exits `2`.
 | `version` | string | No (omitted when absent) | — | Observed tool version, when one was read |
 | `native_exit` | integer | No (omitted when absent) | — | Native process exit code, when the process exited |
 | `reason` | string | No (omitted when absent) | — | Why the run did not complete, when it did not |
+
+### LockSection
+
+Present only when the base commit carries `aw-swe.lock`; a base
+without a lock produces no `lock` key at all. Optional fields are
+omitted when inapplicable or unobserved, never fabricated. The
+lock format, digest definition, and authority rules are in the
+`aw-swe-lock.md` reference.
+
+| Field | Type | Required | Constraints | Semantics |
+|---|---|---|---|---|
+| `status` | string | Yes | `matched` \| `mismatch` \| `invalid` | Overall outcome: catalog digest, plus observed-vs-expected Ruff version when both are present; `invalid` outranks `mismatch` |
+| `catalog_expected` | string | No (omitted when absent) | Hex digest | Catalog digest recorded in the lock at the base |
+| `catalog_actual` | string | No (omitted when absent) | Hex digest | Catalog digest recomputed from the committed blobs at the base |
+| `ruff_expected` | string | No (omitted when absent) | — | Ruff version pinned in the lock; present only when Ruff was applicable to the pair |
+| `ruff_observed` | string | No (omitted when absent) | — | Ruff version from the check's own Ruff probe; present only when a Ruff run actually observed one (never a second probe) |
+
+### GateResult
+
+One entry per declared gate, in manifest declaration order.
+Present only under `check --protected-inputs --gates`; without the
+flag there is no `gates` key. `status` is `pass`, `failed`, or
+`incomplete`. `reason_code` is `ok` on pass, `exit_failed` when
+the gate exited `1` outside `expect_exit`, and otherwise the
+incomplete token (`missing_binary`, `spawn_failed`, `timeout`,
+`unclassified_exit`, `pin_mismatch`, `invalid_argv0`,
+`snapshot_failed`). Manifest fields, execution semantics, scrub,
+and the trust warning are in the `gates-manifest.md` reference.
+
+| Field | Type | Required | Constraints | Semantics |
+|---|---|---|---|---|
+| `id` | string | Yes | — | Gate id from the manifest |
+| `status` | string | Yes | `pass` \| `failed` \| `incomplete` | How the gate ended |
+| `exit` | integer | Yes (null when none) | `null` when the gate produced no exit (missing, timed out, killed by signal, never ran) | Observed process exit code |
+| `reason_code` | string | Yes | See above | Stable classification token (`ok` on pass) |
+| `output_sha256` | string | Yes (null when never ran) | Hex digest; present only when the gate process actually ran, `null` when it never started (missing/invalid program, pin mismatch) | Digest of the scrubbed captured stdout+stderr; raw output is never recorded |
+| `output_truncated` | boolean | Yes | — | True when either stream exceeded the 64 KiB retained cap |
+| `duration_ms` | integer | Yes | `>= 0` | Wall time for this gate's handling (resolution, probe, materialization, execution, kill); the only field expected to differ between identical runs |
 
 ### RunStatus
 

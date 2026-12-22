@@ -16,7 +16,9 @@
 //! - Leg B builds `aw-swe` and runs the global and per-command
 //!   `--help` paths: every help text must exit 0, the top-level
 //!   help must contain every lane section heading (the single
-//!   source the per-command texts are composed from), every
+//!   source the per-command texts are composed from) and the
+//!   `--gates`/lock mentions pinned per lane (check, doctor,
+//!   catalog init), every
 //!   repository pointer named in help (`skills/aw-swe-schema/
 //!   references/<file>.md`, `schema/context.schema.json`,
 //!   `schema/result.schema.json`, `plugins/acme-tools`) must
@@ -58,6 +60,25 @@ const SECTION_HEADINGS: &[&str] = &[
 /// Minimum number of `schema_docs_*` tests Leg A must execute:
 /// at least one per documented surface.
 const MIN_LEG_A_TESTS: usize = 16;
+
+/// Help mentions the lock/gates surfaces must keep in their lane
+/// texts. The per-command captures (`check`, `doctor`,
+/// `catalog init`) are the same texts the top-level help composes
+/// the `CHECK`/`DOCTOR`/`CATALOG_INIT` sections from, so pinning
+/// the captures pins the parents too.
+const CHECK_HELP_MENTIONS: &[&str] = &[
+    "--gates",
+    "gates.toml at the base",
+    "aw-swe.lock",
+    "isolated runner with no credentials and no network",
+    "incomplete gate",
+];
+const DOCTOR_HELP_MENTIONS: &[&str] = &["aw-swe.lock", "structured lock result", "not_pinned"];
+const CATALOG_INIT_HELP_MENTIONS: &[&str] = &[
+    "aw-swe.lock",
+    "written only when the run is conflict-free",
+    "not updated",
+];
 
 /// Run the gate suite; see the module docs for exit codes.
 pub fn run() -> i32 {
@@ -181,8 +202,16 @@ fn leg_b(suite: &mut Suite, root: &Path) -> Result<(), String> {
         missing_headings.is_empty(),
         &format!("missing section heading(s): {missing_headings:?}"),
     );
+    let missing_global_mentions =
+        missing_mentions(&global, &["--gates", "gates.toml", "aw-swe.lock"]);
+    suite.check(
+        "leg-b: top-level help carries the --gates and lock mentions",
+        missing_global_mentions.is_empty(),
+        &format!("missing help mention(s): {missing_global_mentions:?}"),
+    );
 
     let mut texts: Vec<String> = vec![global];
+    let mut lane_texts: Vec<(String, String)> = Vec::new();
     for path in docs::CLI_HELP_PATHS {
         let label = path.join(" ");
         let mut args: Vec<&str> = path.to_vec();
@@ -200,7 +229,29 @@ fn leg_b(suite: &mut Suite, root: &Path) -> Result<(), String> {
             first_line.ends_with(':') && text.contains("\nExit codes:\n"),
             &format!("unexpected help shape, first line: {first_line:?}"),
         );
+        lane_texts.push((label.clone(), text.clone()));
         texts.push(text);
+    }
+
+    for (label, mentions) in [
+        ("check", CHECK_HELP_MENTIONS),
+        ("doctor", DOCTOR_HELP_MENTIONS),
+        ("catalog init", CATALOG_INIT_HELP_MENTIONS),
+    ] {
+        let Some((_, text)) = lane_texts.iter().find(|(seen, _)| seen == label) else {
+            suite.check(
+                &format!("leg-b: `aw-swe {label} --help` was captured"),
+                false,
+                "lane help not captured",
+            );
+            continue;
+        };
+        let missing = missing_mentions(text, mentions);
+        suite.check(
+            &format!("leg-b: `aw-swe {label} --help` carries its lock/gates mentions"),
+            missing.is_empty(),
+            &format!("missing help mention(s) in `{label}` help: {missing:?}"),
+        );
     }
 
     let missing = missing_pointers(root, &texts);
@@ -239,6 +290,16 @@ fn run_help(aw_exe: &Path, root: &Path, args: &[&str]) -> Result<(i32, String), 
         output.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
     ))
+}
+
+/// The literal mentions from `expected` that `text` does not
+/// contain, in order.
+fn missing_mentions<'a>(text: &str, expected: &[&'a str]) -> Vec<&'a str> {
+    expected
+        .iter()
+        .copied()
+        .filter(|mention| !text.contains(mention))
+        .collect()
 }
 
 /// The section headings from `expected` that `global` does not
@@ -315,6 +376,17 @@ mod tests {
             missing_pointers(&root, &texts),
             ["skills/aw-swe-schema/references/nope.md"]
         );
+    }
+
+    #[test]
+    fn missing_help_mention_is_reported() {
+        let text =
+            "check help --gates gates.toml isolated runner with no credentials and no network";
+        assert_eq!(
+            missing_mentions(text, &["--gates", "aw-swe.lock"]),
+            ["aw-swe.lock"]
+        );
+        assert!(missing_mentions(text, &["--gates"]).is_empty());
     }
 
     #[test]

@@ -36,12 +36,18 @@ unresolvable input, stale scope) and outranks `1`. Never "fix" a
 not-measured. Invalid usage writes a diagnostic to stderr and no
 report; do not parse that prose as a result.
 
-Report fields: `../aw-swe-schema/references/check-report.md`.
+Report fields: `../aw-swe-schema/references/check-report.md`
+(lock section: `../aw-swe-schema/references/aw-swe-lock.md`; gates
+section: `../aw-swe-schema/references/gates-manifest.md`).
 
 ## Variants
 
 - Protected inputs (`--protected-inputs`): see
   `references/protected-inputs.md` in this skill folder.
+- Declared gates (`--protected-inputs --gates`, opt-in): runs the
+  `gates.toml` declared at the base over the head snapshot — trusted
+  code on an isolated runner only (no credentials, no network); see
+  `../aw-swe-schema/references/gates-manifest.md`.
 - Scope pair (`--scope-task` with `--scope-ref`): the manifest is
   read at the caller-supplied approved ref, never from the
   candidate; defer to the `aw-swe-scope` skill for how that ref is

@@ -15,10 +15,13 @@
 pub mod audit;
 pub mod base_bindings;
 pub mod catalog_init;
+pub mod catalog_lock;
 pub mod change_hygiene;
 pub mod coverage;
 pub mod edge_policy;
 pub mod file_budget;
+pub(crate) mod gate_spawn;
+pub mod gates;
 pub mod java_floor;
 pub mod protected_inputs;
 pub mod protected_review;
@@ -598,6 +601,9 @@ where
     )
     .report
 }
+#[cfg(test)]
+#[path = "lock_tests.rs"]
+mod lock_tests;
 #[cfg(test)]
 mod schema_docs_report_tests;
 #[cfg(test)]

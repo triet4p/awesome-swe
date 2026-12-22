@@ -40,7 +40,7 @@ Usage: aw-swe <command> [options]
 Commands:
   aw-swe check --changed <base> [--head <head>]
              [--scope-task <task> --scope-ref <approved-oid>]
-             [--protected-inputs [--protected-review-stdin]] [--json]
+             [--protected-inputs [--gates] [--protected-review-stdin]] [--json]
   aw-swe scope init --task <id> --base <ref> --plan <path> --section <heading>
              --allow <glob>... --forbid <glob>... [--criterion <id>...] [--uc <slug>]
   aw-swe scope check --task <id> --scope-ref <approved-oid> [--head <head>] [--json]
@@ -71,8 +71,12 @@ check:
   or judging protected inputs. Prerequisites: the base snapshot must carry the catalog — each
   active rule needs its rules/<ID>.toml at the base; a rule missing at the base is incomplete
   (exit 2), never silently dropped. Bindings and the Ruff pin are read at the base, never the head.
-  Schema: skills/aw-swe-schema/references/check-report.md (repo path; installed under
+  Schema: skills/aw-swe-schema/references/check-report.md,
+  skills/aw-swe-schema/references/aw-swe-lock.md, and
+  skills/aw-swe-schema/references/gates-manifest.md (repo paths; installed under
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  When the base carries aw-swe.lock, the report also carries a lock section (catalog digest and
+  pinned Ruff version from the lock at the base; absent on every legacy report without a lock).
   Example: aw-swe check --changed <base> --json
   --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
   --head <head>             Head rev to check.
@@ -84,6 +88,14 @@ check:
                             and both --changed and --head must be full commit OIDs (40 or 64 hex digits); refs and short forms are
                             rejected with exit 2. Without this flag, check behaves exactly as before. Plugins declared at the base also
                             run under their declared timeouts; see plugin test below.
+  --gates                   Opt-in declared gates. Requires --protected-inputs; given alone it is a usage error (exit 2). Reads
+                            gates.toml at the base commit (never head or worktree); a manifest missing at the base is incomplete
+                            (exit 2). Each gate runs directly (no shell) in a clean head snapshot with a bounded time and bounded
+                            captured output; only a scrubbed output digest is reported, never raw output. Gate outcomes use the
+                            check exit codes: 0 every gate passed, 1 a gate failed (blocked), 2 a gate is incomplete (missing
+                            binary, timeout, unclassifiable exit, or pin mismatch) and the gate is named. Without --gates no gate
+                            runs and no gates section appears. Trust warning: gates run candidate-influenced code from the checked
+                            change, so use --gates only on an isolated runner with no credentials and no network.
   --protected-review-stdin Read one JSON review record from stdin. Requires --protected-inputs; given alone it is a usage error. An
                             approved protected change stays visible as an advisory CFG-001 finding and never waives other findings;
                             unreadable review bytes exit 2.
@@ -146,8 +158,12 @@ doctor:
   red/green fixtures through the same bindings as check, and reports diagnostics. The default profile judges only the default-verifier
   records and never acquires Python floor tools. The snapshot is only read, never modified.
   Prerequisites: the catalog/base snapshot must use the rules/ and fixtures/ layout — rules/<ID>.toml
-  records under rules/, each rule's red/green fixture trees under fixtures/.
+  records under rules/, each rule's red/green fixture trees under fixtures/. It also verifies
+  aw-swe.lock beside the catalog snapshot and reports a structured lock result (matched, mismatch,
+  not_pinned, or invalid with expected/actual catalog digests): mismatch/invalid are error diagnostics
+  and exit non-zero, while not_pinned is a structured note that changes no exit code.
   Schema: skills/aw-swe-schema/references/doctor-counters.md,
+  skills/aw-swe-schema/references/aw-swe-lock.md,
   skills/aw-swe-schema/references/exceptions.md, and skills/aw-swe-schema/references/policy.md
   (repo paths; installed under ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
   Example: aw-swe doctor --json
@@ -197,19 +213,22 @@ catalog init:
   `aw-swe check --protected-inputs` there: a repository that has never committed rules/ cannot
   load the bindings a protected check reads at its base. Writes the selected records to
   <root>/rules/<id>.toml from the embedded catalog at this binary's version only: the worktree
-  rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ is written,
-  and no commit is created. Commit the vendored files afterwards; a protected check reads its
-  bindings at the base commit, so a base older than that commit still reports the records missing
+  rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ and the lock
+  file <root>/aw-swe.lock is written, and no commit is created. The lock (catalog digest, file
+  count, pinned Ruff version) is written only when the run is conflict-free; a conflict run leaves
+  any existing lock untouched (or creates none) and reports the lock as not updated. Commit the
+  vendored files and any lock afterwards; a protected check reads its bindings at the base commit,
+  so a base older than that commit still reports the records missing
   (exit 2) -- vendoring does not rewrite history. A subset smaller than the whole catalog is valid
   because a protected check requires a record at the base only when its check actually runs for
   the checked pair; the converse also holds: add a file of a kind whose records were not vendored
   and the check stays incomplete (exit 2) until the extra records are vendored and committed, so
   a later base carries them.
-  Only the rules/*.toml records are vendored. The doctor replay fixtures (fixtures/<id>/...) and
-  the tools/*.lock pins the Python path reads (tools/ruff.lock, through CFG-002) are not embedded
-  in the binary and do not come with this command: copy them by hand from the upstream source
-  repository and commit them where doctor or check needs them. A file already identical to the
-  embedded record is reported unchanged.
+  Only the rules/*.toml records are vendored, plus the lock file. The doctor replay fixtures
+  (fixtures/<id>/...) are not embedded in the binary and do not come with this command: copy them
+  by hand from the upstream source repository and commit them where doctor needs them. The lock
+  carries the embedded Ruff pin, so no hand copy of the legacy tools/ruff.lock is needed once a
+  lock is committed. A file already identical to the embedded record is reported unchanged.
   Example: aw-swe catalog init --trigger git
   --root <dir>            Repository root to vendor into (default: current directory; must exist).
   --only <id,id,...>      Vendor only these record ids (comma-separated, spaces trimmed). Cannot
@@ -225,7 +244,8 @@ catalog init:
                           conflicts, and the command exits 1; the other selected records are
                           still written or reported unchanged.
   --json                    Print the report as JSON.
-  Schema: skills/aw-swe-schema/references/catalog-report.md (repo path; installed under
+  Schema: skills/aw-swe-schema/references/catalog-report.md and
+  skills/aw-swe-schema/references/aw-swe-lock.md (repo paths; installed under
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
 
 plugin test:
@@ -352,19 +372,19 @@ skills status:
   Example: aw-swe skills status
 
 Exit codes:
-  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
-                        uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
+  check / scope check:  0 pass, 1 a required run completed with blocking findings or a failed gate, 2 incomplete (missing/bad/stale/invalid scope,
+                        uncompleted required run, unreadable protected review record, incomplete gate, or usage error). An incomplete scope outranks
                         blockers (exit 2) but suppression findings and runs are still reported.
   scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
   scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
                         empty range, or seam file already exists).
-  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
+  doctor:               0 only notes/warnings, 1 lint, fixture, transition, grant, or lock (mismatch/invalid) errors, 2 a required replay could not complete
                         or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
                         unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
                         axis gap or an incomplete mandatory session; 2 takes precedence.
   audit:            0 metrics reported (observed or undefined; metric values never decide this code),
                         2 usage error or unresolvable repository, base, head, or approved scope input.
-  catalog init:         0 vendored (files written or unchanged, no conflicts), 1 conflicts reported and left
+  catalog init:         0 vendored (files written or unchanged, no conflicts; aw-swe.lock written), 1 conflicts reported and left
                         untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
                         missing or unwritable root, or an unreadable or unwritable destination).
   skills install:         0 installed, 2 not installed (usage error, missing/invalid explicit bundle source or
@@ -407,8 +427,12 @@ check:
   or judging protected inputs. Prerequisites: the base snapshot must carry the catalog — each
   active rule needs its rules/<ID>.toml at the base; a rule missing at the base is incomplete
   (exit 2), never silently dropped. Bindings and the Ruff pin are read at the base, never the head.
-  Schema: skills/aw-swe-schema/references/check-report.md (repo path; installed under
+  Schema: skills/aw-swe-schema/references/check-report.md,
+  skills/aw-swe-schema/references/aw-swe-lock.md, and
+  skills/aw-swe-schema/references/gates-manifest.md (repo paths; installed under
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
+  When the base carries aw-swe.lock, the report also carries a lock section (catalog digest and
+  pinned Ruff version from the lock at the base; absent on every legacy report without a lock).
   Example: aw-swe check --changed <base> --json
   --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
   --head <head>             Head rev to check.
@@ -420,14 +444,22 @@ check:
                             and both --changed and --head must be full commit OIDs (40 or 64 hex digits); refs and short forms are
                             rejected with exit 2. Without this flag, check behaves exactly as before. Plugins declared at the base also
                             run under their declared timeouts; see plugin test below.
+  --gates                   Opt-in declared gates. Requires --protected-inputs; given alone it is a usage error (exit 2). Reads
+                            gates.toml at the base commit (never head or worktree); a manifest missing at the base is incomplete
+                            (exit 2). Each gate runs directly (no shell) in a clean head snapshot with a bounded time and bounded
+                            captured output; only a scrubbed output digest is reported, never raw output. Gate outcomes use the
+                            check exit codes: 0 every gate passed, 1 a gate failed (blocked), 2 a gate is incomplete (missing
+                            binary, timeout, unclassifiable exit, or pin mismatch) and the gate is named. Without --gates no gate
+                            runs and no gates section appears. Trust warning: gates run candidate-influenced code from the checked
+                            change, so use --gates only on an isolated runner with no credentials and no network.
   --protected-review-stdin Read one JSON review record from stdin. Requires --protected-inputs; given alone it is a usage error. An
                             approved protected change stays visible as an advisory CFG-001 finding and never waives other findings;
                             unreadable review bytes exit 2.
   --json                    Print the report as JSON (including per-rule counters).
 
 Exit codes:
-  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
-                        uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
+  check / scope check:  0 pass, 1 a required run completed with blocking findings or a failed gate, 2 incomplete (missing/bad/stale/invalid scope,
+                        uncompleted required run, unreadable protected review record, incomplete gate, or usage error). An incomplete scope outranks
                         blockers (exit 2) but suppression findings and runs are still reported.
 
 ```
@@ -490,8 +522,8 @@ scope seam derive:
 
 Exit codes:
   scope init:           0 created, 2 not created (usage error, extraction or validation failure, or manifest already exists).
-  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
-                        uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
+  check / scope check:  0 pass, 1 a required run completed with blocking findings or a failed gate, 2 incomplete (missing/bad/stale/invalid scope,
+                        uncompleted required run, unreadable protected review record, incomplete gate, or usage error). An incomplete scope outranks
                         blockers (exit 2) but suppression findings and runs are still reported.
   scope seam derive:    0 draft created, 2 not created (usage error, unresolvable or
                         empty range, or seam file already exists).
@@ -552,8 +584,8 @@ scope check:
   --json                    Print the report as JSON (including per-rule counters).
 
 Exit codes:
-  check / scope check:  0 pass, 1 a required run completed with blocking findings, 2 incomplete (missing/bad/stale/invalid scope,
-                        uncompleted required run, unreadable protected review record, or usage error). An incomplete scope outranks
+  check / scope check:  0 pass, 1 a required run completed with blocking findings or a failed gate, 2 incomplete (missing/bad/stale/invalid scope,
+                        uncompleted required run, unreadable protected review record, incomplete gate, or usage error). An incomplete scope outranks
                         blockers (exit 2) but suppression findings and runs are still reported.
 
 ```
@@ -593,8 +625,12 @@ doctor:
   red/green fixtures through the same bindings as check, and reports diagnostics. The default profile judges only the default-verifier
   records and never acquires Python floor tools. The snapshot is only read, never modified.
   Prerequisites: the catalog/base snapshot must use the rules/ and fixtures/ layout — rules/<ID>.toml
-  records under rules/, each rule's red/green fixture trees under fixtures/.
+  records under rules/, each rule's red/green fixture trees under fixtures/. It also verifies
+  aw-swe.lock beside the catalog snapshot and reports a structured lock result (matched, mismatch,
+  not_pinned, or invalid with expected/actual catalog digests): mismatch/invalid are error diagnostics
+  and exit non-zero, while not_pinned is a structured note that changes no exit code.
   Schema: skills/aw-swe-schema/references/doctor-counters.md,
+  skills/aw-swe-schema/references/aw-swe-lock.md,
   skills/aw-swe-schema/references/exceptions.md, and skills/aw-swe-schema/references/policy.md
   (repo paths; installed under ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
   Example: aw-swe doctor --json
@@ -615,7 +651,7 @@ doctor:
   --head <head>             Head rev for --coverage (default HEAD).
 
 Exit codes:
-  doctor:               0 only notes/warnings, 1 lint, fixture, transition, or grant errors, 2 a required replay could not complete
+  doctor:               0 only notes/warnings, 1 lint, fixture, transition, grant, or lock (mismatch/invalid) errors, 2 a required replay could not complete
                         or an exceptions snapshot could not be resolved/read; 2 takes precedence over 1. Usage errors (including an
                         unpaired exceptions flag) exit 2. With --coverage: 0 every declared axis covered, 1 catalog lint errors, 2 any
                         axis gap or an incomplete mandatory session; 2 takes precedence.
@@ -668,19 +704,22 @@ catalog init:
   `aw-swe check --protected-inputs` there: a repository that has never committed rules/ cannot
   load the bindings a protected check reads at its base. Writes the selected records to
   <root>/rules/<id>.toml from the embedded catalog at this binary's version only: the worktree
-  rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ is written,
-  and no commit is created. Commit the vendored files afterwards; a protected check reads its
-  bindings at the base commit, so a base older than that commit still reports the records missing
+  rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ and the lock
+  file <root>/aw-swe.lock is written, and no commit is created. The lock (catalog digest, file
+  count, pinned Ruff version) is written only when the run is conflict-free; a conflict run leaves
+  any existing lock untouched (or creates none) and reports the lock as not updated. Commit the
+  vendored files and any lock afterwards; a protected check reads its bindings at the base commit,
+  so a base older than that commit still reports the records missing
   (exit 2) -- vendoring does not rewrite history. A subset smaller than the whole catalog is valid
   because a protected check requires a record at the base only when its check actually runs for
   the checked pair; the converse also holds: add a file of a kind whose records were not vendored
   and the check stays incomplete (exit 2) until the extra records are vendored and committed, so
   a later base carries them.
-  Only the rules/*.toml records are vendored. The doctor replay fixtures (fixtures/<id>/...) and
-  the tools/*.lock pins the Python path reads (tools/ruff.lock, through CFG-002) are not embedded
-  in the binary and do not come with this command: copy them by hand from the upstream source
-  repository and commit them where doctor or check needs them. A file already identical to the
-  embedded record is reported unchanged.
+  Only the rules/*.toml records are vendored, plus the lock file. The doctor replay fixtures
+  (fixtures/<id>/...) are not embedded in the binary and do not come with this command: copy them
+  by hand from the upstream source repository and commit them where doctor needs them. The lock
+  carries the embedded Ruff pin, so no hand copy of the legacy tools/ruff.lock is needed once a
+  lock is committed. A file already identical to the embedded record is reported unchanged.
   Example: aw-swe catalog init --trigger git
   --root <dir>            Repository root to vendor into (default: current directory; must exist).
   --only <id,id,...>      Vendor only these record ids (comma-separated, spaces trimmed). Cannot
@@ -696,11 +735,12 @@ catalog init:
                           conflicts, and the command exits 1; the other selected records are
                           still written or reported unchanged.
   --json                    Print the report as JSON.
-  Schema: skills/aw-swe-schema/references/catalog-report.md (repo path; installed under
+  Schema: skills/aw-swe-schema/references/catalog-report.md and
+  skills/aw-swe-schema/references/aw-swe-lock.md (repo paths; installed under
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
 
 Exit codes:
-  catalog init:         0 vendored (files written or unchanged, no conflicts), 1 conflicts reported and left
+  catalog init:         0 vendored (files written or unchanged, no conflicts; aw-swe.lock written), 1 conflicts reported and left
                         untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
                         missing or unwritable root, or an unreadable or unwritable destination).
 
@@ -716,19 +756,22 @@ catalog init:
   `aw-swe check --protected-inputs` there: a repository that has never committed rules/ cannot
   load the bindings a protected check reads at its base. Writes the selected records to
   <root>/rules/<id>.toml from the embedded catalog at this binary's version only: the worktree
-  rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ is written,
-  and no commit is created. Commit the vendored files afterwards; a protected check reads its
-  bindings at the base commit, so a base older than that commit still reports the records missing
+  rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ and the lock
+  file <root>/aw-swe.lock is written, and no commit is created. The lock (catalog digest, file
+  count, pinned Ruff version) is written only when the run is conflict-free; a conflict run leaves
+  any existing lock untouched (or creates none) and reports the lock as not updated. Commit the
+  vendored files and any lock afterwards; a protected check reads its bindings at the base commit,
+  so a base older than that commit still reports the records missing
   (exit 2) -- vendoring does not rewrite history. A subset smaller than the whole catalog is valid
   because a protected check requires a record at the base only when its check actually runs for
   the checked pair; the converse also holds: add a file of a kind whose records were not vendored
   and the check stays incomplete (exit 2) until the extra records are vendored and committed, so
   a later base carries them.
-  Only the rules/*.toml records are vendored. The doctor replay fixtures (fixtures/<id>/...) and
-  the tools/*.lock pins the Python path reads (tools/ruff.lock, through CFG-002) are not embedded
-  in the binary and do not come with this command: copy them by hand from the upstream source
-  repository and commit them where doctor or check needs them. A file already identical to the
-  embedded record is reported unchanged.
+  Only the rules/*.toml records are vendored, plus the lock file. The doctor replay fixtures
+  (fixtures/<id>/...) are not embedded in the binary and do not come with this command: copy them
+  by hand from the upstream source repository and commit them where doctor needs them. The lock
+  carries the embedded Ruff pin, so no hand copy of the legacy tools/ruff.lock is needed once a
+  lock is committed. A file already identical to the embedded record is reported unchanged.
   Example: aw-swe catalog init --trigger git
   --root <dir>            Repository root to vendor into (default: current directory; must exist).
   --only <id,id,...>      Vendor only these record ids (comma-separated, spaces trimmed). Cannot
@@ -744,11 +787,12 @@ catalog init:
                           conflicts, and the command exits 1; the other selected records are
                           still written or reported unchanged.
   --json                    Print the report as JSON.
-  Schema: skills/aw-swe-schema/references/catalog-report.md (repo path; installed under
+  Schema: skills/aw-swe-schema/references/catalog-report.md and
+  skills/aw-swe-schema/references/aw-swe-lock.md (repo paths; installed under
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
 
 Exit codes:
-  catalog init:         0 vendored (files written or unchanged, no conflicts), 1 conflicts reported and left
+  catalog init:         0 vendored (files written or unchanged, no conflicts; aw-swe.lock written), 1 conflicts reported and left
                         untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
                         missing or unwritable root, or an unreadable or unwritable destination).
 

@@ -181,16 +181,44 @@ fn schema_docs_doctor_outcomes_match_reference() {
     let outcome = DoctorOutcome {
         diagnostics: vec![],
         replays: vec![replay],
+        lock: crate::catalog_lock::LockResult {
+            status: "not_pinned".to_string(),
+            expected_digest: None,
+            actual_digest: None,
+            snapshot_source: "directory".to_string(),
+        },
         exit_code: 0,
     };
     let DoctorOutcome {
         diagnostics,
         replays,
+        lock,
         exit_code,
     } = &outcome;
     assert!(diagnostics.is_empty());
     assert_eq!(replays.len(), 1);
+    assert_eq!(lock.status, "not_pinned");
     assert_eq!(*exit_code, 0);
+
+    // The structured doctor lock result, fully populated: its
+    // serialized keys must equal the Lock result table, and the
+    // mismatch/invalid diagnostic codes must stay documented.
+    let full_lock = crate::catalog_lock::LockResult {
+        status: "matched".to_string(),
+        expected_digest: Some("a".repeat(64)),
+        actual_digest: Some("a".repeat(64)),
+        snapshot_source: "directory".to_string(),
+    };
+    let crate::catalog_lock::LockResult {
+        status: lock_status,
+        expected_digest,
+        actual_digest,
+        snapshot_source,
+    } = &full_lock;
+    assert_eq!(lock_status, "matched");
+    assert_eq!(expected_digest.as_deref().map(str::len), Some(64));
+    assert_eq!(actual_digest.as_deref().map(str::len), Some(64));
+    assert_eq!(snapshot_source, "directory");
 
     let row = CoverageRow {
         language: CoverageLanguage::Python,
@@ -265,6 +293,21 @@ fn schema_docs_doctor_outcomes_match_reference() {
         &documented_fields(&text, "FixtureReplay"),
         "FixtureReplay",
     );
+    assert_documented(
+        &keys_of(&full_lock),
+        &documented_fields(&text, "Lock result"),
+        "LockResult",
+    );
+    for code in ["lock-mismatch", "lock-invalid"] {
+        assert!(text.contains(&format!("`{code}`")), "{code} documented");
+    }
+    let lock_status_row = documented_row(&text, "Lock result", "status");
+    for token in ["matched", "mismatch", "not_pinned", "invalid"] {
+        assert!(
+            lock_status_row.contains(&format!("`{token}`")),
+            "{lock_status_row}"
+        );
+    }
     assert_documented(
         &keys_of(&coverage),
         &documented_fields(&text, "CoverageReport"),
@@ -576,12 +619,25 @@ fn schema_docs_catalog_init_report_matches_reference() {
     assert_eq!(id, "HYG-001");
     assert_eq!(path, &PathBuf::from("repo/rules/HYG-001.toml"));
 
+    let lock_entry = crate::catalog_lock::CatalogLockEntry {
+        path: PathBuf::from("repo/aw-swe.lock"),
+        digest: "a".repeat(64),
+    };
+    let crate::catalog_lock::CatalogLockEntry {
+        path: lock_path,
+        digest: lock_digest,
+    } = &lock_entry;
+    assert_eq!(lock_path, &PathBuf::from("repo/aw-swe.lock"));
+    assert_eq!(lock_digest.len(), 64);
+
     let report = CatalogInitReport {
         root: PathBuf::from("repo"),
         version: "1.0.1".to_string(),
         written: vec![entry.clone()],
         unchanged: Vec::new(),
         conflicts: Vec::new(),
+        lock: Some(lock_entry.clone()),
+        lock_conflict: false,
     };
     let CatalogInitReport {
         root,
@@ -589,12 +645,24 @@ fn schema_docs_catalog_init_report_matches_reference() {
         written,
         unchanged,
         conflicts,
+        lock,
+        lock_conflict,
     } = &report;
     assert_eq!(root, &PathBuf::from("repo"));
     assert_eq!(version, "1.0.1");
     assert_eq!(written.len(), 1);
     assert!(unchanged.is_empty() && conflicts.is_empty());
+    assert!(lock.is_some() && !lock_conflict);
     assert!(!report.has_conflicts());
+    // A conflict run (lock None) serializes without the lock key.
+    let mut without_lock = report.clone();
+    without_lock.lock = None;
+    without_lock.lock_conflict = true;
+    assert!(
+        !keys_of(&without_lock).iter().any(|key| key == "lock"),
+        "lock key absent when not updated"
+    );
+    assert!(without_lock.has_conflicts());
 
     let text = reference_text("catalog-report.md");
     assert_documented(
@@ -607,4 +675,104 @@ fn schema_docs_catalog_init_report_matches_reference() {
         &documented_fields(&text, "CatalogFileEntry"),
         "CatalogFileEntry",
     );
+    assert_documented(
+        &keys_of(&lock_entry),
+        &documented_fields(&text, "CatalogLockEntry"),
+        "CatalogLockEntry",
+    );
+}
+
+#[test]
+fn schema_docs_aw_swe_lock_matches_reference() {
+    // The `aw-swe.lock` TOML field tables pinned against the
+    // exact field sets the renderer/parser use. Deleting a
+    // documented field row fails here naming that field.
+    let text = reference_text("aw-swe-lock.md");
+    assert_documented(
+        &sorted(&["aw_swe", "catalog", "schema", "tools"]),
+        &documented_fields(&text, "Lock file"),
+        "aw-swe.lock top level",
+    );
+    assert_documented(
+        &sorted(&["digest", "files"]),
+        &documented_fields(&text, "Catalog section"),
+        "aw-swe.lock [catalog]",
+    );
+    assert_documented(
+        &sorted(&["version"]),
+        &documented_fields(&text, "Ruff tool section"),
+        "aw-swe.lock [tools.ruff]",
+    );
+    // The real catalog-init fixture lock the reference shows must parse,
+    // and the documented digest framing must stay the
+    // production framing (empty-inventory known vector).
+    let example = "schema = 1\naw_swe = \"1.0.2\"\n\n[catalog]\n\
+digest = \"a6104ef612aaddb4caf7f12852be647f7c7588ea403f4b048244404c1827765a\"\n\
+files = 15\n\n[tools.ruff]\nversion = \"0.11.13\"\n";
+    let parsed = crate::catalog_lock::parse_lock(example).expect("example lock parses");
+    assert_eq!(
+        parsed.catalog_digest.as_deref(),
+        Some("a6104ef612aaddb4caf7f12852be647f7c7588ea403f4b048244404c1827765a")
+    );
+    assert_eq!(parsed.ruff_version.as_deref(), Some("0.11.13"));
+    assert_eq!(
+        crate::catalog_lock::digest(&[]),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert_eq!(
+        crate::catalog_lock::render(
+            "1.0.2",
+            "a6104ef612aaddb4caf7f12852be647f7c7588ea403f4b048244404c1827765a",
+            15,
+        ),
+        example
+    );
+    for token in ["matched", "mismatch", "invalid", "not_pinned"] {
+        assert!(text.contains(&format!("`{token}`")), "{token} documented");
+    }
+}
+
+#[test]
+fn schema_docs_gates_manifest_matches_reference() {
+    // `gates.toml` field tables pinned against the exact field
+    // sets the manifest parser accepts/rejects; the worked
+    // example must parse with the documented defaults.
+    let text = reference_text("gates-manifest.md");
+    assert_documented(
+        &sorted(&["gates", "schema"]),
+        &documented_fields(&text, "Manifest"),
+        "gates.toml top level",
+    );
+    assert_documented(
+        &sorted(&["argv", "env", "expect_exit", "id", "timeout_secs"]),
+        &documented_fields(&text, "Gate entry"),
+        "gates.toml [[gates]] entry",
+    );
+    let example = "schema = 1\n\n[[gates]]\nid = \"lint\"\n\
+argv = [\"ruff\", \"check\", \".\"]\ntimeout_secs = 120\nexpect_exit = [0]\n\n\
+[[gates]]\nid = \"stub\"\nargv = [\"python\", \"-c\", \"x\"]\ntimeout_secs = 30\n";
+    let defs = crate::gates::parse_manifest(example).expect("example manifest parses");
+    assert_eq!(defs.len(), 2);
+    assert_eq!(defs[0].id, "lint");
+    assert_eq!(defs[0].timeout_secs, 120);
+    assert_eq!(defs[0].expect_exit, vec![0]);
+    assert_eq!(defs[1].timeout_secs, 30);
+    assert_eq!(defs[1].expect_exit, vec![0], "expect_exit defaults to [0]");
+    assert!(defs[1].env.is_empty(), "env defaults to empty");
+    // Documented defaults/caps and classification tokens stay put.
+    for token in [
+        "300",
+        "600",
+        "64 KiB",
+        "missing_binary",
+        "spawn_failed",
+        "timeout",
+        "unclassified_exit",
+        "pin_mismatch",
+        "invalid_argv0",
+        "snapshot_failed",
+        "exit_failed",
+    ] {
+        assert!(text.contains(token), "{token} documented");
+    }
 }

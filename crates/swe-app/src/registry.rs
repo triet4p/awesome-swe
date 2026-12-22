@@ -47,6 +47,10 @@ pub struct FixtureReplay {
 pub struct DoctorOutcome {
     pub diagnostics: Vec<Diagnostic>,
     pub replays: Vec<FixtureReplay>,
+    /// Verification of `aw-swe.lock` beside the catalog snapshot,
+    /// computed from the snapshot files themselves, never from
+    /// fixture replay results.
+    pub lock: crate::catalog_lock::LockResult,
     pub exit_code: i32,
 }
 
@@ -108,6 +112,17 @@ pub fn doctor(
     };
     let mut diagnostics =
         lint_catalog_at_filtered(catalog_root, DoctorProfile::Legacy, &options).diagnostics;
+    let (lock, lock_reason) = crate::catalog_lock::verify_directory(catalog_root);
+    if let Some(reason) = &lock_reason {
+        let code = if lock.status == "mismatch" {
+            "lock-mismatch"
+        } else {
+            "lock-invalid"
+        };
+        diagnostics.push(
+            Diagnostic::error(code, reason.clone()).with_path(crate::catalog_lock::LOCK_PATH),
+        );
+    }
     let records = legacy_records(read_records(catalog_root));
     let (retirement, counters_diag) = retirement_evidence(&records, counters);
     if let Some(diag) = counters_diag {
@@ -209,6 +224,7 @@ pub fn doctor(
     DoctorOutcome {
         diagnostics,
         replays,
+        lock,
         exit_code,
     }
 }
