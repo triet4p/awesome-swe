@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-22
+
 ### Added
 - The guide now documents how to adopt `aw-swe.lock` (vendor with `catalog init`, verify with `doctor`, and read the lock outcome in `check` reports) and a diagnostic close-out procedure for wide ranges whose catalog arrived partway through the range: approve the starting commit independently, run a separate check for the later segment, and cite both reports with a prose note for the earlier segment. The original wide-range verdict is unchanged; the guide does not present a segmented verdict as an available feature.
 - `catalog init` now writes an `aw-swe.lock` file beside the vendored `rules/` directory whenever the run is conflict-free. The lock records the binary version, the number of vendored rule files and a digest of their contents, and the pinned Ruff version, so later checks (and users) can tell whether the vendored catalog still matches what was installed. A run that reports conflicts leaves any existing lock untouched and says so in its output; re-running with `--force` rewrites the vendored files and the lock together. `check --protected-inputs` and `doctor` now verify that lock: the protected check reads the pinned Ruff version from the lock at the base commit (never falling back to `tools/ruff.lock` when a lock is present but unreadable), recomputes the catalog digest from the committed files, and records the outcome in the report; `doctor` reports the same verification for a catalog directory. A mismatch or unreadable lock fails the check naming `aw-swe.lock` with the expected and actual digests, and once committed the lock is a protected input, so editing it in a change is flagged like other gate inputs. Repositories without a lock keep the previous behavior.
