@@ -95,7 +95,7 @@ impl Drop for TempRepo {
 
 fn lock_text(digest_value: &str, ruff_version: &str) -> String {
     format!(
-        "schema = 1\naw_swe = \"1.0.3\"\n\n[catalog]\ndigest = \"{digest_value}\"\nfiles = 4\n\n[tools.ruff]\nversion = \"{ruff_version}\"\n"
+        "schema = 1\naw_swe = \"1.0.4\"\n\n[catalog]\ndigest = \"{digest_value}\"\nfiles = 4\n\n[tools.ruff]\nversion = \"{ruff_version}\"\n"
     )
 }
 
@@ -172,7 +172,7 @@ fn parse_lock_reads_the_rendered_layout_and_rejects_broken_text() {
     let wrong_schema = lock_text("abc123", "1.0.0").replace("schema = 1", "schema = 2");
     let err = parse_lock(&wrong_schema).expect_err("schema 2 must fail");
     assert!(err.contains("schema"), "{err}");
-    let no_catalog = "schema = 1\naw_swe = \"1.0.3\"\n";
+    let no_catalog = "schema = 1\naw_swe = \"1.0.4\"\n";
     let parsed = parse_lock(no_catalog).expect("missing sections parse as absent");
     assert_eq!(parsed.catalog_digest, None);
     assert_eq!(parsed.ruff_version, None);
@@ -204,7 +204,7 @@ fn lock_at_base_is_the_only_ruff_pin_source() {
 fn broken_lock_never_falls_back_to_tools_ruff_lock() {
     for broken in [
         "[broken\n".to_string(),
-        "schema = 1\naw_swe = \"1.0.3\"\n\n[catalog]\ndigest = \"abc123\"\n".to_string(),
+        "schema = 1\naw_swe = \"1.0.4\"\n\n[catalog]\ndigest = \"abc123\"\n".to_string(),
     ] {
         let repo = TempRepo::new();
         repo.write("tools/ruff.lock", "ruff = \"9.9.9\"\n");
@@ -219,7 +219,7 @@ fn broken_lock_never_falls_back_to_tools_ruff_lock() {
     repo.write("tools/ruff.lock", "ruff = \"9.9.9\"\n");
     repo.write(
         "aw-swe.lock",
-        "schema = 1\naw_swe = \"1.0.3\"\n\n[catalog]\ndigest = \"abc123\"\nfiles = 4\n",
+        "schema = 1\naw_swe = \"1.0.4\"\n\n[catalog]\ndigest = \"abc123\"\nfiles = 4\n",
     );
     let base = repo.commit("base");
     let err =

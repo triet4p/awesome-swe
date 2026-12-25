@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-25
+
 ### Changed
 - The Ruff version recorded in `tools/ruff.lock` and in `aw-swe.lock` (`[tools.ruff] version`) is now a **minimum** instead of an exact pin: a check accepts any Ruff at least that version (`>=`) and records the observed version on the run, so a repository that has moved to a newer Ruff (for example through uv) no longer fails the pin check or stays advisory-only merely for outrunning the embedded version. An observed Ruff older than the minimum is still a `CFG-002` finding with the run incomplete, a below-minimum Ruff first on `PATH` is still never skipped for a satisfying one later, and a lock whose recorded minimum is above the observed version still reports `mismatch`. Existing lock files keep their format and meaning of the recorded number only changes from "exactly this" to "at least this", so no lock migration is needed. One narrow false-positive fix rides along: on the protected-inputs lane, a `RUF100` finding whose non-enabled codes are enabled by the repository's own Ruff config at the base (`ruff.toml`, `.ruff.toml`, or `pyproject.toml` `[tool.ruff]` `lint.select` / `extend-select`) is now dropped, because under that config the `noqa` directive is live and only the isolated catalog-floor selection (`--select F401,RUF100`) made it look unused; the floor selection itself is unchanged.
 
