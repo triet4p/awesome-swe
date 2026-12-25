@@ -84,8 +84,8 @@ pub(crate) fn digest(files: &[InventoryFile]) -> String {
 
 /// Render the lock in its deterministic v1 form: fixed key
 /// order, LF line endings, exactly one trailing newline. The
-/// Ruff version is the embedded pin, never probed from the
-/// environment at write time.
+/// Ruff version is the embedded minimum (`>=`), never probed
+/// from the environment at write time.
 pub(crate) fn render(version: &str, digest: &str, files: usize) -> String {
     format!(
         "schema = 1\naw_swe = \"{version}\"\n\n[catalog]\ndigest = \"{digest}\"\nfiles = {files}\n\n[tools.ruff]\nversion = \"{}\"\n",
@@ -151,12 +151,12 @@ pub(crate) fn parse_lock(text: &str) -> Result<ParsedLock, String> {
     })
 }
 
-/// The expected Ruff version at a resolved base commit. When a
-/// lock is present at the base, the version comes only from the
-/// lock: a malformed lock or a missing `[tools.ruff]` version is
-/// an error naming `aw-swe.lock`, never a fallback to
-/// `tools/ruff.lock`. Without a lock, the legacy `tools/ruff.lock`
-/// pin is read unchanged.
+/// The expected minimum Ruff version at a resolved base commit.
+/// When a lock is present at the base, the version comes only
+/// from the lock: a malformed lock or a missing `[tools.ruff]`
+/// version is an error naming `aw-swe.lock`, never a fallback
+/// to `tools/ruff.lock`. Without a lock, the legacy
+/// `tools/ruff.lock` minimum is read unchanged.
 pub(crate) fn expected_ruff_version_at_base(
     dir: &Path,
     base_oid: &str,
@@ -407,7 +407,7 @@ pub(crate) fn attach_lock_verification(
     let mut status = verification.status.clone();
     if status == "matched"
         && let (Some(expected), Some(observed)) = (&verification.ruff_expected, &ruff_observed)
-        && expected != observed
+        && !swe_adapter::ruff::version_at_least(observed, expected)
     {
         status = "mismatch".to_string();
     }

@@ -173,9 +173,9 @@ aw-swe catalog init --root path/to/repo --only SUP-001,CFG-002 --json
 Exit `0`. This adds only the two named records and rewrites
 `aw-swe.lock` for the inventory now present (a lock refresh
 against an existing differing lock needs `--force`, like a
-differing vendored file). The lock carries the pinned Ruff
-version, so commit `rules/` plus `aw-swe.lock` together and the
-next base carries every record — and the pin — the Python path
+differing vendored file). The lock carries the minimum Ruff
+version (`>=`), so commit `rules/` plus `aw-swe.lock` together and the
+next base carries every record — and the minimum — the Python path
 requires; no hand copy of the legacy `tools/ruff.lock` is
 needed once a lock is committed. Until that commit exists, a
 protected check on a pair whose head adds Python files while

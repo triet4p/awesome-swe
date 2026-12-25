@@ -5,9 +5,10 @@ digest, parsing, verification) and
 `crates/swe-app/src/catalog_init.rs` (the writer). The lock is
 written by `aw-swe catalog init` to `<root>/aw-swe.lock`, beside the
 vendored `rules/` directory. It is a thin, offline, version-only
-artifact: it records the catalog digest and the pinned Ruff version.
-It never fetches or downloads anything and records no binary digest,
-so it catches a wrong tool *version*, not a same-version binary swap.
+artifact: it records the catalog digest and the minimum Ruff version
+(satisfied by that version or any newer one). It never fetches or
+downloads anything and records no binary digest, so it catches a
+too-old tool *version*, not a same-version binary swap.
 
 The lock is protected input: once committed, editing `aw-swe.lock`
 between base and head is a `CFG-001` protected drift like every other
@@ -28,7 +29,7 @@ is probed from the environment when the lock is written.
 | `schema` | integer | Yes | Must be `1`; any other value is malformed | Lock format version |
 | `aw_swe` | string | Yes | Bare binary version, e.g. `"1.0.3"` (no leading `v`) | Version of the binary that wrote the lock |
 | `catalog` | table | Yes | See Catalog section | The certified catalog inventory |
-| `tools` | table | Yes | See Ruff tool section | Pinned tool versions |
+| `tools` | table | Yes | See Ruff tool section | Minimum tool versions |
 
 ### Catalog section
 
@@ -45,7 +46,7 @@ The `[tools.ruff]` table:
 
 | Field | Type | Required | Constraints | Semantics |
 |---|---|---|---|---|
-| `version` | string | Yes | Non-empty, no whitespace | Pinned Ruff version from the embedded pin constant |
+| `version` | string | Yes | Non-empty, no whitespace | Minimum Ruff version (`>=`) from the embedded constant; a newer observed Ruff satisfies it |
 
 ## Digest definition
 
@@ -105,8 +106,9 @@ filter rules could alter).
 
 Check report `lock.status` (present only when the base carries a
 lock): `matched` (catalog digest matches and, when both sides were
-observed, the Ruff version matches), `mismatch` (catalog digest
-differs, or observed vs expected Ruff version differs), `invalid`
+observed, the Ruff version satisfies the lock minimum, i.e.
+observed `>=` expected), `mismatch` (catalog digest
+differs, or the observed Ruff version is below the expected minimum), `invalid`
 (the lock could not be used, e.g. malformed or missing digest;
 `invalid` outranks `mismatch`). Fields that were inapplicable or
 unobserved are absent, never fabricated.

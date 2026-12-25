@@ -12,6 +12,9 @@
 use std::fmt;
 use std::path::Path;
 
+use serde::Deserialize;
+use swe_adapter::ruff::RuffRun;
+
 use swe_context::git::{self, SnapshotBlobKind};
 use swe_registry::{
     Kind, RuleRecord, Status, VERIFIER_BUDGET, VERIFIER_EDGE_POLICY, VERIFIER_PIN, VERIFIER_SCOPE,
@@ -211,6 +214,129 @@ pub(crate) fn load_expected_ruff_version(
     base_oid: &str,
 ) -> Result<String, BaseBindingsError> {
     crate::catalog_lock::expected_ruff_version_at_base(dir, base_oid)
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RuffLintConfig {
+    select: Option<Vec<String>>,
+    #[serde(rename = "extend-select", default)]
+    extend_select: Option<Vec<String>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RuffConfigFile {
+    lint: Option<RuffLintConfig>,
+    select: Option<Vec<String>>,
+    #[serde(rename = "extend-select", default)]
+    extend_select: Option<Vec<String>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct PyprojectFile {
+    tool: Option<PyprojectTool>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct PyprojectTool {
+    ruff: Option<RuffConfigFile>,
+}
+
+fn lint_codes(config: &RuffConfigFile) -> Vec<String> {
+    let mut codes: Vec<String> = Vec::new();
+    let mut push = |list: &Option<Vec<String>>| {
+        if let Some(list) = list {
+            for token in list {
+                let token = token.trim().to_uppercase();
+                if !token.is_empty() && token.chars().all(|c| c.is_ascii_alphanumeric()) {
+                    codes.push(token);
+                }
+            }
+        }
+    };
+    push(&config.select);
+    push(&config.extend_select);
+    if let Some(lint) = &config.lint {
+        push(&lint.select);
+        push(&lint.extend_select);
+    }
+    codes
+}
+
+/// The rule codes the repository itself enables in its Ruff config
+/// at the base (`lint.select` plus `lint.extend-select` from
+/// `ruff.toml`, else `.ruff.toml`, else `pyproject.toml`
+/// `[tool.ruff]`; first present file wins, mirroring Ruff's own
+/// discovery at the root). Best effort: absence, a non-regular
+/// entry, or unparseable TOML yields no codes and never blocks the
+/// check. The native run stays `--isolated` on the catalog floor;
+/// these codes only decide which `RUF100` "non-enabled" findings
+/// are false positives of that isolation (see
+/// [`drop_live_noqa_diagnostics`]).
+pub(crate) fn load_repo_enabled_ruff_codes(dir: &Path, base_oid: &str) -> Vec<String> {
+    for (path, is_pyproject) in [
+        ("ruff.toml", false),
+        (".ruff.toml", false),
+        ("pyproject.toml", true),
+    ] {
+        let Ok(Some(text)) = read_regular_text_optional(dir, base_oid, path) else {
+            continue;
+        };
+        let config = if is_pyproject {
+            toml::from_str::<PyprojectFile>(&text)
+                .ok()
+                .and_then(|parsed| parsed.tool.and_then(|tool| tool.ruff))
+        } else {
+            toml::from_str::<RuffConfigFile>(&text).ok()
+        };
+        return config.as_ref().map_or_else(Vec::new, lint_codes);
+    }
+    Vec::new()
+}
+
+/// The codes inside a `RUF100` message of the shape
+/// ``Unused `noqa` directive (non-enabled: `E402`)``, or `None`
+/// when the message carries no readable non-enabled list.
+fn non_enabled_codes(message: &str) -> Option<Vec<String>> {
+    let marker = "(non-enabled:";
+    let start = message.find(marker)? + marker.len();
+    let rest = &message[start..];
+    let end = rest.find(')')?;
+    let codes: Vec<String> = rest[..end]
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .map(|token| token.trim().trim_matches('`').to_uppercase())
+        .filter(|token| !token.is_empty())
+        .collect();
+    if codes.is_empty() { None } else { Some(codes) }
+}
+
+fn code_enabled_by_repo(code: &str, enabled_codes: &[String]) -> bool {
+    enabled_codes
+        .iter()
+        .any(|token| token == "ALL" || code.starts_with(token.as_str()))
+}
+
+/// Drop `RUF100` diagnostics whose every non-enabled code is in
+/// fact enabled by the repository's own Ruff config at the base:
+/// under that config the `noqa` directive is live, and only the
+/// isolated catalog-floor selection (`F401,RUF100`) made it look
+/// unused. A directive naming any code the repo does not enable
+/// stays, as do all non-`RUF100` diagnostics. Only completed runs
+/// are filtered; the drop never changes the run's status or exit.
+pub(crate) fn drop_live_noqa_diagnostics(run: &mut RuffRun, enabled_codes: &[String]) {
+    if enabled_codes.is_empty() || !run.is_completed() {
+        return;
+    }
+    run.diagnostics.retain(|diagnostic| {
+        if diagnostic.code.as_deref() != Some("RUF100") {
+            return true;
+        }
+        match non_enabled_codes(&diagnostic.message) {
+            Some(codes) => !codes
+                .iter()
+                .all(|code| code_enabled_by_repo(code, enabled_codes)),
+            None => true,
+        }
+    });
 }
 
 /// Read `path` at the base when present as a regular UTF-8 blob;
@@ -763,6 +889,82 @@ mod tests {
         // Observed equal to the base expectation never fires either.
         let (_run, findings) = crate::map_ruff_run(&mismatch("9.9.9"), &pin_binding, "9.9.9");
         assert!(findings.is_empty());
+    }
+
+    #[test]
+    fn repo_enabled_codes_come_from_the_base_ruff_config() {
+        use swe_adapter::ruff::RuffDiagnostic;
+
+        let repo = TestRepo::new();
+        repo.write(
+            "pyproject.toml",
+            "[tool.ruff.lint]\nselect = [\"E4\", \"F\"]\nextend-select = [\"E402\"]\n",
+        );
+        let base = repo.commit("base");
+        // A later commit must not contribute: codes read at the
+        // base, never from the head tree.
+        repo.write("pyproject.toml", "[tool.ruff.lint]\nselect = [\"ALL\"]\n");
+        let _head = repo.commit("head");
+        assert_eq!(
+            load_repo_enabled_ruff_codes(&repo.root, &base),
+            vec!["E4".to_string(), "F".to_string(), "E402".to_string()]
+        );
+
+        // A dedicated ruff.toml at the base wins over pyproject.
+        let repo = TestRepo::new();
+        repo.write("ruff.toml", "[lint]\nselect = [\"PL\"]\n");
+        repo.write("pyproject.toml", "[tool.ruff.lint]\nselect = [\"E4\"]\n");
+        let base = repo.commit("base");
+        assert_eq!(
+            load_repo_enabled_ruff_codes(&repo.root, &base),
+            vec!["PL".to_string()]
+        );
+
+        // No repo config at the base: no codes, never an error.
+        let repo = TestRepo::new();
+        repo.write("sample.py", "VALUE = 1\n");
+        let base = repo.commit("base");
+        assert!(load_repo_enabled_ruff_codes(&repo.root, &base).is_empty());
+
+        // The filter drops only the false-positive RUF100 shape:
+        // every non-enabled code repo-enabled (exact, prefix, or
+        // ALL), keeping mixed directives and other diagnostics.
+        let diag = |code: &str, message: &str| RuffDiagnostic {
+            code: Some(code.to_string()),
+            path: "sample.py".to_string(),
+            line: 1,
+            column: 1,
+            message: message.to_string(),
+        };
+        let mut run = RuffRun {
+            status: RuffRunStatus::Completed,
+            version: Some(RUFF_VERSION.to_string()),
+            native_exit: Some(1),
+            targets: vec!["sample.py".to_string()],
+            diagnostics: vec![
+                diag("RUF100", "Unused `noqa` directive (non-enabled: `E402`)"),
+                diag(
+                    "RUF100",
+                    "Unused `noqa` directive (non-enabled: `E402`, `TRY003`)",
+                ),
+                diag("F401", "`os` imported but unused"),
+            ],
+            reason: None,
+        };
+        drop_live_noqa_diagnostics(&mut run, &["E4".to_string()]);
+        let kept: Vec<&str> = run
+            .diagnostics
+            .iter()
+            .map(|d| d.code.as_deref().unwrap_or(""))
+            .collect();
+        // E402 is live under the repo `E4` prefix; TRY003 is not,
+        // so the mixed directive and the F401 survive.
+        assert_eq!(kept, ["RUF100", "F401"], "{:?}", run.diagnostics);
+        assert_eq!(run.native_exit, Some(1));
+        assert!(run.is_completed());
+        drop_live_noqa_diagnostics(&mut run, &["ALL".to_string()]);
+        assert_eq!(run.diagnostics.len(), 1);
+        assert_eq!(run.diagnostics[0].code.as_deref(), Some("F401"));
     }
 
     #[test]

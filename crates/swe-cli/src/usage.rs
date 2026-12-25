@@ -72,7 +72,7 @@ check:
   skills/aw-swe-schema/references/gates-manifest.md (repo paths; installed under
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
   When the base carries aw-swe.lock, the report also carries a lock section (catalog digest and
-  pinned Ruff version from the lock at the base; absent on every legacy report without a lock).
+  minimum Ruff version (>=) from the lock at the base; absent on every legacy report without a lock).
   Example: aw-swe check --changed <base> --json
   --changed <base>          Base rev; the changed set is base..head (head defaults to HEAD).
   --head <head>             Head rev to check.
@@ -223,7 +223,7 @@ catalog init:
   <root>/rules/<id>.toml from the embedded catalog at this binary's version only: the worktree
   rules/ is never read as a source, no file is deleted, nothing outside <root>/rules/ and the lock
   file <root>/aw-swe.lock is written, and no commit is created. The lock (catalog digest, file
-  count, pinned Ruff version) is written only when the run is conflict-free; a conflict run leaves
+  count, minimum Ruff version) is written only when the run is conflict-free; a conflict run leaves
   any existing lock untouched (or creates none) and reports the lock as not updated. Commit the
   vendored files and any lock afterwards; a protected check reads its bindings at the base commit,
   so a base older than that commit still reports the records missing
@@ -235,7 +235,7 @@ catalog init:
   Only the rules/*.toml records are vendored, plus the lock file. The doctor replay fixtures
   (fixtures/<id>/...) are not embedded in the binary and do not come with this command: copy them
   by hand from the upstream source repository and commit them where doctor needs them. The lock
-  carries the embedded Ruff pin, so no hand copy of the legacy tools/ruff.lock is needed once a
+  carries the embedded minimum Ruff version, so no hand copy of the legacy tools/ruff.lock is needed once a
   lock is committed. A file already identical to the embedded record is reported unchanged.
   Example: aw-swe catalog init --trigger git
   --root <dir>            Repository root to vendor into (default: current directory; must exist).

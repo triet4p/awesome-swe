@@ -19,7 +19,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use swe_adapter::ruff::RUFF_VERSION;
+use swe_adapter::ruff::{RUFF_VERSION, version_at_least};
 use swe_model::counters::RuleCounters;
 use swe_model::{Finding, Report, Run, RunStatus, Verdict};
 use swe_registry::{FixtureReceipt, RuleRecord};
@@ -80,10 +80,17 @@ fn wrong_ruff() -> Result<WrongRuff, String> {
     let text = String::from_utf8_lossy(&output.stdout);
     let version = parse_version(&text);
     match (output.status.code(), version) {
-        (Some(0), Some(version)) if version != RUFF_VERSION => Ok(WrongRuff { dir, version }),
+        (Some(0), Some(version)) if !version_at_least(&version, RUFF_VERSION) => {
+            Ok(WrongRuff { dir, version })
+        }
+        (Some(0), Some(version)) if version == RUFF_VERSION => Err(format!(
+            "AW_SWE_TEST_WRONG_RUFF ({}) is version {version} itself, the minimum \
+             version; the pin replay needs an older Ruff",
+            exe.display()
+        )),
         (Some(0), Some(version)) => Err(format!(
-            "AW_SWE_TEST_WRONG_RUFF ({}) is version {version} itself, the pinned \
-             version; the pin replay needs a different version",
+            "AW_SWE_TEST_WRONG_RUFF ({}) is version {version}, which satisfies the \
+             minimum >= {RUFF_VERSION}; the pin replay needs an older Ruff",
             exe.display()
         )),
         (code, Some(version)) => Err(format!(
@@ -166,7 +173,7 @@ fn red_proves(
     if !run.required
         || run.status != RunStatus::VersionMismatch
         || run.version.as_deref() != Some(wrong_version)
-        || wrong_version == RUFF_VERSION
+        || version_at_least(wrong_version, RUFF_VERSION)
         || run.native_exit.is_some()
         || run.targets != fixture_targets()
     {
@@ -194,7 +201,10 @@ fn green_proves(report: &Report, counters: &[RuleCounters], record: &RuleRecord)
     };
     run.required
         && run.status == RunStatus::Completed
-        && run.version.as_deref() == Some(RUFF_VERSION)
+        && run
+            .version
+            .as_deref()
+            .is_some_and(|version| version_at_least(version, RUFF_VERSION))
         && run.native_exit == Some(0)
         && run.targets == fixture_targets()
         && pin_findings(report, &record.id).is_empty()
@@ -388,18 +398,18 @@ owner = "aw-swe"
     fn red_proves_only_the_exact_observed_oracle() {
         let record = record();
         let message = format!(
-            "Ruff version mismatch: expected pinned version {RUFF_VERSION}, observed 9.9.9"
+            "Ruff version mismatch: expected minimum version {RUFF_VERSION} (>= {RUFF_VERSION}), observed 0.11.12"
         );
         let exact = Report::new(
             Some("base".to_string()),
             Some("head".to_string()),
             vec![pin_finding("error", message.clone())],
-            vec![run(RunStatus::VersionMismatch, Some("9.9.9"), None)],
+            vec![run(RunStatus::VersionMismatch, Some("0.11.12"), None)],
             None,
         );
         assert_eq!(exact.verdict(), Verdict::Incomplete);
-        assert!(red_proves(&exact, &counters(1, 1), &record, "9.9.9"));
-        assert!(!red_proves(&exact, &counters(1, 0), &record, "9.9.9"));
+        assert!(red_proves(&exact, &counters(1, 1), &record, "0.11.12"));
+        assert!(!red_proves(&exact, &counters(1, 0), &record, "0.11.12"));
 
         // A fabricated native exit, the pinned version, a missing
         // finding, or a native finding alongside the pin finding
@@ -408,10 +418,10 @@ owner = "aw-swe"
             None,
             None,
             vec![pin_finding("error", message.clone())],
-            vec![run(RunStatus::VersionMismatch, Some("9.9.9"), Some(0))],
+            vec![run(RunStatus::VersionMismatch, Some("0.11.12"), Some(0))],
             None,
         );
-        assert!(!red_proves(&with_exit, &counters(1, 1), &record, "9.9.9"));
+        assert!(!red_proves(&with_exit, &counters(1, 1), &record, "0.11.12"));
         let pinned = Report::new(
             None,
             None,
@@ -419,15 +429,20 @@ owner = "aw-swe"
             vec![run(RunStatus::Completed, Some(RUFF_VERSION), Some(0))],
             None,
         );
-        assert!(!red_proves(&pinned, &counters(1, 1), &record, "9.9.9"));
+        assert!(!red_proves(&pinned, &counters(1, 1), &record, "0.11.12"));
         let no_finding = Report::new(
             None,
             None,
             Vec::new(),
-            vec![run(RunStatus::VersionMismatch, Some("9.9.9"), None)],
+            vec![run(RunStatus::VersionMismatch, Some("0.11.12"), None)],
             None,
         );
-        assert!(!red_proves(&no_finding, &counters(1, 1), &record, "9.9.9"));
+        assert!(!red_proves(
+            &no_finding,
+            &counters(1, 1),
+            &record,
+            "0.11.12"
+        ));
         let mut extra = pin_finding("error", message);
         extra.rule_id = "F401".to_string();
         let with_native = Report::new(
@@ -437,15 +452,20 @@ owner = "aw-swe"
                 pin_finding(
                     "error",
                     format!(
-                        "Ruff version mismatch: expected pinned version {RUFF_VERSION}, observed 9.9.9"
+                        "Ruff version mismatch: expected minimum version {RUFF_VERSION} (>= {RUFF_VERSION}), observed 0.11.12"
                     ),
                 ),
                 extra,
             ],
-            vec![run(RunStatus::VersionMismatch, Some("9.9.9"), None)],
+            vec![run(RunStatus::VersionMismatch, Some("0.11.12"), None)],
             None,
         );
-        assert!(!red_proves(&with_native, &counters(1, 1), &record, "9.9.9"));
+        assert!(!red_proves(
+            &with_native,
+            &counters(1, 1),
+            &record,
+            "0.11.12"
+        ));
     }
 
     #[test]
@@ -480,7 +500,7 @@ owner = "aw-swe"
             None,
             None,
             Vec::new(),
-            vec![run(RunStatus::VersionMismatch, Some("9.9.9"), None)],
+            vec![run(RunStatus::VersionMismatch, Some("0.11.12"), None)],
             None,
         );
         assert!(!green_proves(&wrong, &counters(1, 0), &record));

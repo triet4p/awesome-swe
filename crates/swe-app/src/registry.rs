@@ -159,13 +159,15 @@ pub fn doctor(
             let (code, message): (&str, String) = match pin {
                 PinFailure::VersionMismatch => (
                     "version_mismatch",
-                    "fixture replay did not complete: the Ruff on PATH is not the \
-                     pinned version, so no fixture result is recognized"
+                    "fixture replay did not complete: the Ruff on PATH is below the \
+                     minimum version, so no fixture result is recognized"
                         .to_string(),
                 ),
                 PinFailure::MissingTool => (
                     "missing-tool",
-                    "fixture replay did not complete: no pinned Ruff was found on PATH".to_string(),
+                    "fixture replay did not complete: no Ruff satisfying the minimum \
+                     version was found on PATH"
+                        .to_string(),
                 ),
                 PinFailure::Precondition(reason) => (
                     "pin-replay-precondition",

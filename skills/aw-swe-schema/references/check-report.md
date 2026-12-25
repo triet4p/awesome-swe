@@ -71,10 +71,10 @@ lock format, digest definition, and authority rules are in the
 
 | Field | Type | Required | Constraints | Semantics |
 |---|---|---|---|---|
-| `status` | string | Yes | `matched` \| `mismatch` \| `invalid` | Overall outcome: catalog digest, plus observed-vs-expected Ruff version when both are present; `invalid` outranks `mismatch` |
+| `status` | string | Yes | `matched` \| `mismatch` \| `invalid` | Overall outcome: catalog digest, plus observed-vs-expected-minimum Ruff version when both are present; `invalid` outranks `mismatch` |
 | `catalog_expected` | string | No (omitted when absent) | Hex digest | Catalog digest recorded in the lock at the base |
 | `catalog_actual` | string | No (omitted when absent) | Hex digest | Catalog digest recomputed from the committed blobs at the base |
-| `ruff_expected` | string | No (omitted when absent) | — | Ruff version pinned in the lock; present only when Ruff was applicable to the pair |
+| `ruff_expected` | string | No (omitted when absent) | — | Minimum Ruff version (`>=`) recorded in the lock; present only when Ruff was applicable to the pair |
 | `ruff_observed` | string | No (omitted when absent) | — | Ruff version from the check's own Ruff probe; present only when a Ruff run actually observed one (never a second probe) |
 
 ### GateResult
@@ -105,8 +105,8 @@ and the trust warning are in the `gates-manifest.md` reference.
 |---|---|
 | `completed` | Spawned, exited 0 or 1, and its payload was validated |
 | `missing_tool` | No executable was found on `PATH` |
-| `version_mismatch` | The executable on `PATH` is not the pinned version |
-| `failed` | The pinned tool was probed, but the run itself failed |
+| `version_mismatch` | The executable on `PATH` is below the minimum version |
+| `failed` | The tool was probed, but the run itself failed |
 
 ## Worked example
 
