@@ -20,18 +20,18 @@ by hand after checking the new marker inventory (see
 
 ## Install (recommended: `install.ps1`)
 
-On Windows x64, install `aw-swe` 1.0.3 with the PowerShell installer
+On Windows x64, install `aw-swe` 1.0.4 with the PowerShell installer
 from the release page. It downloads the pinned portable zip and its
 `.sha256`, verifies the checksum before extracting anything, and
 runs the staged binary once as a smoke check before changing anything.
 
 ```powershell
-Invoke-WebRequest https://github.com/triet4p/awesome-swe/releases/download/v1.0.3/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://github.com/triet4p/awesome-swe/releases/download/v1.0.4/install.ps1 -OutFile install.ps1
 .\install.ps1
 aw-swe --help
 ```
 
-Defaults: `-Version 1.0.3`; install directory
+Defaults: `-Version 1.0.4`; install directory
 `%LOCALAPPDATA%\Programs\aw-swe` (`aw-swe.exe` at its root);
 the directory appended once to your user `PATH`
 (`HKCU:\Environment`); an `aw-swe` function block in your profile.
@@ -117,19 +117,33 @@ blocked by `SUP-001` itself.
 
 Once a lintable snapshot exists, the required Ruff run always
 executes, even when `SUP-001` already found blockers. It runs the
-pinned Ruff over the head version of the changed Python files with
-`--select F401,RUF100`, targeting Python 3.10 and isolated from
-repository configuration, so an unused import or a suppression that
-Ruff itself rejects as stale is reported as a native finding alongside
-any `SUP-001` finding. Nothing outside the changed Python files is
+Ruff first on `PATH` over the head version of the changed Python
+files with `--select F401,RUF100`, targeting Python 3.10 and
+isolated from repository configuration, so an unused import or a
+suppression that Ruff itself rejects as stale is reported as a
+native finding alongside any `SUP-001` finding. The version in
+`tools/ruff.lock` (or `[tools.ruff] version` in `aw-swe.lock`
+when a lock is present at the base) is a **minimum**, not an
+exact pin: the probed Ruff must be at least that version
+(`>=`), and a newer Ruff on `PATH` — such as the version a
+repository declares through uv — satisfies it and runs the
+check, with the observed newer version recorded on the run. One
+narrow exception keeps the isolated selection honest: a
+`RUF100` finding whose non-enabled codes are in fact enabled by
+the repository's own Ruff config at the base (`ruff.toml`,
+`.ruff.toml`, or `pyproject.toml` `[tool.ruff]` `lint.select` /
+`extend-select`) is dropped as a false positive of the
+isolation, because under the repository config that `noqa`
+directive is live; the floor selection itself never changes.
+Nothing outside the changed Python files is
 linted, and `check` does not modify the checked worktree. The one
 required Ruff run is attributed to the `CFG-002` pin rule: its
 evaluation is counted in the `CFG-002` counter row (`--json`
 counters), fired exactly when a version mismatch is observed.
-When the Ruff first on `PATH` probes as a different version, the
-check adds a `CFG-002` finding naming the expected pinned and
+When the Ruff first on `PATH` probes below the minimum version, the
+check adds a `CFG-002` finding naming the expected minimum and
 observed versions, reports the run as `version_mismatch` with no
-native exit and no native findings, and exits `2` — a pinned Ruff
+native exit and no native findings, and exits `2` — a satisfying Ruff
 later on `PATH` is never used as a fallback. When no Ruff is on
 `PATH` at all, the run is `missing_tool`, no pin finding fires,
 and the exit is still `2`.
@@ -537,7 +551,7 @@ That command writes `rules/*.toml` plus `aw-swe.lock` (on a
 conflict-free run; see the adopt-lock flow below). It does not
 bring the `doctor` replay fixtures: copy those by hand from
 the upstream source repository where you run `doctor` replay.
-The lock records the pinned Ruff version, so once a lock is
+The lock records the minimum Ruff version (`>=`), so once a lock is
 committed at the base there is no hand copy of the legacy
 `tools/ruff.lock` pin to maintain; a base with no lock still
 reads that legacy file exactly as before.
@@ -557,7 +571,7 @@ Adopting the lock is a three-step flow, tied together by commits:
    `aw-swe.lock` beside `rules/`: the binary version, the number
    of vendored files, a sha256 digest of the length-framed
    inventory (each `rules/<name>.toml` path and its raw contents,
-   in path-byte order), and the embedded pinned Ruff version. A
+   in path-byte order), and the embedded minimum Ruff version. A
    run reporting conflicts writes no lock — an existing lock is
    left untouched and the report says `lock: not updated` — and a
    differing existing lock conflicts under the same `--force`

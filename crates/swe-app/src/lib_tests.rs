@@ -55,7 +55,7 @@ fn missing_tool_run() -> RuffRun {
         targets: vec!["sample.py".to_string()],
         diagnostics: Vec::new(),
         reason: Some(format!(
-            "pinned Ruff {RUFF_VERSION} not found on PATH; install it"
+            "Ruff >= {RUFF_VERSION} not found on PATH; install it"
         )),
     }
 }
@@ -70,7 +70,7 @@ fn mismatch_run(observed: &str) -> RuffRun {
         targets: vec!["sample.py".to_string()],
         diagnostics: Vec::new(),
         reason: Some(format!(
-            "Ruff version {observed} on PATH does not match pinned version {RUFF_VERSION}"
+            "Ruff version mismatch: expected minimum version {RUFF_VERSION} (>= {RUFF_VERSION}), observed {observed}"
         )),
     }
 }
@@ -143,7 +143,7 @@ fn observed_version_mismatch_adds_pin_finding_and_keeps_suppression() {
         HEAD_OID,
         &files,
         Path::new("snapshot"),
-        capture.runner(mismatch_run("9.9.9")),
+        capture.runner(mismatch_run("0.11.12")),
     );
     assert_eq!(report.verdict(), Verdict::Incomplete);
     assert_eq!(report.verdict().code(), 2);
@@ -157,12 +157,12 @@ fn observed_version_mismatch_adds_pin_finding_and_keeps_suppression() {
     assert_eq!(pin.severity, "error");
     assert_eq!(pin.path, "sample.py");
     assert!(pin.message.contains(RUFF_VERSION), "{}", pin.message);
-    assert!(pin.message.contains("9.9.9"), "{}", pin.message);
+    assert!(pin.message.contains("0.11.12"), "{}", pin.message);
     assert_eq!(report.runs().len(), 2);
     let run = &report.runs()[0];
     assert!(run.required);
     assert_eq!(run.status, RunStatus::VersionMismatch);
-    assert_eq!(run.version.as_deref(), Some("9.9.9"));
+    assert_eq!(run.version.as_deref(), Some("0.11.12"));
     assert_eq!(run.native_exit, None);
 }
 

@@ -62,7 +62,7 @@ names:
 | `diagnostics` | Diagnostic[] | Yes | — | Catalog lint, replay, transition, and grant diagnostics |
 | `replays` | FixtureReplay[] | Yes | — | One row per active legacy-profile record replayed |
 | `lock` | LockResult | Yes | See Lock result; `expected_digest`/`actual_digest` omitted when not applicable | Verification of `aw-swe.lock` beside the catalog snapshot, computed from the snapshot files themselves (never from fixture replay) |
-| `exit_code` | integer | Yes | `0` clean \| `1` any error diagnostic (including a lock mismatch/invalid) \| `2` a required replay could not complete (e.g. wrong pinned Ruff) or an exceptions snapshot could not be resolved/read | Derived process exit code |
+| `exit_code` | integer | Yes | `0` clean \| `1` any error diagnostic (including a lock mismatch/invalid) \| `2` a required replay could not complete (e.g. below-minimum pinned Ruff) or an exceptions snapshot could not be resolved/read | Derived process exit code |
 
 ### Lock result
 

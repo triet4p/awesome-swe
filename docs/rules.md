@@ -22,12 +22,12 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 | --- | --- |
 | Version | 1 |
 | Kind | hard |
-| Claim | The required native Ruff run must execute the pinned Ruff version: the first Ruff on PATH is probed and that same executable runs the check, and an observed version other than the pin is a CFG-002 finding with the required run incomplete, never a pass or a fallback to a later Ruff |
+| Claim | The required native Ruff run must execute a Ruff at least the minimum version: the first Ruff on PATH is probed and that same executable runs the check, and an observed version below the minimum is a CFG-002 finding with the required run incomplete, never a pass or a fallback to a later Ruff; a newer Ruff satisfies the minimum |
 | Trigger | python |
 | Applies (include) | \*\*/\*.py |
 | Applies (exclude) | — |
 | Verifier | native:ruff:pin |
-| Predicate | the pinned Ruff version from tools/ruff.lock is compared against the version observed from the first Ruff executable resolved on PATH; that same absolute executable runs the required check with --select F401,RUF100, and a completed run carries native exit 0 or 1 with findings matching the native payload |
+| Predicate | the minimum Ruff version from tools/ruff.lock (or aw-swe.lock \[tools.ruff\] version when a lock is present at the base) is compared against the version observed from the first Ruff executable resolved on PATH: the observed version must satisfy >= the minimum; that same absolute executable runs the required check with --select F401,RUF100, and a completed run carries native exit 0 or 1 with findings matching the native payload |
 | Gate | CI |
 | Required | yes |
 | Severity | error |
@@ -41,7 +41,7 @@ Counters are reported by check runs, not by this document. No counter snapshot i
 
 ### Bypass
 
-- putting a different Ruff first on PATH and a pinned Ruff later, hoping for fallback
+- putting a below-minimum Ruff first on PATH and a satisfying Ruff later, hoping for fallback
 - checking only that a lock file exists instead of probing the executable that runs
 - probing one executable and spawning the check through a second PATH resolution
 

@@ -1,4 +1,4 @@
-//! Pinned Ruff probing, invocation, and JSON decoding.
+//! Minimum-version Ruff probing, invocation, and JSON decoding.
 //!
 //! The executable is resolved once from `PATH`, probed, and run by
 //! that same absolute path. A run is only [`RuffRunStatus::Completed`]
@@ -12,8 +12,9 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The Ruff pin lock shipped with the product. [`RUFF_VERSION`] is
-/// read from it, so checks and tooling share this one pin.
+/// The Ruff version lock shipped with the product. [`RUFF_VERSION`] is
+/// read from it, so checks and tooling share this one minimum
+/// version: any newer Ruff satisfies it, an older one does not.
 const RUFF_LOCK: &str = include_str!("../../../tools/ruff.lock");
 
 /// The version token quoted in [`RUFF_LOCK`].
@@ -35,9 +36,51 @@ const fn lock_version(text: &str) -> &str {
     }
 }
 
-/// The single pinned Ruff version, read from `tools/ruff.lock`.
-/// Probe output must match it exactly.
+/// The single minimum Ruff version, read from `tools/ruff.lock`.
+/// Probe output must be at least this version (`>=`); a newer Ruff
+/// on `PATH` is accepted and reported as observed.
 pub const RUFF_VERSION: &str = lock_version(RUFF_LOCK);
+
+/// Whether `observed` satisfies the minimum version `minimum`
+/// (`observed >= minimum`), comparing dotted numeric components
+/// left to right with missing components read as zero. A
+/// component keeps its leading digits, so `13rc1` reads as `13`.
+/// When either side has a component without leading digits, only
+/// an exact string match satisfies.
+pub fn version_at_least(observed: &str, minimum: &str) -> bool {
+    fn parse(text: &str) -> Option<Vec<u64>> {
+        let text = text.trim().strip_prefix('v').unwrap_or(text.trim());
+        if text.is_empty() {
+            return None;
+        }
+        text.split('.')
+            .map(|part| {
+                let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if digits.is_empty() {
+                    None
+                } else {
+                    digits.parse().ok()
+                }
+            })
+            .collect()
+    }
+    match (parse(observed), parse(minimum)) {
+        (Some(observed_parts), Some(minimum_parts)) => {
+            let len = observed_parts.len().max(minimum_parts.len());
+            for i in 0..len {
+                let observed_part = observed_parts.get(i).copied().unwrap_or(0);
+                let minimum_part = minimum_parts.get(i).copied().unwrap_or(0);
+                match observed_part.cmp(&minimum_part) {
+                    std::cmp::Ordering::Less => return false,
+                    std::cmp::Ordering::Greater => return true,
+                    std::cmp::Ordering::Equal => {}
+                }
+            }
+            true
+        }
+        _ => observed == minimum,
+    }
+}
 
 /// The version token quoted in a Ruff pin lock text, or `None` when
 /// no non-empty, whitespace-free token is quoted. This is the runtime
@@ -65,9 +108,9 @@ pub enum RuffRunStatus {
     Completed,
     /// No executable on `PATH`, or it vanished before probing.
     MissingTool,
-    /// `--version` failed or reported a version other than the pin.
+    /// `--version` failed or reported a version below the minimum.
     VersionMismatch,
-    /// Pinned tool probed, but check spawn/exit/payload failed.
+    /// Minimum-satisfying tool probed, but check spawn/exit/payload failed.
     Failed,
 }
 
@@ -103,8 +146,9 @@ impl RuffDiagnostic {
 
 /// Result of one Ruff run. `diagnostics` is populated only when the
 /// status is [`RuffRunStatus::Completed`]; other statuses carry
-/// `reason`. `version` is the pinned version on success and the
-/// observed version on a mismatch when one could be read.
+/// `reason`. `version` is the version the executable actually
+/// reported (`>=` the expected minimum) on success, and the
+/// observed below-minimum version on a mismatch when one could be read.
 /// `native_exit` is present only when the check process exited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuffRun {
@@ -141,10 +185,10 @@ fn make_run(
     }
 }
 /// Run Ruff over `targets` (relative to `snapshot_root`) against the
-/// embedded pinned version. The first `PATH` candidate is probed
-/// once and that same absolute path runs the check; a wrong version
-/// is never skipped for another candidate. Argv goes directly to
-/// the executable, never a shell.
+/// embedded minimum version. The first `PATH` candidate is probed
+/// once and that same absolute path runs the check; a below-minimum
+/// version is never skipped for another candidate. Argv goes
+/// directly to the executable, never a shell.
 pub fn run(snapshot_root: &Path, targets: &[PathBuf]) -> RuffRun {
     let entries: Vec<PathBuf> = env::var_os("PATH")
         .map(|value| env::split_paths(&value).collect())
@@ -153,10 +197,10 @@ pub fn run(snapshot_root: &Path, targets: &[PathBuf]) -> RuffRun {
 }
 
 /// [`run`] over an explicit list of `PATH` entries instead of the
-/// process `PATH`, against the embedded pinned version. Resolution,
+/// process `PATH`, against the embedded minimum version. Resolution,
 /// probing, and execution are identical; the caller's process
 /// environment is never mutated. Replay uses this entry point so a
-/// red side can place a wrong-version Ruff first while the pinned
+/// red side can place a below-minimum Ruff first while a satisfying
 /// Ruff remains later in the same list.
 pub fn run_with_path_entries(
     entries: &[PathBuf],
@@ -166,8 +210,8 @@ pub fn run_with_path_entries(
     run_core(entries, RUFF_VERSION, snapshot_root, targets)
 }
 
-/// [`run`] against a caller-supplied expected version instead of
-/// the embedded pin, resolved from the process `PATH`.
+/// [`run`] against a caller-supplied minimum version instead of
+/// the embedded minimum, resolved from the process `PATH`.
 pub fn run_with_expected_version(
     expected_version: &str,
     snapshot_root: &Path,
@@ -179,8 +223,8 @@ pub fn run_with_expected_version(
     run_core(&entries, expected_version, snapshot_root, targets)
 }
 
-/// [`run_with_path_entries`] against a caller-supplied expected
-/// version instead of the embedded pin.
+/// [`run_with_path_entries`] against a caller-supplied minimum
+/// version instead of the embedded minimum.
 pub fn run_with_path_entries_and_expected_version(
     entries: &[PathBuf],
     expected_version: &str,
@@ -205,7 +249,7 @@ fn run_core(
             RuffRunStatus::Failed,
             None,
             target_strings,
-            "expected Ruff version is empty; a Ruff run needs a pinned \
+            "expected Ruff version is empty; a Ruff run needs a minimum \
              version to probe against"
                 .to_string(),
         );
@@ -216,7 +260,7 @@ fn run_core(
             None,
             target_strings,
             format!(
-                "pinned Ruff {expected_version} not found on PATH ({}); install it",
+                "Ruff >= {expected_version} not found on PATH ({}); install it",
                 executable_name()
             ),
         );
@@ -287,7 +331,7 @@ pub(crate) fn probe_executable(
             return Err(fail(
                 RuffRunStatus::MissingTool,
                 format!(
-                    "Ruff {} could not be started: {err}; install Ruff {expected_version}",
+                    "Ruff {} could not be started: {err}; install Ruff >= {expected_version}",
                     executable.display()
                 ),
             ));
@@ -310,7 +354,8 @@ pub(crate) fn probe_executable(
     )
 }
 
-/// Success requires exit 0 and an exact version token.
+/// Success requires exit 0 and a version token at least the
+/// expected minimum (`>=`); the observed version is returned.
 pub fn classify_probe_output(
     expected_version: &str,
     exit_code: Option<i32>,
@@ -326,21 +371,21 @@ pub fn classify_probe_output(
     };
     if exit_code != Some(0) {
         return Err(fail(format!(
-            "Ruff --version did not succeed (exit {exit_code:?}); expected pinned \
-             version {expected_version}; stdout: {}; stderr: {}",
+            "Ruff --version did not succeed (exit {exit_code:?}); expected \
+             minimum version {expected_version}; stdout: {}; stderr: {}",
             snippet(&text),
             snippet(&String::from_utf8_lossy(stderr))
         )));
     }
     match observed.as_deref() {
-        Some(version) if version == expected_version => Ok(expected_version.to_string()),
+        Some(version) if version_at_least(version, expected_version) => Ok(version.to_string()),
         Some(version) => Err(fail(format!(
-            "Ruff version {version} on PATH does not match pinned version \
-             {expected_version}; install Ruff {expected_version}"
+            "Ruff version {version} on PATH is below the minimum required \
+             version {expected_version}; install Ruff >= {expected_version}"
         ))),
         None => Err(fail(format!(
             "could not read a Ruff version from --version output; expected \
-             pinned version {expected_version}; stdout: {}; stderr: {}",
+             minimum version {expected_version}; stdout: {}; stderr: {}",
             snippet(&text),
             snippet(&String::from_utf8_lossy(stderr))
         ))),
@@ -918,18 +963,30 @@ mod tests {
     }
 
     #[test]
-    fn version_parsing_requires_exact_pin() {
+    fn version_parsing_requires_at_least_the_minimum() {
         assert_eq!(
             parse_version_output("ruff 0.11.13\n").as_deref(),
             Some(RUFF_VERSION)
         );
         assert_eq!(parse_version_output("ruff\n"), None);
         assert_eq!(parse_version_output("other 0.11.13\n"), None);
+        // The minimum itself and anything newer satisfies `>=`; the
+        // observed version is what a successful probe returns.
         let pinned = classify_probe_output(RUFF_VERSION, Some(0), b"ruff 0.11.13\n", b"").unwrap();
         assert_eq!(pinned, RUFF_VERSION);
+        for newer in ["0.11.14", "0.17.6", "1.0.0"] {
+            let accepted = classify_probe_output(
+                RUFF_VERSION,
+                Some(0),
+                format!("ruff {newer}\n").as_bytes(),
+                b"",
+            )
+            .unwrap();
+            assert_eq!(accepted, newer);
+        }
         for stdout in [
             b"ruff 0.11.12\n".as_slice(),
-            b"ruff 0.11.130\n".as_slice(),
+            b"ruff 0.10.99\n".as_slice(),
             b"hello\n".as_slice(),
         ] {
             let failure = classify_probe_output(RUFF_VERSION, Some(0), stdout, b"").unwrap_err();
@@ -939,10 +996,20 @@ mod tests {
             classify_probe_output(RUFF_VERSION, Some(0), b"ruff 0.11.12\n", b"").unwrap_err();
         assert_eq!(wrong.observed_version.as_deref(), Some("0.11.12"));
         assert!(wrong.reason.contains(RUFF_VERSION));
+        assert!(wrong.reason.contains("minimum"), "{}", wrong.reason);
         let crashed =
             classify_probe_output(RUFF_VERSION, Some(2), b"ruff 0.11.13\n", b"boom").unwrap_err();
         assert_eq!(crashed.status, RuffRunStatus::VersionMismatch);
         assert!(crashed.reason.contains("boom"));
+        // Dotted comparison is numeric per component, padded with
+        // zeros, and falls back to exact equality off-shape.
+        assert!(version_at_least("0.11.13", "0.11.13"));
+        assert!(version_at_least("0.12", "0.11.13"));
+        assert!(version_at_least("1.0.0", "0.11.13"));
+        assert!(!version_at_least("0.11.12", "0.11.13"));
+        assert!(!version_at_least("0.11", "0.11.13"));
+        assert!(!version_at_least("nightly", "0.11.13"));
+        assert!(version_at_least("nightly", "nightly"));
     }
 
     #[test]
@@ -1021,15 +1088,11 @@ mod tests {
         }
         let snapshot = unique_temp_dir("expected-real");
         fs::write(snapshot.join("sample.py"), "VALUE = 2\n").unwrap();
-        let run =
-            run_with_expected_version("0.0.0-unused", &snapshot, &[PathBuf::from("sample.py")]);
+        let run = run_with_expected_version("9.9.9", &snapshot, &[PathBuf::from("sample.py")]);
         assert_eq!(run.status, RuffRunStatus::VersionMismatch, "{run:?}");
         assert_eq!(run.version.as_deref(), Some(RUFF_VERSION));
         assert!(
-            run.reason
-                .as_deref()
-                .unwrap_or_default()
-                .contains("0.0.0-unused"),
+            run.reason.as_deref().unwrap_or_default().contains("9.9.9"),
             "{run:?}"
         );
         assert_eq!(run.native_exit, None);
@@ -1050,7 +1113,10 @@ mod tests {
             .expect("wrong Ruff probe must spawn");
         let observed = parse_version_output(&String::from_utf8_lossy(&probe.stdout))
             .expect("wrong Ruff probe must report a version");
-        assert_ne!(observed, RUFF_VERSION);
+        assert!(
+            !version_at_least(&observed, RUFF_VERSION),
+            "wrong Ruff {observed} must be below the minimum {RUFF_VERSION}"
+        );
         let wrong_dir = wrong_exe
             .parent()
             .expect("wrong Ruff must live in a directory")
@@ -1263,7 +1329,10 @@ mod tests {
             .expect("wrong Ruff probe must spawn");
         let observed = parse_version_output(&String::from_utf8_lossy(&probe.stdout))
             .expect("wrong Ruff probe must report a version");
-        assert_ne!(observed, RUFF_VERSION);
+        assert!(
+            !version_at_least(&observed, RUFF_VERSION),
+            "wrong Ruff {observed} must be below the minimum {RUFF_VERSION}"
+        );
         let wrong_dir = wrong_exe
             .parent()
             .expect("wrong Ruff must live in a directory")

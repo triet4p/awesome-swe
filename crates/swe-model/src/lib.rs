@@ -69,9 +69,9 @@ pub enum RunStatus {
     Completed,
     /// No executable was found on `PATH`.
     MissingTool,
-    /// The executable on `PATH` is not the pinned version.
+    /// The executable on `PATH` is below the minimum version.
     VersionMismatch,
-    /// The pinned tool was probed, but the run itself failed.
+    /// The tool was probed, but the run itself failed.
     Failed,
 }
 

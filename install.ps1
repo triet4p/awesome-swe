@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs aw-swe 1.0.3 (pinned portable zip) on Windows x64.
+    Installs aw-swe 1.0.4 (pinned portable zip) on Windows x64.
 
 .DESCRIPTION
     Downloads aw-swe-cli-<Version>.zip and its .sha256 file, verifies the
@@ -20,8 +20,8 @@
     InstallDir, PATH, or the profile (temporary staging is removed).
 
 .PARAMETER Version
-    Release version to install. Default: 1.0.3. A leading "v" is accepted
-    and stripped (for example -Version v1.0.3 installs 1.0.3).
+    Release version to install. Default: 1.0.4. A leading "v" is accepted
+    and stripped (for example -Version v1.0.4 installs 1.0.4).
 
 .PARAMETER InstallDir
     Directory the payload is copied to; aw-swe.exe sits at its root.
@@ -48,10 +48,10 @@
 
 .EXAMPLE
     .\install.ps1
-    Installs the default version 1.0.3 from the GitHub release.
+    Installs the default version 1.0.4 from the GitHub release.
 
 .EXAMPLE
-    .\install.ps1 -Version 1.0.3 -WhatIf
+    .\install.ps1 -Version 1.0.4 -WhatIf
     Shows the install plan without changing anything.
 
 .EXAMPLE
@@ -72,7 +72,7 @@
 param(
     [Parameter()]
     [ValidateNotNullOrEmpty()]
-    [string]$Version = '1.0.3',
+    [string]$Version = '1.0.4',
 
     [Parameter()]
     [AllowEmptyString()]
@@ -298,14 +298,14 @@ function Copy-AwSweReleaseFile {
 # ---------------------------------------------------------------------------
 
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    $Version = '1.0.3'
+    $Version = '1.0.4'
 }
 $Version = $Version.Trim()
 if ($Version.Length -gt 1 -and $Version[0] -in @('v', 'V') -and [char]::IsDigit($Version[1])) {
     $Version = $Version.Substring(1)
 }
 if ($Version -notmatch '^[0-9A-Za-z][0-9A-Za-z._-]*$' -or $Version -match '\.\.') {
-    throw "Invalid -Version '$Version'. Use a plain version such as 1.0.3."
+    throw "Invalid -Version '$Version'. Use a plain version such as 1.0.4."
 }
 
 if ([string]::IsNullOrWhiteSpace($InstallDir)) {

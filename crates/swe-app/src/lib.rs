@@ -497,14 +497,15 @@ fn map_ruff_run(
             message: diagnostic.message.clone(),
         })
         .collect();
-    // An observed wrong version is a pin finding; a missing tool or
-    // an unobserved probe failure never claims a mismatch. The run
+    // An observed below-minimum version is a pin finding; a missing
+    // tool or an unobserved probe failure never claims a mismatch,
+    // and a newer-than-minimum version satisfies the pin. The run
     // itself stays required and not completed either way, so the
     // verdict remains incomplete without any native finding.
     if let Some(info) = pin_binding
         && run.status == RuffRunStatus::VersionMismatch
         && let Some(observed) = &run.version
-        && observed != expected_ruff_version
+        && !ruff::version_at_least(observed, expected_ruff_version)
     {
         findings.push(Finding {
             rule_id: info.rule_id.clone(),
@@ -513,9 +514,9 @@ fn map_ruff_run(
             line: 1,
             column: 1,
             message: format!(
-                "Ruff version mismatch: expected pinned version {}, observed {}; \
-                 install Ruff {} and put it first on PATH",
-                expected_ruff_version, observed, expected_ruff_version
+                "Ruff version mismatch: expected minimum version {} (>= {}), \
+                 observed {}; install Ruff >= {} and put it first on PATH",
+                expected_ruff_version, expected_ruff_version, observed, expected_ruff_version
             ),
         });
     }
@@ -546,7 +547,7 @@ fn pin_evaluation(run: &RuffRun, expected_ruff_version: &str) -> (u64, u64) {
             if run
                 .version
                 .as_deref()
-                .is_some_and(|version| version != expected_ruff_version) =>
+                .is_some_and(|version| !ruff::version_at_least(version, expected_ruff_version)) =>
         {
             (1, 1)
         }

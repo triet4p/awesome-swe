@@ -161,7 +161,12 @@ fn run_base_checks(
         .map(|budget| file_budget::evaluate(cwd, base_oid, head_oid, budget));
     // With a bound Python floor the shared lint-and-format outcome
     // is captured from the one Ruff execution; without a floor the
-    // plain lint closure is used exactly as before.
+    // plain lint closure is used exactly as before. Repo-enabled
+    // Ruff codes at the base decide which isolated-run `RUF100`
+    // findings are live-noqa false positives; the closure drops
+    // those from the lint leg it hands on (and from the captured
+    // floor run) without touching status or native exit.
+    let repo_enabled_codes = base_bindings::load_repo_enabled_ruff_codes(cwd, base_oid);
     let captured = std::cell::RefCell::new(None);
     let floor_expected = floor_bound.then(|| expected_version.clone());
     let outcome = crate::orchestrate_full(
@@ -182,12 +187,18 @@ fn run_base_checks(
         &expected_version,
         |root, targets| match &floor_expected {
             Some(expected) => {
-                let run = swe_adapter::python::run_with_expected_version(expected, root, targets);
+                let mut run =
+                    swe_adapter::python::run_with_expected_version(expected, root, targets);
+                base_bindings::drop_live_noqa_diagnostics(&mut run.lint, &repo_enabled_codes);
                 let lint = run.lint.clone();
                 *captured.borrow_mut() = Some(run);
                 lint
             }
-            None => ruff::run_with_expected_version(&expected_version, root, targets),
+            None => {
+                let mut run = ruff::run_with_expected_version(&expected_version, root, targets);
+                base_bindings::drop_live_noqa_diagnostics(&mut run, &repo_enabled_codes);
+                run
+            }
         },
     );
     (Some(outcome), None, captured.into_inner())

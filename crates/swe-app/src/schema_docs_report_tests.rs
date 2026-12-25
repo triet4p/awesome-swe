@@ -706,7 +706,7 @@ fn schema_docs_aw_swe_lock_matches_reference() {
     // The real catalog-init fixture lock the reference shows must parse,
     // and the documented digest framing must stay the
     // production framing (empty-inventory known vector).
-    let example = "schema = 1\naw_swe = \"1.0.3\"\n\n[catalog]\n\
+    let example = "schema = 1\naw_swe = \"1.0.4\"\n\n[catalog]\n\
 digest = \"a6104ef612aaddb4caf7f12852be647f7c7588ea403f4b048244404c1827765a\"\n\
 files = 15\n\n[tools.ruff]\nversion = \"0.11.13\"\n";
     let parsed = crate::catalog_lock::parse_lock(example).expect("example lock parses");
@@ -721,7 +721,7 @@ files = 15\n\n[tools.ruff]\nversion = \"0.11.13\"\n";
     );
     assert_eq!(
         crate::catalog_lock::render(
-            "1.0.3",
+            "1.0.4",
             "a6104ef612aaddb4caf7f12852be647f7c7588ea403f4b048244404c1827765a",
             15,
         ),

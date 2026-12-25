@@ -489,10 +489,7 @@ mod tests {
             let contents = snapshot.join("sample.py");
             fs::write(&contents, "VALUE=2\n").unwrap();
             let mismatch = python::run_with_path_entries_and_expected_version(
-                &on_path,
-                "0.0.0-unused",
-                &snapshot,
-                &targets,
+                &on_path, "9.9.9", &snapshot, &targets,
             );
             assert_eq!(
                 mismatch.format.status,
@@ -508,7 +505,7 @@ mod tests {
                     .reason
                     .as_deref()
                     .unwrap_or_default()
-                    .contains("0.0.0-unused"),
+                    .contains("9.9.9"),
                 "{mismatch:?}"
             );
             // No format attempt means the drifted file is untouched.

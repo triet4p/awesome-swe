@@ -446,7 +446,7 @@ fn gate_ruff_pin_mismatch_is_incomplete_before_the_gate_runs() {
     ) else {
         return;
     };
-    let lock = "schema = 1\naw_swe = \"1.0.3\"\n\n[catalog]\ndigest = \"00\"\nfiles = 0\n\n[tools.ruff]\nversion = \"9.9.9\"\n";
+    let lock = "schema = 1\naw_swe = \"1.0.4\"\n\n[catalog]\ndigest = \"00\"\nfiles = 0\n\n[tools.ruff]\nversion = \"9.9.9\"\n";
     let gates = manifest(&[gate_toml(
         "ruffgate",
         &["ruff", "check", "."],

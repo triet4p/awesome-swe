@@ -18,6 +18,8 @@ use swe_registry::{
     VERIFIER_IMPORT_CYCLES, VERIFIER_STAGE_MAPPING, VERIFIER_STALE_NOQA, VERIFIER_SUPPRESSION,
 };
 
+use swe_adapter::ruff::version_at_least;
+
 use crate::base_bindings;
 use crate::coverage::{
     AxisBinding, CoverageLanguage, ExpectedAxis, MappingFact, RunShape, axis_row,
@@ -182,15 +184,19 @@ fn stage_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
 fn stale_gaps(report: &Report, facts: &PythonCoverageFacts) -> Vec<String> {
     let mut gaps: Vec<String> = Vec::new();
     let Some(pin) = &facts.ruff_pin else {
-        gaps.push("the pinned Ruff version was not loaded from the base".to_string());
+        gaps.push("the minimum Ruff version was not loaded from the base".to_string());
         return gaps;
     };
     let Some(run) = report.runs().iter().find(|run| run.tool == LINT_TOOL) else {
         return gaps;
     };
-    if run.version.as_deref() != Some(pin.as_str()) {
+    if !run
+        .version
+        .as_deref()
+        .is_some_and(|version| version_at_least(version, pin))
+    {
         gaps.push(format!(
-            "Ruff run version {:?} does not match the base pin {pin}",
+            "Ruff run version {:?} is below the base minimum {pin} (>= {pin})",
             run.version
         ));
     }
@@ -665,7 +671,7 @@ mod tests {
     #[test]
     fn stale_axis_needs_the_base_ruff_pin() {
         let mut facts = facts_ok();
-        facts.ruff_pin = Some("0.11.12".to_string());
+        facts.ruff_pin = Some("0.11.14".to_string());
         let report = evaluate(&covered_report(), &facts);
         let stale = row(&report, STALE_AXIS.id);
         assert_eq!(stale.status, CoverageStatus::Gap);
@@ -673,7 +679,7 @@ mod tests {
             stale
                 .gaps
                 .iter()
-                .any(|g| g.contains("does not match the base pin")),
+                .any(|g| g.contains("below the base minimum")),
             "{stale:?}"
         );
         assert_eq!(row(&report, CYCLES_AXIS.id).status, CoverageStatus::Covered);
