@@ -6,7 +6,7 @@
 
 ## Kế hoạch phát hành 2.0.0
 
-**Hiện trạng:** Dòng ổn định hiện tại là **1.0.4** ([changelog](../CHANGELOG.md); [trình cài Windows x64](../install.ps1) mặc định `1.0.4`). Tất cả mốc v2 dưới đây **chưa phát hành**; mốc tiếp theo là **M0**, chưa mở sprint v2. Các bản thử nghiệm được phân phối riêng cho người chủ động chọn dùng, không đổi kênh cài ổn định. Không giả định `install.ps1` hiện tại hỗ trợ cài prerelease; cách phân phối riêng cần được kiểm chứng ở M0.
+**Hiện trạng:** Dòng ổn định hiện tại là **1.0.4** ([changelog](../CHANGELOG.md); [trình cài Windows x64](../install.ps1) mặc định `1.0.4`). Tất cả mốc v2 dưới đây **chưa phát hành**; mốc tiếp theo vẫn là **M0**. M0.S1 đã đóng ở deep-review **FIX-FIRST**; M0.S2 đã lập kế hoạch sửa và đo lại trước khi đề nghị prerelease. Các bản thử nghiệm được phân phối riêng cho người chủ động chọn dùng, không đổi kênh cài ổn định. Không giả định `install.ps1` hiện tại hỗ trợ cài prerelease; cách phân phối riêng cần được kiểm chứng ở M0.
 
 **Đích:** Trong luồng đã bật tích hợp, agent không phải tự gọi `aw-swe`; hệ thống ghi nhận thay đổi và chỉ xác minh phần cần thiết tại đúng thời điểm, không chạy kiểm tra theo từng sự kiện. Git/CI vẫn dùng được qua CLI không cần agent; không bắt buộc LLM hay daemon. Phạm vi cuối là toàn bộ [S01–S12 và I1–I7](ROADMAP-TO-2.0.0/04-scope.md), không phải một bản MVP. Xem [chỉ mục thiết kế](ROADMAP-TO-2.0.0/README.md), [lộ trình chuyển đổi §§1–5](ROADMAP-TO-2.0.0/13-migration-and-release.md) và [bộ bằng chứng phát hành §4](ROADMAP-TO-2.0.0/14-validation.md#4-bộ-bằng-chứng-phát-hành-và-quyết-định-cuối).
 
@@ -26,7 +26,8 @@ Mỗi mốc có đúng một bản phát hành dự kiến. Bảng xếp theo **
 | M7 · `2.0.0-rc.1` | M6 và dữ liệu M0–M6 | Báo cáo xuyên task, nightly khi được cấu hình và lựa chọn lịch kiểm tra theo kết quả đối chứng. | So năm chiến lược trên cùng workload, công bố cả kết quả bất lợi và giới hạn đo. Đối chiếu dữ liệu task thật, có ca không CAS; owner chốt tiêu chí định lượng và chấp nhận đánh đổi **trước** lượt đánh giá cuối. |
 | M8 · `2.0.0` ổn định | M7 và bộ bằng chứng chương 14 | Gói ổn định đầy đủ, ma trận tương thích, tài liệu vận hành và đường chuyển từng repo kèm rollback. | Nghiệm thu S01–S12, giữ I1–I7 trên gói đóng thực: OMP thật từ lúc nhận việc đến bàn giao, CLI không agent, CI runner sạch và bằng chứng từ bên có quyền. Kiểm cài mới/nâng cấp/gỡ/rollback; mọi nghĩa vụ bắt buộc chưa đo đều chặn đề nghị phát hành. |
 
-- [M0.S1 — Gói tham chiếu opt-in và baseline v1](plan/M0.S1.md) · `2.0.0-alpha.1` — đã lập kế hoạch; quyết định owner chốt 2026-12-26 (miễn môi trường sạch có thời hạn cho đợt đo đầu trên máy owner); chưa mở sprint thực thi, chưa phát hành.
+- [M0.S1 — Gói tham chiếu opt-in và baseline v1](plan/M0.S1.md) · `2.0.0-alpha.1` — **đã đóng: deep-review FIX-FIRST** ([review](../artifacts/sprint-M0.S1/deep-review.md)), chưa phát hành. Giữ các PASS/checkpoint theo phạm vi cũ; chuyển bốn findings và việc xác nhận ZIP mới sang M0.S2. Waiver môi trường sạch chỉ áp dụng cho đợt đo đầu, không chuyển sang digest mới.
+- [M0.S2 — FIX-FIRST: sửa và đo lại gói tham chiếu](plan/M0.S2.md) · `2.0.0-alpha.1` — **planned**, chưa thực thi, chưa phát hành. Sửa provenance source-built và luồng trên cả hai shell; đóng gói lại, thu bằng chứng trên Windows PowerShell 5.1 và pwsh 7 từ cùng ZIP mới, rồi deep re-review. Publish cần grant riêng.
 
 ### Triển khai, tương thích và ngừng đường cũ
 
