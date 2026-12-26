@@ -38,7 +38,7 @@ The lock's `catalog.digest` value is therefore not expected to equal either mani
 ***
 ## Requirements and safety
 
-- Windows x64 and PowerShell with `Get-FileHash` and `Expand-Archive` (Windows PowerShell 5.1 or PowerShell 7+). Before starting, run `Get-Command Get-FileHash, Expand-Archive -ErrorAction Stop`; if either command is unavailable, stop and use a PowerShell engine that provides both rather than substituting another hash path.
+- Windows x64 and one PowerShell session: Windows PowerShell 5.1 or pwsh 7. `Get-FileHash` is optional: use it when available or the .NET SHA-256 stream path below when it is not. Do not switch engines just because `Get-FileHash` is missing. To keep ZIP extraction consistent, the guide uses .NET `System.IO.Compression.ZipFile`, not `Expand-Archive`; the assembly-load command below is the prerequisite check. If it fails, stop without creating the extraction destination. These are the two target shells, not a blanket compatibility claim; only full replay on the final ZIP records which exact shell versions and cohort were measured.
 - Git available on `PATH`, because the runner creates disposable Git fixture repositories.
 - Ruff `0.11.13` on `PATH` for the baseline fixture pin and Python pilot checks. Python is needed for the runner's plugin and skills cases.
 - For any run that reaches `plugin test` or a gate, use a disposable environment with network access disabled and no real credentials, tokens, or other secrets available. The runner is not an OS network sandbox: its process environment allowlists do not disable network access. Plugin code is trusted local code and can execute. If you cannot provide the required isolation, do not run the full replay runner.
@@ -47,7 +47,7 @@ The package does not install hooks, edit a PowerShell profile, make a persistent
 
 ## Verify, extract, and run
 
-Obtain the expected SHA-256 from the owner-authorized package manifest or release notice, through the trusted distribution authority. Enter the full path to the ZIP and its expected 64-hex-digit SHA-256 below. The script compares the digest before it creates the destination or calls `Expand-Archive`; on mismatch it stops, and nothing is extracted.
+Obtain the expected SHA-256 from the owner-authorized package manifest or release notice, through the trusted distribution authority. Enter the full path to the ZIP and its expected 64-hex-digit SHA-256 below. Choose one hash path: the cmdlet path when `Get-FileHash` exists, or the .NET stream path when it does not (or when you want to exercise the fallback). Both assign the same 64-character hexadecimal value to `$ActualSha256`. Compare it with the trusted value before creating the extraction destination or loading the ZIP extraction API; a mismatch throws and the extraction commands below are not reached.
 
 ```powershell
 $Zip = (Resolve-Path -LiteralPath (Read-Host 'Full path to the reference package ZIP')).Path
@@ -55,13 +55,42 @@ $ExpectedSha256 = (Read-Host 'Trusted package SHA-256 (64 hexadecimal characters
 if ($ExpectedSha256 -notmatch '^[0-9a-fA-F]{64}$') {
     throw 'Expected SHA-256 must contain exactly 64 hexadecimal characters.'
 }
+```
+
+Use exactly one of these two snippets to calculate `$ActualSha256`:
+
+```powershell
+# Cmdlet path (only when Get-FileHash is available)
 $ActualSha256 = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash
+"SHA256=$ActualSha256 ROUTE=Get-FileHash"
+```
+
+```powershell
+# .NET path (does not use Get-FileHash)
+$Stream = [IO.File]::OpenRead($Zip)
+try {
+    $Sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $ActualSha256 = [BitConverter]::ToString($Sha256.ComputeHash($Stream)).Replace('-', '')
+    } finally {
+        $Sha256.Dispose()
+    }
+} finally {
+    $Stream.Dispose()
+}
+"SHA256=$ActualSha256 ROUTE=DotNet"
+```
+
+Continue with the same check and extraction commands in whichever PowerShell you selected. A wrong or mistyped trusted value stops before `$Dest` is assigned or the ZIP extraction API is called:
+
+```powershell
 if (-not [string]::Equals($ActualSha256, $ExpectedSha256, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "SHA-256 mismatch; refusing to extract. Expected $ExpectedSha256, got $ActualSha256."
 }
 
+$null = Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
 $Dest = Join-Path ([IO.Path]::GetTempPath()) ('aw-swe-reference-' + [guid]::NewGuid().ToString('N'))
-Expand-Archive -LiteralPath $Zip -DestinationPath $Dest
+[System.IO.Compression.ZipFile]::ExtractToDirectory($Zip, $Dest)
 $Aw = (Resolve-Path -LiteralPath (Join-Path $Dest 'aw-swe.exe')).Path
 $VersionOutput = (& $Aw --version | Out-String).Trim()
 $VersionExit = $LASTEXITCODE
@@ -70,6 +99,8 @@ if ($VersionExit -ne 0 -or $VersionOutput -ne 'aw-swe 1.0.4') {
     throw 'The extracted binary is not the expected aw-swe 1.0.4; stop and report it.'
 }
 ```
+
+This staging walkthrough covers digest rejection, both hash paths where available, extraction to a separate scratch directory, and the absolute-path `--version` probe only. It does not run the full replay runner. The full replay from the final, newly built ZIP must follow this guide on both shells; a staging walkthrough is not a support claim.
 
 Run the runner from the extracted package. It requires absolute paths for `-Binary`, `-Scratch`, and `-Output`; scratch must be outside the extracted package root (and should be outside any source checkout). Output is separate from the package so the package remains unchanged. The full runner executes the suite, including trusted plugin and gate cases, so only run it when the safety requirements above are met.
 
