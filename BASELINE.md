@@ -11,7 +11,18 @@ The package is a portable, opt-in sandbox payload, not an installer. Inspect its
 - `tools/replay-baseline.ps1` and `tools/replay-support.ps1` — the replay runner and its support functions;
 - `fixtures/`, including `fixtures/baseline-replay/`, plus the existing fixture inputs and `plugins/acme-tools` used by the runner.
 
-The package version and exact contents are identified by the owner-authorized package manifest and SHA-256 digest. `aw-swe --version` identifies the binary only; it does not authenticate the ZIP. The v1 baseline binary expected by this guide is `aw-swe 1.0.4`. If the manifest/digest is unavailable, the package inventory differs unexpectedly, or the executable reports another version, stop and report the mismatch instead of continuing.
+The package version and exact contents are identified by the owner-authorized package manifest and SHA-256 digest. `aw-swe --version` reports a binary version, not its source commit or byte identity. This package's executable is source-built from the source checkpoint recorded in `source_commit_oid`, reports `aw-swe 1.0.4`, and is not the released `v1.0.4` asset. A different executable SHA-256 from that release asset is expected; do not treat version equality as byte equality or a provenance check. If the manifest or trusted digest is unavailable, the inventory differs unexpectedly, or the executable reports another version, stop and report the mismatch.
+
+## Distinguish package, source, and executable identity
+
+`reference-manifest.json` records three different identities:
+
+- `package_version` (`2.0.0-alpha.1`) identifies this reference package; it is not the CLI version.
+- `source_commit_oid` identifies the source commit used to build the packaged executable. `binary_provenance` is `source-built`, and `binary_is_released_asset` is `false`.
+- `binary_version` (`1.0.4`) is the version reported by `aw-swe --version`. It does not establish which bytes were built.
+- The `components` inventory row for `aw-swe.exe` records that executable's SHA-256 and byte count. Use that row for byte identity; `inventory_sha256` identifies the complete package inventory.
+
+The source-built executable in this package is not the PATH-selected executable used as the T02 oracle. Keep the oracle's recorded per-case outcomes as the comparison baseline; do not revalidate those cases using this package binary. The oracle and package may report the same version while having different executable SHA-256 values.
 
 ## Understand the manifest digests
 

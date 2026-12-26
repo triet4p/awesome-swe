@@ -325,6 +325,8 @@ fn create_package(
     let manifest = serde_json::json!({
         "package_version": PACKAGE_VERSION,
         "binary_version": binary_version,
+        "binary_provenance": "source-built",
+        "binary_is_released_asset": false,
         "source_commit_oid": source_commit,
         "catalog_inventory_sha256": catalog_inventory_sha256,
         "catalog_inventory_sha256_input": "rules/*.toml inventory rows sorted by path and encoded as path\\0hash\\0bytes\\n",
@@ -475,8 +477,10 @@ mod tests {
         let _guard = ScratchGuard::new(scratch.clone());
         let root = release_package::workspace_root();
         let source_files = reference_source_files(&root).unwrap();
+        let source_commit = release_package::git_text(&root, &["rev-parse", "HEAD"]).unwrap();
         let binary = scratch.join("aw-swe.exe");
-        fs::write(&binary, b"binary bytes").unwrap();
+        let binary_bytes = b"binary bytes";
+        fs::write(&binary, binary_bytes).unwrap();
         let lock = scratch.join("aw-swe.lock");
         fs::write(&lock, "catalog-digest = \"fixture\"\n").unwrap();
         let output = scratch.join("output");
@@ -486,7 +490,7 @@ mod tests {
             &binary,
             &lock,
             &output,
-            &"a".repeat(40),
+            &source_commit,
             "1.0.4",
             &scratch,
         )
@@ -516,7 +520,19 @@ mod tests {
             serde_json::from_slice(&fs::read(extract.join("inventory.json")).unwrap()).unwrap();
         assert_eq!(manifest["package_version"], PACKAGE_VERSION);
         assert_eq!(manifest["binary_version"], "1.0.4");
-        assert_eq!(manifest["source_commit_oid"], "a".repeat(40));
+        assert_eq!(manifest["binary_provenance"], "source-built");
+        assert_eq!(manifest["binary_is_released_asset"], false);
+        assert_eq!(manifest["source_commit_oid"], source_commit);
+        let binary_component = manifest["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["path"] == "aw-swe.exe")
+            .unwrap();
+        assert_eq!(
+            binary_component["sha256"],
+            format!("{:x}", Sha256::digest(binary_bytes))
+        );
         assert_eq!(manifest["inventory_sha256"], package.inventory_sha256);
         assert_eq!(inventory["digest"], package.inventory_sha256);
         assert_eq!(manifest["components"], inventory["files"]);
