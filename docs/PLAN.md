@@ -1,4 +1,42 @@
-# aw-swe — Roadmap v1
+# aw-swe — Kế hoạch phát hành v1 và 2.0.0
+
+[Kế hoạch 2.0.0](#ke-hoach-2-0-0) · [Milestone v1](#a-milestones-theo-release) · [Sprint v1](#b-sprints-theo-milestone) · [Các mốc R7–R11 và backlog v1](#ngoài-horizon-v1)
+
+<a id="ke-hoach-2-0-0"></a>
+
+## Kế hoạch phát hành 2.0.0
+
+**Hiện trạng:** Dòng ổn định hiện tại là **1.0.4** ([changelog](../CHANGELOG.md); [trình cài Windows x64](../install.ps1) mặc định `1.0.4`). Tất cả mốc v2 dưới đây **chưa phát hành**; mốc tiếp theo vẫn là **M0**. M0.S1 đã đóng ở deep-review **FIX-FIRST**; M0.S2 đã lập kế hoạch sửa và đo lại trước khi đề nghị prerelease. Các bản thử nghiệm được phân phối riêng cho người chủ động chọn dùng, không đổi kênh cài ổn định. Không giả định `install.ps1` hiện tại hỗ trợ cài prerelease; cách phân phối riêng cần được kiểm chứng ở M0.
+
+**Đích:** Trong luồng đã bật tích hợp, agent không phải tự gọi `aw-swe`; hệ thống ghi nhận thay đổi và chỉ xác minh phần cần thiết tại đúng thời điểm, không chạy kiểm tra theo từng sự kiện. Git/CI vẫn dùng được qua CLI không cần agent; không bắt buộc LLM hay daemon. Phạm vi cuối là toàn bộ [S01–S12 và I1–I7](ROADMAP-TO-2.0.0/04-scope.md), không phải một bản MVP. Xem [chỉ mục thiết kế](ROADMAP-TO-2.0.0/README.md), [lộ trình chuyển đổi §§1–5](ROADMAP-TO-2.0.0/13-migration-and-release.md) và [bộ bằng chứng phát hành §4](ROADMAP-TO-2.0.0/14-validation.md#4-bộ-bằng-chứng-phát-hành-và-quyết-định-cuối).
+
+### Mốc, bản phát hành và điều kiện qua mốc
+
+Mỗi mốc có đúng một bản phát hành dự kiến. Bảng xếp theo **thứ tự phát hành**; cột phụ thuộc ghi điều kiện kỹ thuật trực tiếp, không buộc các nhánh độc lập phải làm tuần tự. Các đầu ra và bằng chứng dưới đây là yêu cầu tương lai, không phải kết quả đã có.
+
+| Mốc · bản dự kiến | Phụ thuộc | Giá trị và đầu ra | Bằng chứng để qua mốc |
+|---|---|---|---|
+| M0 · `2.0.0-alpha.1` | Hợp đồng v1 | Gói tham chiếu opt-in có binary, catalog, fixture và hướng dẫn tái hiện để người thử tự đo baseline v1; không chỉ là bản kiểm kê. | Dùng chính gói đã đóng để lặp lại ca xanh/đỏ/thiếu dữ kiện/không áp dụng. Ghi rõ phiên bản, đầu vào, nguồn policy, bên dùng kết quả, workload và ca chưa đo; không thay đường merge. |
+| M1 · `2.0.0-alpha.2` | M0 | Bộ quan sát OMP/Git nhận diện phiên, worktree và snapshot, gom sự kiện để theo dõi đúng thay đổi mà chưa tác động đến workflow. | Tái hiện hai worker, sửa ngoài tool, sự kiện mất/trùng/muộn và restart; đối chiếu đúng snapshot hoặc báo thiếu dữ kiện. Không gửi guidance hay thay gate. |
+| M2 · `2.0.0-alpha.3` | M0 | Khám phá chỉ đọc và preview profile, knowledge, cấu hình và policy hiệu lực cho repo mới, repo có lock và repo nhiều ngôn ngữ. | Report giải thích vì sao chọn hoặc bỏ rule và nguồn nào được tin; ca xung đột chứng minh candidate không tự hạ yêu cầu và không có hai nguồn catalog cùng thẩm quyền. |
+| M3 · `2.0.0-alpha.4` | M1, M2 | Planner và đường thực thi có phạm vi: chỉ ra việc phải chạy, có thể bỏ hoặc trì hoãn và phần chưa đủ dữ kiện. | Đối chứng không cache trên cùng đầu vào, gồm consumer bị ảnh hưởng dù không sửa và graph thiếu; không còn sai khác không giải thích được, không chạy executable của candidate ngoài quyền. |
+| M4 · `2.0.0-alpha.5` | M3 | Tái dùng hoặc ghép lượt xác minh khi bằng chứng phù hợp; state local có thể bỏ, tách khỏi receipt bền vững. | Xóa cache, đổi base/runner/dependency, chạy nhiều worker và nhận kết quả muộn đều không tạo pass sai so với đối chứng lạnh; tắt reuse vẫn xác minh đầy đủ được. |
+| M5 · `2.0.0-beta.1` | M1, M2; nối planner để nghiệm thu M6 | Gói tích hợp OMP opt-in có guidance và kết quả gửi đúng người, phân biệt đã cài, đã nạp và sẵn sàng. | Trên OMP thật, thử TUI, headless, có/không CAS và nhiều agent: luồng thường không cần agent gọi CLI, phản hồi không lẫn phiên hay tạo vòng đánh thức; gỡ không phá cấu hình người dùng. |
+| M6 · `2.0.0-beta.2` | M4, M5 | Ghép bàn giao task, assessment trên cây tích hợp và kiểm tra Git/CI bằng đầu vào tin cậy, song song với v1 trong đợt thử có giới hạn. | Runner CI sạch trên candidate thật phân biệt ca hợp lệ, ca đỏ bị chặn tại biên kiểm thử và ca thiếu tool chưa đo; không tin cache hay approval do candidate tự khai. Reviewer và operator có bằng chứng riêng, cùng candidate. |
+| M7 · `2.0.0-rc.1` | M6 và dữ liệu M0–M6 | Báo cáo xuyên task, nightly khi được cấu hình và lựa chọn lịch kiểm tra theo kết quả đối chứng. | So năm chiến lược trên cùng workload, công bố cả kết quả bất lợi và giới hạn đo. Đối chiếu dữ liệu task thật, có ca không CAS; owner chốt tiêu chí định lượng và chấp nhận đánh đổi **trước** lượt đánh giá cuối. |
+| M8 · `2.0.0` ổn định | M7 và bộ bằng chứng chương 14 | Gói ổn định đầy đủ, ma trận tương thích, tài liệu vận hành và đường chuyển từng repo kèm rollback. | Nghiệm thu S01–S12, giữ I1–I7 trên gói đóng thực: OMP thật từ lúc nhận việc đến bàn giao, CLI không agent, CI runner sạch và bằng chứng từ bên có quyền. Kiểm cài mới/nâng cấp/gỡ/rollback; mọi nghĩa vụ bắt buộc chưa đo đều chặn đề nghị phát hành. |
+
+- [M0.S1 — Gói tham chiếu opt-in và baseline v1](plan/M0.S1.md) · `2.0.0-alpha.1` — **đã đóng: deep-review FIX-FIRST** ([review](../artifacts/sprint-M0.S1/deep-review.md)), chưa phát hành. Giữ các PASS/checkpoint theo phạm vi cũ; chuyển bốn findings và việc xác nhận ZIP mới sang M0.S2.
+- [M0.S2 — FIX-FIRST: sửa và đo lại gói tham chiếu](plan/M0.S2.md) · `2.0.0-alpha.1` — **đã hoàn thành, deep review PASS**, chưa phát hành. Bằng chứng hai shell và các ngoại lệ owner chấp nhận được ghi trong kế hoạch và [deep review](../artifacts/sprint-M0.S2/reviews/sprint-M0.S2-1.md). Publish cần grant riêng.
+
+### Triển khai, tương thích và ngừng đường cũ
+
+- **Quan sát không chuyển quyền.** Chỉ thử trên repo tự nguyện, với phạm vi, dữ liệu thu và thời điểm kết thúc đã thỏa thuận. M1–M4 quan sát/đối chứng trên đầu vào được phép; M5 chỉ bật phản hồi có consent; M6 đối chiếu v1/v2 trên cùng candidate trong thời gian hữu hạn, không biến cả hai thành mặc định. Gate v1 được bảo vệ vẫn có hiệu lực cho đến khi owner duyệt chuyển từng nghĩa vụ sang gate mới; mỗi nghĩa vụ chỉ có một nguồn quyết định tại một thời điểm. Kết quả máy, disposition của reviewer và checkpoint của operator tách biệt, gắn đúng candidate, không chuyển PASS sang candidate khác. Xem [85 — phần còn hiệu lực](research/85-agent-workflow-decision.md) và [86 — quyền sở hữu CLI/connector và workflow CAS](research/86-cli-connector-skills-decision.md).
+- **Giữ tương thích theo từng lane.** Bảo toàn các lane CLI độc lập, hợp đồng report/exit v1 và cơ chế xác minh receipt lịch sử trong quá trình chuyển; không gộp verdict của các lane. Thiếu đầu vào, môi trường hay độ phủ bắt buộc là *chưa đo*, không phải *không áp dụng* hay *đạt*; `audit` vẫn không phải gate. Công bố ma trận binary/knowledge/protocol, OMP/CAS, Git, OS và runner theo bằng chứng, không suy hỗ trợ từ bản thử.
+- **Chỉ ngừng phần cũ khi có đường thay thế đã chứng minh.** Ở M8, bỏ lời nhắc gọi lệnh thủ công chỉ trong luồng đã chuyển và đủ độ phủ; giữ CLI/connector cho vận hành thủ công. Chỉ gỡ required job cũ sau khi job thay thế đã được owner duyệt, chạy được và thực sự bắt buộc trên đúng nhánh; diễn tập khôi phục gate cũ hoặc xác minh độc lập không cache, kể cả rollback gián đoạn, mà không mở khoảng trống bảo vệ. Nếu đổi schema/nguồn policy, chuyển bên đọc, parser, tài liệu và fixture trước khi ngừng contract cũ; chỉ bỏ format receipt cũ khi còn xác minh được record lịch sử và owner đã duyệt. Không xóa cấu hình người dùng hay file ngoài quyền sở hữu. Thu hồi harness chạy song song/replay tạm khi ca tái hiện đã vào bộ hồi quy và bằng chứng kiểm toán được giữ lại.
+- **Chi phí là nghiên cứu, không phải ngưỡng đã duyệt.** Theo [chương 12](ROADMAP-TO-2.0.0/12-research-and-metrics.md), đo thời gian phản hồi/chờ, công lặp, token và lỗi bỏ sót/chặn nhầm trên cohort có điều kiện đo rõ; không đổi độ phủ hay quyền để đạt số đẹp. Chỉ áp dụng ngưỡng đã được phê duyệt trước đánh giá cuối. Kế hoạch này không cấp quyền phát hành, cài/bật tích hợp, thay CI hay đổi policy.
+
+## Dòng v1 — Kế hoạch và lịch sử
 
 Nguồn: [50 — decisions](research/50-decisions.md), [55 — scope/registry](research/55-scope-and-registry.md), [70 — architecture](research/70-architecture.md), [75 — plugin case](research/75-plugin-case.md), [20 — adapters](research/20-lang-adapters.md). Binary `aw-swe`, workspace Rust với crate `swe-*`, policy dự án trong `.swe/`.
 

@@ -1,0 +1,33 @@
+task = "M0-S1-T04B"
+base = "1b1964bd6c6097fe9b72c59f21f7eee64f659b5504d172e04a2f9f21b8be7932"
+created_at = "2026-12-26T11:27:14Z"
+plan = "docs/plan/M0.S1.md"
+section = "### [ ] M0.S1.T04 — Đóng đúng gói tham chiếu tách khỏi gói stable"
+plan_hash = "ba22513e38f5906f24f176c46cebbd37fb3cf78140357552f58f5b575a7b09c0"
+allow = [
+    "xtask/**",
+    "README.md",
+    "CHANGELOG.md",
+    "docs/development.md",
+    ".swe/scope/M0-S1-T02.toml",
+    ".swe/scope/M0-S1-T02B.toml",
+    ".swe/scope/M0-S1-T02C.toml",
+    ".swe/scope/M0-S1-T04.toml",
+    ".swe/scope/M0-S1-T04B.toml",
+]
+forbid = [
+    "crates/**",
+    ".github/**",
+    "install.ps1",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rules/**",
+    "fixtures/**",
+    "tools/**",
+    "BASELINE.md",
+    "docs/PLAN.md",
+]
+criteria = [
+    "M0-E1",
+    "M0-E4",
+]

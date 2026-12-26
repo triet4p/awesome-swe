@@ -1,0 +1,20 @@
+task = "M0-S2-T02"
+base = "49c01db6c50dc04b9776ed5299b43d2f534a395dc52f11feab87129f05b8aa8f"
+created_at = "2026-12-26T14:30:26Z"
+plan = "docs/plan/M0.S2.md"
+section = "### [ ] M0.S2.T02 — Cô lập và sửa doctor trong pwsh 7 full-runner"
+plan_hash = "3903961430300f55b4f8a9a67917688e963ac69ad831de5bf0514ee22cd38862"
+allow = [
+    "tools/replay-support.ps1",
+    "tools/replay-baseline.ps1",
+    "artifacts/sprint-M0.S2/**",
+    ".swe/scope/M0-S2-T02.toml",
+]
+forbid = [
+    "fixtures/**",
+    "BASELINE.md",
+    "xtask/**",
+    "crates/**",
+    "docs/plan/**",
+]
+criteria = ["M0-E2"]

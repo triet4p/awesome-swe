@@ -195,14 +195,7 @@ fn run_inner(output: Option<String>, allow_dirty: bool) -> Result<(), String> {
         .map_err(|err| format!("could not write {}: {err}", sidecar_path.display()))?;
 
     let install_copy = output_dir.join("install.ps1");
-    fs::copy(&install_source, &install_copy).map_err(|err| {
-        format!(
-            "could not copy {} to {}: {err}",
-            install_source.display(),
-            install_copy.display()
-        )
-    })?;
-
+    copy_install_asset(&install_source, &install_copy)?;
     println!("release-package: wrote {}", zip_path.display());
     println!("release-package: wrote {}", sidecar_path.display());
     println!("release-package: sha256 {hash}  {zip_name}");
@@ -210,7 +203,7 @@ fn run_inner(output: Option<String>, allow_dirty: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn workspace_root() -> PathBuf {
+pub(crate) fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .map(Path::to_path_buf)
@@ -239,7 +232,7 @@ fn parse_workspace_version(manifest: &str) -> Result<String, String> {
     Err("no [workspace.package] version found in the root Cargo.toml".to_string())
 }
 
-fn validate_version(version: &str) -> Result<(), String> {
+pub(crate) fn validate_version(version: &str) -> Result<(), String> {
     let valid = !version.is_empty()
         && !version.contains("..")
         && version
@@ -261,13 +254,24 @@ fn package_file_name(version: &str) -> String {
 
 /// The checksum sidecar line the installer parses: the hash, two
 /// spaces, and the zip leaf name.
-fn sha256_line(hash: &str, zip_name: &str) -> String {
+pub(crate) fn sha256_line(hash: &str, zip_name: &str) -> String {
     format!("{hash}  {zip_name}\n")
+}
+
+fn copy_install_asset(source: &Path, destination: &Path) -> Result<(), String> {
+    fs::copy(source, destination).map_err(|err| {
+        format!(
+            "could not copy {} to {}: {err}",
+            source.display(),
+            destination.display()
+        )
+    })?;
+    Ok(())
 }
 
 /// `--output` resolution: a relative directory is anchored at the
 /// workspace root; the default is `target/release-package`.
-fn resolve_output_dir(root: &Path, output: Option<&str>) -> PathBuf {
+pub(crate) fn resolve_output_dir(root: &Path, output: Option<&str>) -> PathBuf {
     match output {
         Some(dir) if !dir.is_empty() => {
             let path = PathBuf::from(dir);
@@ -285,7 +289,7 @@ fn cargo_program() -> PathBuf {
     env::var_os("CARGO").map_or_else(|| PathBuf::from("cargo"), PathBuf::from)
 }
 
-fn build_release(root: &Path) -> Result<(), String> {
+pub(crate) fn build_release(root: &Path) -> Result<(), String> {
     let mut command = base_command(&cargo_program());
     let output = command
         .current_dir(root)
@@ -316,7 +320,7 @@ fn build_release(root: &Path) -> Result<(), String> {
     }
 }
 
-fn git_text(root: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git_text(root: &Path, args: &[&str]) -> Result<String, String> {
     let output = base_command(Path::new("git"))
         .current_dir(root)
         .args(args)
@@ -336,7 +340,7 @@ fn git_text(root: &Path, args: &[&str]) -> Result<String, String> {
 /// Compress the staged tree into `zip_path` through the host's
 /// .NET zip support via PowerShell, returning the entry names the
 /// archive actually received. Tries `powershell` then `pwsh`.
-fn create_zip(scratch: &Path, stage: &Path, zip_path: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn create_zip(scratch: &Path, stage: &Path, zip_path: &Path) -> Result<Vec<String>, String> {
     let script_path = scratch.join("pack.ps1");
     fs::write(&script_path, PACK_SCRIPT)
         .map_err(|err| format!("could not write {}: {err}", script_path.display()))?;
@@ -412,6 +416,10 @@ mod tests {
     fn names_the_package_from_the_version() {
         assert_eq!(package_file_name("1.0.0"), "aw-swe-cli-1.0.0.zip");
         assert_eq!(
+            package_file_name("1.0.4"),
+            "aw-swe-cli-1.0.4.zip"
+        );
+        assert_eq!(
             sha256_line("abc123", "aw-swe-cli-1.0.0.zip"),
             "abc123  aw-swe-cli-1.0.0.zip\n"
         );
@@ -419,10 +427,30 @@ mod tests {
 
     #[test]
     fn payload_is_flat_executable_plus_docs() {
-        assert_eq!(PAYLOAD_ENTRIES[0], "aw-swe.exe");
-        assert!(PAYLOAD_ENTRIES.contains(&"README.md"));
-        assert!(PAYLOAD_ENTRIES.contains(&"docs/rules.md"));
-        assert_eq!(PAYLOAD_ENTRIES.len(), 7);
+        assert_eq!(
+            PAYLOAD_ENTRIES,
+            [
+                "aw-swe.exe",
+                "README.md",
+                "CHANGELOG.md",
+                "docs/cli.md",
+                "docs/guide.md",
+                "docs/development.md",
+                "docs/rules.md",
+            ]
+        );
+    }
+
+    #[test]
+    fn copies_the_stable_installer_asset_unchanged() {
+        let scratch = unique_scratch_root("release-package-stable-shape-test").unwrap();
+        let _guard = ScratchGuard::new(scratch.clone());
+        let source = scratch.join("install.ps1");
+        let destination = scratch.join("output").join("install.ps1");
+        fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        fs::write(&source, b"stable installer bytes").unwrap();
+        copy_install_asset(&source, &destination).unwrap();
+        assert_eq!(fs::read(destination).unwrap(), b"stable installer bytes");
     }
 
     #[test]

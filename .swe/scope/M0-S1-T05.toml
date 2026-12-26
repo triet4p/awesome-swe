@@ -1,0 +1,35 @@
+task = "M0-S1-T05"
+base = "181e216e8e691e145044cf24494784b9ae1c089cefb926e984c91b54225e89d9"
+created_at = "2026-12-26T11:39:12Z"
+plan = "docs/plan/M0.S1.md"
+section = "### [ ] M0.S1.T05 — Thu baseline từ ZIP đã khóa và xác nhận không đổi authority"
+plan_hash = "f28632d740e449fda34b2c806001f3d6dbb2e87d5e3ce426c491597b986f1ab6"
+allow = [
+    "CHANGELOG.md",
+    "README.md",
+    ".swe/scope/M0-S1-T02.toml",
+    ".swe/scope/M0-S1-T02B.toml",
+    ".swe/scope/M0-S1-T02C.toml",
+    ".swe/scope/M0-S1-T04.toml",
+    ".swe/scope/M0-S1-T04B.toml",
+    ".swe/scope/M0-S1-T05.toml",
+]
+forbid = [
+    "crates/**",
+    "xtask/**",
+    ".github/**",
+    "install.ps1",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rules/**",
+    "fixtures/**",
+    "tools/**",
+    "BASELINE.md",
+    "docs/development.md",
+    "docs/PLAN.md",
+]
+criteria = [
+    "M0-E2",
+    "M0-E3",
+    "M0-E4",
+]
