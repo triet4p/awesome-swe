@@ -27,7 +27,7 @@ Mỗi mốc có đúng một bản phát hành dự kiến. Bảng xếp theo **
 | M8 · `2.0.0` ổn định | M7 và bộ bằng chứng chương 14 | Gói ổn định đầy đủ, ma trận tương thích, tài liệu vận hành và đường chuyển từng repo kèm rollback. | Nghiệm thu S01–S12, giữ I1–I7 trên gói đóng thực: OMP thật từ lúc nhận việc đến bàn giao, CLI không agent, CI runner sạch và bằng chứng từ bên có quyền. Kiểm cài mới/nâng cấp/gỡ/rollback; mọi nghĩa vụ bắt buộc chưa đo đều chặn đề nghị phát hành. |
 
 - [M0.S1 — Gói tham chiếu opt-in và baseline v1](plan/M0.S1.md) · `2.0.0-alpha.1` — **đã đóng: deep-review FIX-FIRST** ([review](../artifacts/sprint-M0.S1/deep-review.md)), chưa phát hành. Giữ các PASS/checkpoint theo phạm vi cũ; chuyển bốn findings và việc xác nhận ZIP mới sang M0.S2.
-- [M0.S2 — FIX-FIRST: sửa và đo lại gói tham chiếu](plan/M0.S2.md) · `2.0.0-alpha.1` — **đang thực hiện**, chưa phát hành. Owner xác nhận test trên máy Windows của mình, không yêu cầu VM; ghi giới hạn môi trường thực. Thu bằng chứng trên Windows PowerShell 5.1 và pwsh 7 từ cùng ZIP mới, rồi deep re-review. Publish cần grant riêng.
+- [M0.S2 — FIX-FIRST: sửa và đo lại gói tham chiếu](plan/M0.S2.md) · `2.0.0-alpha.1` — **đã hoàn thành, deep review PASS**, chưa phát hành. Bằng chứng hai shell và các ngoại lệ owner chấp nhận được ghi trong kế hoạch và [deep review](../artifacts/sprint-M0.S2/reviews/sprint-M0.S2-1.md). Publish cần grant riêng.
 
 ### Triển khai, tương thích và ngừng đường cũ
 
