@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Added the opt-in `cargo xtask release-package --reference` command for a separately named, checksummed baseline ZIP; it does not publish the package or include the stable installer.
 - Documented the opt-in reference-package baseline workflow, including checksum verification, replay, and sandbox cleanup.
 - Added a PowerShell baseline replay runner that uses an explicitly selected `aw-swe` binary and disposable scratch repositories to record local fixture outcomes.
 
