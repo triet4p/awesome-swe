@@ -81,6 +81,7 @@ sandbox; do not use it to execute untrusted plugins or gates.
 ## Doc map
 
 - [Guide](docs/guide.md) — worked examples and trust guidance per lane.
+- [Opt-in baseline reference package](BASELINE.md) — verify, extract, replay, and remove an owner-authorized package.
 - [Development](docs/development.md) — prerequisites, build, internal tooling, CI gate, layout detail.
 - [CLI reference](docs/cli.md) — generated command index, flags, and exit codes.
 - [Rules reference](docs/rules.md) — generated rule catalog.
