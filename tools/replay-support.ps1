@@ -78,6 +78,21 @@ function Get-RuffDirectResult {
     }
 }
 
+function Format-DoctorCaseSummary {
+    param([object]$Case, [string]$LedgerPath)
+
+    $observedExit = if ($null -eq $Case.observed_exit) { 'null' } else { [string]$Case.observed_exit }
+    if ($null -eq $Case.expectation_met) {
+        $reason = if (-not [string]::IsNullOrWhiteSpace([string]$Case.note)) { [string]$Case.note } elseif ($Case.facts -and $Case.facts.reason) { [string]$Case.facts.reason } else { 'No doctor measurement reason was recorded.' }
+        return ('DOCTOR-REPLAY STATUS=UNMEASURED EXPECTATION_MET=null OBSERVED_EXIT={0} REASON="{1}" LEDGER={2}' -f $observedExit, $reason, $LedgerPath)
+    }
+
+    $expectation = if ($Case.expectation_met) { 'true' } else { 'false' }
+    $version = if ($Case.facts -and $Case.facts.wrong_ruff -and $Case.facts.wrong_ruff.version) { [string]$Case.facts.wrong_ruff.version } else { 'unknown' }
+    $sha256 = if ($Case.facts -and $Case.facts.wrong_ruff -and $Case.facts.wrong_ruff.sha256) { [string]$Case.facts.wrong_ruff.sha256 } else { 'unknown' }
+    return ('DOCTOR-REPLAY STATUS=MEASURED EXPECTATION_MET={0} OBSERVED_EXIT={1} RUFF_VERSION="{2}" RUFF_SHA256={3} LEDGER={4}' -f $expectation, $observedExit, $version, $sha256, $LedgerPath)
+}
+
 function Get-AuditPolicyFileAtBase {
     param([string]$RepositoryPath, [string]$BaseOid)
     if ($null -eq $script:AuditPolicyProbeCache) { $script:AuditPolicyProbeCache = @{} }

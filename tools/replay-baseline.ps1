@@ -478,13 +478,40 @@ try {
     } else {
         Add-Case -Id 'RUFF-VERSION' -Oracle 'a Ruff executable is required for completed pilot runs' -Call $null -ExpectedExit 0 -ExpectationMet $false -Note 'Ruff is absent from the replay process PATH.'
     }
+    $doctorRuffPin = '0.11.13'
     $wrongRuffPath = $env:AW_SWE_TEST_WRONG_RUFF
-    if ($wrongRuffPath) {
-        $wrongRuffPath = Get-FullPath $wrongRuffPath
-        $wrongRuffCall = Invoke-Recorded -Label 'wrong-ruff-version' -Executable $wrongRuffPath -Arguments @('--version') -WorkingDirectory $runScratch
-        $script:WrongRuffVersion = $wrongRuffCall.output.Trim()
-        $script:WrongRuffSha256 = Get-FileSha256 -Path $wrongRuffPath
-        Add-Case -Id 'WRONG-RUFF-VERSION' -Oracle 'the optional CFG-002 doctor prerequisite is a real, distinct Ruff executable' -Call $wrongRuffCall -ExpectedExit 0 -ExpectationMet ($wrongRuffCall.exit -eq 0 -and $script:WrongRuffVersion -ne $script:RuffVersion)
+    $wrongRuffVerified = $false
+    $wrongRuffReason = 'AW_SWE_TEST_WRONG_RUFF is not set; the doctor replay needs an absolute path to Ruff with a version other than the 0.11.13 fixture pin.'
+
+    if (-not [string]::IsNullOrWhiteSpace($wrongRuffPath)) {
+        if (-not [System.IO.Path]::IsPathRooted($wrongRuffPath)) {
+            $wrongRuffReason = 'AW_SWE_TEST_WRONG_RUFF must be an absolute path to the alternate Ruff executable.'
+        } elseif (-not (Test-Path -LiteralPath $wrongRuffPath -PathType Leaf)) {
+            $wrongRuffReason = 'AW_SWE_TEST_WRONG_RUFF does not name an existing executable file.'
+        } else {
+            $wrongRuffPath = [System.IO.Path]::GetFullPath($wrongRuffPath)
+            $wrongRuffVersionCall = Invoke-Recorded -Label 'wrong-ruff-version' -Executable $wrongRuffPath -Arguments @('--version') -WorkingDirectory $runScratch
+            $script:WrongRuffVersion = $wrongRuffVersionCall.output.Trim()
+            if ($wrongRuffVersionCall.exit -ne 0) {
+                $wrongRuffReason = "AW_SWE_TEST_WRONG_RUFF --version failed with exit $($wrongRuffVersionCall.exit)."
+            } elseif ($script:WrongRuffVersion -notmatch '^ruff (?<version>\d+\.\d+\.\d+)$') {
+                $wrongRuffReason = 'AW_SWE_TEST_WRONG_RUFF did not report a recognizable Ruff version.'
+            } elseif ($Matches.version -eq $doctorRuffPin) {
+                $wrongRuffReason = "AW_SWE_TEST_WRONG_RUFF reports the fixture pin ruff $doctorRuffPin, so it is not a wrong-pin control."
+            } else {
+                $script:WrongRuffSha256 = Get-FileSha256 -Path $wrongRuffPath
+                $wrongRuffVerified = $true
+                $wrongRuffReason = $null
+            }
+        }
+
+        $wrongRuffFacts = [ordered]@{
+            pinned_version = $doctorRuffPin
+            path = $wrongRuffPath
+            version = $script:WrongRuffVersion
+            sha256 = $script:WrongRuffSha256
+        }
+        Add-Case -Id 'WRONG-RUFF-VERSION' -Oracle 'the optional CFG-002 doctor prerequisite is an absolute Ruff executable with a verified version different from the fixture pin 0.11.13' -Call $wrongRuffVersionCall -ExpectedExit 0 -Facts $wrongRuffFacts -ExpectationMet $wrongRuffVerified -Note $wrongRuffReason
     }
 
     $pilotGreen = Build-PilotRepo 'pilot-green' 'fixtures/SUP-001/green/sample.py'
@@ -617,12 +644,16 @@ try {
     $doctorReplay = Invoke-Recorded -Label 'doctor-replay' -Executable $binaryPath -Arguments @('doctor', '--catalog', $doctorRoot, '--json') -WorkingDirectory $runScratch
     $doctorJson = $null
     try { $doctorJson = $doctorReplay.output | ConvertFrom-Json -ErrorAction Stop } catch { }
-    $doctorFacts = if ($null -eq $doctorJson) { $null } else { [ordered]@{ exit_code = $doctorJson.exit_code; diagnostics = @($doctorJson.diagnostics); replays = @($doctorJson.replays | ForEach-Object { [ordered]@{ rule_id = $_.rule_id; verifier = $_.verifier; red_complete = $_.red_complete; red_fired = $_.red_fired; green_complete = $_.green_complete; green_fired = $_.green_fired } }) } }
-    $doctorHasPinPrerequisite = ($null -ne $wrongRuffPath -and $script:WrongRuffVersion -and $script:WrongRuffVersion -ne $script:RuffVersion)
-    if ($doctorHasPinPrerequisite) {
+    $doctorReplays = if ($null -eq $doctorJson) { @() } else { @($doctorJson.replays | ForEach-Object { [ordered]@{ rule_id = $_.rule_id; verifier = $_.verifier; red_complete = $_.red_complete; red_fired = $_.red_fired; green_complete = $_.green_complete; green_fired = $_.green_fired } }) }
+    $doctorRuffFacts = [ordered]@{ pinned_version = $doctorRuffPin; path = $wrongRuffPath; version = $script:WrongRuffVersion; sha256 = $script:WrongRuffSha256 }
+    if ($wrongRuffVerified) {
+        $doctorFacts = [ordered]@{ measurement_status = 'measured'; exit_code = $doctorJson.exit_code; diagnostics = @($doctorJson.diagnostics); replays = $doctorReplays; wrong_ruff = $doctorRuffFacts }
         Add-Case -Id 'DOCTOR-REPLAY' -Oracle 'doctor replays the full embedded v1 catalog against copied local fixtures; 0 clean, 1 catalog finding, 2 incomplete' -Call $doctorReplay -ExpectedExit 0 -Facts $doctorFacts -ExpectationMet ($doctorReplay.exit -eq 0 -and $null -ne $doctorJson -and $doctorJson.exit_code -eq 0)
     } else {
-        Add-Case -Id 'DOCTOR-REPLAY' -Oracle 'doctor replay needs a real different-version Ruff executable for the CFG-002 red fixture; without it, exit 2 is incomplete' -Call $doctorReplay -ExpectedExit $null -Facts $doctorFacts -ExpectationMet $null -Note 'No verified distinct wrong-version Ruff was supplied through AW_SWE_TEST_WRONG_RUFF.'
+        $doctorReportExit = if ($null -eq $doctorJson) { $null } else { $doctorJson.exit_code }
+        $doctorDiagnostics = if ($null -eq $doctorJson) { @() } else { @($doctorJson.diagnostics) }
+        $doctorFacts = [ordered]@{ measurement_status = 'unmeasured'; reason = $wrongRuffReason; exit_code = $doctorReportExit; diagnostics = $doctorDiagnostics; replays = $doctorReplays; wrong_ruff = $doctorRuffFacts }
+        Add-Case -Id 'DOCTOR-REPLAY' -Oracle 'doctor replay measurement requires a verified Ruff executable different from the fixture pin 0.11.13; an unqualified replay is not counted as measured' -Call $doctorReplay -ExpectedExit $null -Facts $doctorFacts -ExpectationMet $null -Note $wrongRuffReason
     }
 
     $coverageRepo = Build-FullCatalogRepo
@@ -733,7 +764,7 @@ $ledger = [ordered]@{
     binary = [ordered]@{ path = $binaryPath; version = $script:BinaryVersion; sha256 = $script:BinarySha256; package_sha256 = $null; package_source = 'owner PATH executable; release ZIP not supplied to this task' }
     git = [ordered]@{ path = $gitPath; version = $script:GitVersion; object_format = $script:GitObjectFormat }
     ruff = [ordered]@{ path = $ruffPath; version = $script:RuffVersion }
-    wrong_ruff = [ordered]@{ path = $wrongRuffPath; version = $script:WrongRuffVersion; sha256 = $script:WrongRuffSha256 }
+    wrong_ruff = [ordered]@{ pinned_version = $doctorRuffPin; path = $wrongRuffPath; version = $script:WrongRuffVersion; sha256 = $script:WrongRuffSha256 }
     python = [ordered]@{ path = $pythonPath }
     commit_identity = [ordered]@{ name = 'Baseline Fixture'; email = 'fixture@example.invalid'; base_date = '2001-01-01T00:00:00Z'; first_head_date = '2001-01-01T00:00:01Z'; later_date = '2001-01-01T00:00:02Z' }
     scratch = $runScratch
@@ -752,6 +783,10 @@ Write-Utf8NoBom $ledgerPath (($ledger | ConvertTo-Json -Depth 30) + [Environment
 Write-Output "LEDGER=$ledgerPath"
 Write-Output "BINARY=$binaryPath VERSION=$script:BinaryVersion"
 Write-Output "CASES=$($script:Cases.Count) COMMANDS=$($script:Calls.Count)"
+$doctorCase = @($script:Cases | Where-Object { $_.id -eq 'DOCTOR-REPLAY' } | Select-Object -Last 1)
+if ($doctorCase.Count -gt 0) {
+    Write-Output (Format-DoctorCaseSummary -Case $doctorCase[0] -LedgerPath $ledgerPath)
+}
 if ($script:SetupError) {
     Write-Error $script:SetupError
     exit 2

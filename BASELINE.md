@@ -17,7 +17,7 @@ The package version and exact contents are identified by the owner-authorized pa
 
 - Windows x64 and PowerShell with `Get-FileHash` and `Expand-Archive` (Windows PowerShell 5.1 or PowerShell 7+). Before starting, run `Get-Command Get-FileHash, Expand-Archive -ErrorAction Stop`; if either command is unavailable, stop and use a PowerShell engine that provides both rather than substituting another hash path.
 - Git available on `PATH`, because the runner creates disposable Git fixture repositories.
-- Ruff `0.11.13` or newer on `PATH` for the Python pilot checks. Python is needed for the runner's plugin and skills cases.
+- Ruff `0.11.13` on `PATH` for the baseline fixture pin and Python pilot checks. Python is needed for the runner's plugin and skills cases.
 - For any run that reaches `plugin test` or a gate, use a disposable environment with network access disabled and no real credentials, tokens, or other secrets available. The runner is not an OS network sandbox: its process environment allowlists do not disable network access. Plugin code is trusted local code and can execute. If you cannot provide the required isolation, do not run the full replay runner.
 
 The package does not install hooks, edit a PowerShell profile, make a persistent `PATH` change, or automatically enable an integration. Do not run `install.ps1` and do not add the package directory to the user's `PATH`. Use the absolute executable path below.
@@ -62,6 +62,23 @@ $ReplayExit = $LASTEXITCODE
 ```
 
 The runner makes one timestamped directory under both `$Scratch` and `$Output`. Its ledger is `replay-ledger.json` under the output run directory. Keep the ledger and any other permitted, consented evidence outside the disposable sandbox if it must be retained. The runner's exit is not the same as each measured CLI exit: runner exit `0` means its runnable case oracles matched, `1` means an observed case did not match its oracle, and `2` means setup failed. Preserve the exact output and report the runner exit; do not convert a mismatch or setup failure to a pass.
+
+For the doctor replay, the baseline Ruff pin is exactly `0.11.13`. To measure `DOCTOR-REPLAY`, set `AW_SWE_TEST_WRONG_RUFF` to the absolute path of a trusted Ruff executable whose verified `ruff --version` is different from `ruff 0.11.13`; for example, an already measured `ruff 0.11.12`. Set the variable only in the process that launches the runner, and do not change `PATH` permanently. The runner verifies the absolute executable and version against the fixture pin, records its SHA-256, and passes the process-only variable to the doctor replay. An unset, invalid, or same-pin value leaves `DOCTOR-REPLAY` unmeasured. The stdout summary says `DOCTOR-REPLAY STATUS=UNMEASURED`, includes the reason and `expectation_met=null`, and points to the ledger. Read that status even when the runner exits `0`; exit `0` alone does not demonstrate a measured doctor replay. A valid alternate version is reported as `STATUS=MEASURED` with the actual doctor exit, version, hash and ledger path; a measured mismatch remains a mismatch and is not downgraded to unmeasured.
+
+Set the process-only variable before invoking the runner, then remove it from the parent shell after the run:
+
+```powershell
+$env:AW_SWE_TEST_WRONG_RUFF = (Resolve-Path -LiteralPath 'C:\trusted\ruff-version\ruff.exe').Path
+try {
+    & $Shell -NoProfile -File $Runner -Binary $Aw -Scratch $Scratch -Output $Output
+    $ReplayExit = $LASTEXITCODE
+} finally {
+    Remove-Item Env:AW_SWE_TEST_WRONG_RUFF -ErrorAction SilentlyContinue
+}
+"REPLAY_EXIT=$ReplayExit OUTPUT=$Output"
+```
+
+Preserve the exact output and report the runner exit in your cohort note.
 
 ## Read a result and record gaps
 The following focused query prints the measured no-Python case and the exact recorded command output; it does not reinterpret an exit:
