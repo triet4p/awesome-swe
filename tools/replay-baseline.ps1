@@ -196,13 +196,16 @@ function Commit-Repo {
     Assert-NativeExit $add 0 'git add'
 
     $stamp = if ($Sequence -eq 0) { '2001-01-01T00:00:00Z' } elseif ($Sequence -eq 1) { '2001-01-01T00:00:01Z' } else { '2001-01-01T00:00:02Z' }
-    $oldValues = @{
-        GIT_AUTHOR_NAME = $env:GIT_AUTHOR_NAME
-        GIT_AUTHOR_EMAIL = $env:GIT_AUTHOR_EMAIL
-        GIT_COMMITTER_NAME = $env:GIT_COMMITTER_NAME
-        GIT_COMMITTER_EMAIL = $env:GIT_COMMITTER_EMAIL
-        GIT_AUTHOR_DATE = $env:GIT_AUTHOR_DATE
-        GIT_COMMITTER_DATE = $env:GIT_COMMITTER_DATE
+    $priorEnvironment = [System.Environment]::GetEnvironmentVariables('Process')
+    $oldValues = @{}
+    foreach ($name in @(
+        'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME',
+        'GIT_COMMITTER_EMAIL', 'GIT_AUTHOR_DATE', 'GIT_COMMITTER_DATE'
+    )) {
+        $oldValues[$name] = [ordered]@{
+            present = $priorEnvironment.Contains($name)
+            value = [System.Environment]::GetEnvironmentVariable($name, 'Process')
+        }
     }
     try {
         $env:GIT_AUTHOR_NAME = 'Baseline Fixture'
@@ -214,7 +217,12 @@ function Commit-Repo {
         $commit = Invoke-Recorded -Label 'git-commit' -Executable $gitPath -Arguments @('-C', $Path, 'commit', '--quiet', '--no-gpg-sign', '-m', $Message) -WorkingDirectory $runScratch
     } finally {
         foreach ($name in $oldValues.Keys) {
-            [System.Environment]::SetEnvironmentVariable($name, $oldValues[$name], 'Process')
+            $saved = $oldValues[$name]
+            if ($saved.present) {
+                [System.Environment]::SetEnvironmentVariable($name, [string]$saved.value, 'Process')
+            } else {
+                Remove-Item -LiteralPath ('Env:' + $name) -ErrorAction SilentlyContinue
+            }
         }
     }
     Assert-NativeExit $commit 0 'git commit'
