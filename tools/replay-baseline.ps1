@@ -493,10 +493,8 @@ try {
 
     if ($null -ne $ruffPath) {
         $ruffDirect = Invoke-Recorded -Label 'ruff-red-direct' -Executable $ruffPath -Arguments @('check', '--select', 'F401,RUF100', '--output-format', 'json', 'sample.py') -WorkingDirectory $pilotRed.path
-        $ruffJson = $null
-        try { $ruffJson = $ruffDirect.output | ConvertFrom-Json -ErrorAction Stop } catch { }
-        $directComplete = ($null -ne $ruffDirect.exit -and [int]$ruffDirect.exit -in @(0, 1) -and $null -ne $ruffJson)
-        Add-Case -Id 'RUFF-RED-DIRECT' -Oracle 'run native Ruff with F401,RUF100 on the same red SUP-001 input; preserve its actual diagnostic and exit' -Call $ruffDirect -ExpectedExit $null -BaseOid $pilotRed.base -HeadOid $pilotRed.head -Facts ([ordered]@{ version = $script:RuffVersion; parsed_findings = @($ruffJson | ForEach-Object { $_.code }); run_completed = $directComplete }) -ExpectationMet $directComplete
+        $ruffResult = Get-RuffDirectResult -Output $ruffDirect.output -Exit $ruffDirect.exit
+        Add-Case -Id 'RUFF-RED-DIRECT' -Oracle 'run native Ruff with F401,RUF100 on the same red SUP-001 input; preserve its actual diagnostic and exit' -Call $ruffDirect -ExpectedExit $null -BaseOid $pilotRed.base -HeadOid $pilotRed.head -Facts ([ordered]@{ version = $script:RuffVersion; parsed_findings = $ruffResult.parsed_findings; run_completed = $ruffResult.run_completed }) -ExpectationMet $ruffResult.run_completed
     } else {
         Add-Case -Id 'RUFF-RED-DIRECT' -Oracle 'native Ruff comparison on the red input requires the resolved Ruff executable' -Call $null -ExpectedExit $null -BaseOid $pilotRed.base -HeadOid $pilotRed.head -ExpectationMet $false -Note 'Ruff is absent from PATH; the native comparison was not substituted.'
     }

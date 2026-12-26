@@ -51,6 +51,33 @@ function Get-SourceEvidence {
     return $evidence.ToArray()
 }
 
+function Get-RuffDirectResult {
+    param(
+        [AllowNull()][string]$Output,
+        [AllowNull()][object]$Exit
+    )
+
+    $parsedFindings = @()
+    $jsonParsed = $false
+    if (-not [string]::IsNullOrWhiteSpace($Output)) {
+        $jsonText = $Output.Trim()
+        if ($jsonText.Length -gt 0 -and $jsonText[0] -eq '[') {
+            try {
+                $ruffJson = $jsonText | ConvertFrom-Json -ErrorAction Stop
+                $ruffItems = @($ruffJson)
+                $parsedFindings = @($ruffItems | ForEach-Object { $_.code })
+                $jsonParsed = $true
+            } catch { }
+        }
+    }
+
+    $runCompleted = ($null -ne $Exit -and [int]$Exit -in @(0, 1) -and $jsonParsed)
+    return [pscustomobject][ordered]@{
+        parsed_findings = @($parsedFindings)
+        run_completed = $runCompleted
+    }
+}
+
 function Get-AuditPolicyFileAtBase {
     param([string]$RepositoryPath, [string]$BaseOid)
     if ($null -eq $script:AuditPolicyProbeCache) { $script:AuditPolicyProbeCache = @{} }
