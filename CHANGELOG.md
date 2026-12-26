@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Added a PowerShell baseline replay runner that uses an explicitly selected `aw-swe` binary and disposable scratch repositories to record local fixture outcomes.
+
 ## [1.0.4] - 2026-12-25
 
 ### Changed

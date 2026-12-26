@@ -57,6 +57,27 @@ intent.
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle; report drift against its marker | `skills install` / `skills status` |
 
+## Local baseline replay
+
+Maintainers can replay the checked-in v1 fixtures with an explicit
+`aw-swe` executable. The runner does not download or build the binary;
+it creates disposable Git repositories under `-Scratch` and writes the
+command ledger under `-Output`.
+
+```powershell
+$Aw = (Get-Command aw-swe -ErrorAction Stop).Source
+$Scratch = [IO.Path]::GetFullPath((Join-Path (Split-Path $PWD.Path -Parent) 'aw-swe-replay-scratch'))
+$Output = [IO.Path]::GetFullPath('.\.tmp\aw-swe-replay-output')
+powershell -NoProfile -File .\tools\replay-baseline.ps1 `
+  -Binary $Aw -Scratch $Scratch -Output $Output
+```
+
+`-Binary`, `-Scratch`, and `-Output` must be absolute paths; scratch must
+be outside the checkout. The ledger records each command, exit, fixture
+refs, and policy source. Plugin and gate cases use trusted local fixtures
+with process-scoped environment allowlists. This is not an OS network
+sandbox; do not use it to execute untrusted plugins or gates.
+
 ## Doc map
 
 - [Guide](docs/guide.md) — worked examples and trust guidance per lane.
