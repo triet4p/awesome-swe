@@ -310,7 +310,7 @@ fn create_package(
         .filter(|entry| entry.path.starts_with("rules/") && entry.path.ends_with(".toml"))
         .cloned()
         .collect();
-    let catalog_sha256 = inventory_digest(&catalog_entries);
+    let catalog_inventory_sha256 = inventory_digest(&catalog_entries);
     let catalog_lock_sha256 = entries
         .iter()
         .find(|entry| entry.path == "aw-swe.lock")
@@ -326,8 +326,10 @@ fn create_package(
         "package_version": PACKAGE_VERSION,
         "binary_version": binary_version,
         "source_commit_oid": source_commit,
-        "catalog_digest": catalog_sha256,
+        "catalog_inventory_sha256": catalog_inventory_sha256,
+        "catalog_inventory_sha256_input": "rules/*.toml inventory rows sorted by path and encoded as path\\0hash\\0bytes\\n",
         "catalog_lock_sha256": catalog_lock_sha256,
+        "catalog_lock_sha256_input": "SHA-256 of the complete aw-swe.lock file bytes",
         "inventory_sha256": inventory_sha256,
         "components": components,
     });
@@ -471,7 +473,7 @@ mod tests {
     fn release_package_reference_assembles_inventory_and_manifest_without_installer() {
         let scratch = unique_scratch_root("release-package-reference-test").unwrap();
         let _guard = ScratchGuard::new(scratch.clone());
-        let root = fixture_root(&scratch);
+        let root = release_package::workspace_root();
         let source_files = reference_source_files(&root).unwrap();
         let binary = scratch.join("aw-swe.exe");
         fs::write(&binary, b"binary bytes").unwrap();
@@ -518,7 +520,52 @@ mod tests {
         assert_eq!(manifest["inventory_sha256"], package.inventory_sha256);
         assert_eq!(inventory["digest"], package.inventory_sha256);
         assert_eq!(manifest["components"], inventory["files"]);
-        assert!(extract.join("aw-swe.lock").is_file());
+        assert!(manifest.get("catalog_digest").is_none());
+        assert_eq!(
+            manifest["catalog_inventory_sha256_input"],
+            "rules/*.toml inventory rows sorted by path and encoded as path\\0hash\\0bytes\\n"
+        );
+        assert_eq!(
+            manifest["catalog_lock_sha256_input"],
+            "SHA-256 of the complete aw-swe.lock file bytes"
+        );
+
+        let mut expected_catalog_inventory = Sha256::new();
+        let mut catalog_components: Vec<&serde_json::Value> = inventory["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| {
+                let path = entry["path"].as_str().unwrap();
+                path.starts_with("rules/") && path.ends_with(".toml")
+            })
+            .collect();
+        catalog_components.sort_by(|left, right| {
+            left["path"]
+                .as_str()
+                .unwrap()
+                .cmp(right["path"].as_str().unwrap())
+        });
+        for entry in catalog_components {
+            expected_catalog_inventory.update(entry["path"].as_str().unwrap().as_bytes());
+            expected_catalog_inventory.update(b"\0");
+            expected_catalog_inventory.update(entry["sha256"].as_str().unwrap().as_bytes());
+            expected_catalog_inventory.update(b"\0");
+            expected_catalog_inventory
+                .update(entry["bytes"].as_u64().unwrap().to_string().as_bytes());
+            expected_catalog_inventory.update(b"\n");
+        }
+        assert_eq!(
+            manifest["catalog_inventory_sha256"],
+            format!("{:x}", expected_catalog_inventory.finalize())
+        );
+
+        let lock_path = extract.join("aw-swe.lock");
+        let lock_bytes = fs::read(&lock_path).unwrap();
+        assert_eq!(
+            manifest["catalog_lock_sha256"],
+            format!("{:x}", Sha256::digest(&lock_bytes))
+        );
         assert!(!extract.join("install.ps1").exists());
         for entry in inventory["files"].as_array().unwrap() {
             let relative = entry["path"].as_str().unwrap();
