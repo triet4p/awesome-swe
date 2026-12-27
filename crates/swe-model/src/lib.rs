@@ -8,6 +8,7 @@
 
 use serde::{Serialize, Serializer};
 pub mod counters;
+pub mod observer;
 #[cfg(test)]
 mod schema_docs_tests;
 pub mod seam;

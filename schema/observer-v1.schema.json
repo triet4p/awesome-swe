@@ -1,0 +1,369 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Observer Contract v1",
+  "description": "Read-only observation and delivery acknowledgement. Unknown object properties are rejected; optional forward-compatible additions belong in extensions and are ignored. An acknowledgement confirms receipt only, never execution or handoff success.",
+  "oneOf": [
+    { "$ref": "#/definitions/ObservationEnvelope" },
+    { "$ref": "#/definitions/ObservationAck" }
+  ],
+  "definitions": {
+    "ObservationEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "message_type", "request_id", "producer_id", "capabilities", "context", "session", "delivery", "event", "snapshot"],
+      "properties": {
+        "protocol": { "const": "aw-swe-observer/1" },
+        "message_type": { "const": "observation" },
+        "request_id": { "$ref": "#/definitions/Identifier" },
+        "producer_id": { "$ref": "#/definitions/Identifier" },
+        "capabilities": { "$ref": "#/definitions/Capabilities" },
+        "context": { "$ref": "#/definitions/ObservationContext" },
+        "session": { "$ref": "#/definitions/Session" },
+        "caller_binding": { "$ref": "#/definitions/CallerBinding" },
+        "delivery": { "$ref": "#/definitions/Delivery" },
+        "event": { "$ref": "#/definitions/ObserverEvent" },
+        "snapshot": { "$ref": "#/definitions/Snapshot" },
+        "extensions": { "$ref": "#/definitions/Extensions" }
+      }
+    },
+    "ObservationAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "message_type", "request_id", "producer_id", "ack_id", "delivery_id", "event_id", "status"],
+      "properties": {
+        "protocol": { "const": "aw-swe-observer/1" },
+        "message_type": { "const": "observation_ack" },
+        "request_id": { "$ref": "#/definitions/Identifier" },
+        "producer_id": { "$ref": "#/definitions/Identifier" },
+        "ack_id": { "$ref": "#/definitions/Identifier" },
+        "delivery_id": { "$ref": "#/definitions/Identifier" },
+        "event_id": { "$ref": "#/definitions/Identifier" },
+        "status": { "$ref": "#/definitions/AckStatus" },
+        "extensions": { "$ref": "#/definitions/Extensions" }
+      }
+    },
+    "Identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "allOf": [
+        { "not": { "pattern": "^\\s*$" } },
+        { "not": { "pattern": "[\\u0000-\\u001F\\u007F-\\u009F]" } }
+      ],
+      "description": "Opaque, bounded correlation identity; it confers no authority."
+    },
+    "ObservedRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "allOf": [
+        { "not": { "pattern": "^\\s*$" } },
+        { "not": { "pattern": "[\\u0000-\\u001F\\u007F-\\u009F]" } }
+      ],
+      "description": "Observed symbolic HEAD target, or `HEAD` for a detached checkout."
+    },
+    "ObservedObjectId": {
+      "type": "string",
+      "pattern": "^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$",
+      "description": "Full Git object ID in the observed repository's SHA-1 or SHA-256 format."
+    },
+    "Capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "optional", "readiness", "limitations"],
+      "properties": {
+        "required": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "contains": { "const": "observer.events.v1" },
+          "items": { "enum": ["observer.events.v1", "snapshot.digest.sha256"] },
+          "description": "Unknown required capabilities are rejected."
+        },
+        "optional": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "$ref": "#/definitions/CapabilityToken" },
+          "description": "Unknown optional capabilities are ignored."
+        },
+        "readiness": { "$ref": "#/definitions/Readiness" },
+        "limitations": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/definitions/CapabilityToken" },
+          "description": "Stable limitation codes, not fallback authority."
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "properties": {
+              "required": { "contains": { "const": "observer.events.v1" } },
+              "optional": { "contains": { "const": "observer.events.v1" } }
+            },
+            "required": ["required", "optional"]
+          }
+        },
+        {
+          "not": {
+            "properties": {
+              "required": { "contains": { "const": "snapshot.digest.sha256" } },
+              "optional": { "contains": { "const": "snapshot.digest.sha256" } }
+            },
+            "required": ["required", "optional"]
+          }
+        }
+      ]
+    },
+    "CapabilityToken": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "Readiness": {
+      "type": "string",
+      "enum": ["ready", "degraded", "not_ready"]
+    },
+    "ObservationContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["context_id", "worktree"],
+      "properties": {
+        "context_id": { "$ref": "#/definitions/Identifier" },
+        "worktree": { "$ref": "#/definitions/Worktree" }
+      }
+    },
+    "Worktree": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["worktree_id", "view"],
+      "properties": {
+        "worktree_id": { "$ref": "#/definitions/Identifier" },
+        "view": { "$ref": "#/definitions/SnapshotView" }
+      }
+    },
+    "Session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "actor"],
+      "properties": {
+        "session_id": { "$ref": "#/definitions/Identifier" },
+        "actor": { "$ref": "#/definitions/Actor" }
+      }
+    },
+    "Actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor_id", "role"],
+      "properties": {
+        "actor_id": { "$ref": "#/definitions/Identifier" },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "not": { "pattern": "[\\u0000-\\u001F\\u007F-\\u009F]" },
+          "description": "Descriptive only; never an authorization grant."
+        }
+      }
+    },
+    "CallerBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["work_id", "attempt_id"],
+      "properties": {
+        "work_id": { "$ref": "#/definitions/Identifier" },
+        "attempt_id": { "$ref": "#/definitions/Identifier" }
+      },
+      "description": "Optional as a whole; work_id and attempt_id are never independently optional."
+    },
+    "Delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["delivery_id", "attempt"],
+      "properties": {
+        "delivery_id": { "$ref": "#/definitions/Identifier" },
+        "attempt": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "One-based delivery attempt, distinct from event sequence and generation." }
+      }
+    },
+    "ObserverEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "sequence", "generation", "kind", "path_hints", "completeness"],
+      "properties": {
+        "event_id": { "$ref": "#/definitions/Identifier" },
+        "sequence": { "$ref": "#/definitions/Counter" },
+        "generation": { "$ref": "#/definitions/Counter" },
+        "kind": { "$ref": "#/definitions/EventKind" },
+        "path_hints": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "allOf": [
+              { "not": { "pattern": "^/" } },
+              { "not": { "pattern": "\\\\" } },
+              { "not": { "pattern": ":" } },
+              { "not": { "pattern": "(^|/)\\.{1,2}(/|$)" } },
+              { "not": { "pattern": "//|/$" } },
+              { "not": { "pattern": "[\\u0000-\\u001F\\u007F-\\u009F]" } }
+            ]
+          },
+          "description": "Bounded repository-relative hints using `/` separators only; resolve under an already authorized context."
+        },
+        "completeness": { "$ref": "#/definitions/Completeness" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "completeness": { "const": "missing" } }, "required": ["completeness"] },
+          "then": { "properties": { "path_hints": { "maxItems": 0 } } }
+        }
+      ]
+    },
+    "Counter": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Bounded to the largest integer exactly represented by JavaScript and Rust consumers."
+    },
+    "EventKind": {
+      "type": "string",
+      "enum": ["files_changed", "worktree_changed", "reconcile_required"]
+    },
+    "Completeness": {
+      "type": "string",
+      "enum": ["complete", "hints_only", "truncated", "missing"]
+    },
+    "Snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generation", "state"],
+      "properties": {
+        "generation": { "$ref": "#/definitions/Counter" },
+        "state": { "$ref": "#/definitions/SnapshotState" },
+        "head_ref": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/ObservedRef" }] },
+        "head_oid": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/ObservedObjectId" }] },
+        "index_oid": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/ObservedObjectId" }] },
+        "digest": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+          ],
+          "description": "SHA-256 of exactly the raw byte range described by read_scope."
+        },
+        "read_scope": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/ReadScope" }],
+          "description": "Exact selected-view byte range covered by digest."
+        },
+        "unavailable_reason": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/CapabilityToken" }],
+          "description": "Stable missing/stale reason code."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "available" } }, "required": ["state"] },
+          "then": {
+            "required": ["head_ref", "head_oid", "index_oid", "digest", "read_scope"],
+            "properties": {
+              "head_ref": { "$ref": "#/definitions/ObservedRef" },
+              "head_oid": { "$ref": "#/definitions/ObservedObjectId" },
+              "index_oid": { "$ref": "#/definitions/ObservedObjectId" },
+              "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+              "read_scope": { "$ref": "#/definitions/ReadScope" },
+              "unavailable_reason": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "state": { "enum": ["missing", "stale"] } }, "required": ["state"] },
+          "then": {
+            "required": ["unavailable_reason"],
+            "properties": {
+              "head_ref": { "type": "null" },
+              "head_oid": { "type": "null" },
+              "index_oid": { "type": "null" },
+              "digest": { "type": "null" },
+              "read_scope": { "type": "null" },
+              "unavailable_reason": { "$ref": "#/definitions/CapabilityToken" }
+            }
+          }
+        }
+      ]
+    },
+    "ReadScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "paths", "completeness"],
+      "properties": {
+        "kind": { "$ref": "#/definitions/ReadScopeKind" },
+        "paths": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "allOf": [
+              { "not": { "pattern": "^/" } },
+              { "not": { "pattern": "\\\\" } },
+              { "not": { "pattern": ":" } },
+              { "not": { "pattern": "(^|/)\\.{1,2}(/|$)" } },
+              { "not": { "pattern": "//|/$" } },
+              { "not": { "pattern": "[\\u0000-\\u001F\\u007F-\\u009F]" } }
+            ]
+          }
+        },
+        "completeness": { "$ref": "#/definitions/ReadScopeCompleteness" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "whole_view" } }, "required": ["kind"] },
+          "then": {
+            "properties": {
+              "paths": { "maxItems": 0 },
+              "completeness": { "const": "complete" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "path_set" } }, "required": ["kind"] },
+          "then": { "properties": { "paths": { "minItems": 1 } } }
+        }
+      ]
+    },
+    "ReadScopeKind": {
+      "type": "string",
+      "enum": ["whole_view", "path_set"]
+    },
+    "ReadScopeCompleteness": {
+      "type": "string",
+      "enum": ["complete", "partial"]
+    },
+    "SnapshotView": {
+      "type": "string",
+      "enum": ["head", "index", "worktree"]
+    },
+    "SnapshotState": {
+      "type": "string",
+      "enum": ["available", "missing", "stale"]
+    },
+    "AckStatus": {
+      "type": "string",
+      "enum": ["received", "duplicate", "rejected", "reconcile_required"],
+      "description": "Delivery disposition only; code execution and handoff success are not representable."
+    },
+    "Extensions": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+      "additionalProperties": {},
+      "description": "Optional additions are ignored by v1 consumers."
+    }
+  }
+}
