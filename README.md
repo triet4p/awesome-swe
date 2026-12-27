@@ -53,6 +53,7 @@ intent.
 | Derive a seam draft (a draft, never an approval) | `scope seam derive` |
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; never gates | `audit` |
+| Reconcile bounded observer events against a fresh Git snapshot | `observer batch` |
 | Freeze a receipt or verify one later | `receipt capture` / `receipt verify` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle; report drift against its marker | `skills install` / `skills status` |
