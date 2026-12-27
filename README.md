@@ -55,6 +55,7 @@ intent.
 | Report metrics only; never gates | `audit` |
 | Reconcile bounded observer events against a fresh Git snapshot | `observer batch` |
 | Passively batch OMP tool results; attach caller work/attempt only when exact runtime identities are observed | [Opt-in OMP extension](integrations/omp/README.md) |
+| Capture commit-time Git metadata and reconcile at an explicit caller-owned boundary | [Opt-in Git post-commit signal](integrations/git/README.md) |
 | Freeze a receipt or verify one later | `receipt capture` / `receipt verify` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle; report drift against its marker | `skills install` / `skills status` |
@@ -87,6 +88,7 @@ sandbox; do not use it to execute untrusted plugins or gates.
 - [Development](docs/development.md) — prerequisites, build, internal tooling, CI gate, layout detail.
 - [CLI reference](docs/cli.md) — generated command index, flags, and exit codes.
 - [Opt-in OMP observer](integrations/omp/README.md) — explicit load, trusted binary/root configuration, passive event semantics, and capability gaps.
+- [Opt-in Git post-commit signal](integrations/git/README.md) — caller-owned hook setup, immutable commit-time OIDs, and read-only reconciliation boundaries.
 - [Rules reference](docs/rules.md) — generated rule catalog.
 - [CHANGELOG](CHANGELOG.md) — release history and upgrade notes.
 - [Sprint plan](https://github.com/triet4p/awesome-swe/blob/main/docs/plan/R9.S1.md) — current packaging plan (not in the release zip).

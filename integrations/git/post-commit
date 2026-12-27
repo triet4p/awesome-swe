@@ -1,0 +1,55 @@
+#!/bin/sh
+
+# Optional, fixture-owned post-commit signal. The hook records metadata only;
+# consumers reconcile through the read-only observer at their normal boundary.
+signal_path=${AW_SWE_GIT_SIGNAL_PATH-}
+[ -n "$signal_path" ] || exit 0
+
+head_oid=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || head_oid=
+case "$head_oid" in
+  *[!0123456789abcdef]*|'') head_oid=unknown ;;
+esac
+
+head_ref=$(git rev-parse --symbolic-full-name HEAD 2>/dev/null) || head_ref=
+[ -n "$head_ref" ] || head_ref=unknown
+
+repository_path=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || repository_path=
+worktree_path=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null) || worktree_path=
+
+fingerprint_path() {
+  path=$1
+  [ -n "$path" ] || { printf 'unknown'; return; }
+  object_id=$(printf '%s' "$path" | git hash-object --stdin 2>/dev/null) || object_id=
+  case "$object_id" in
+    *[!0123456789abcdef]*|'') printf 'unknown' ;;
+    *)
+      case ${#object_id} in
+        40) printf 'sha1:%s' "$object_id" ;;
+        64) printf 'sha256:%s' "$object_id" ;;
+        *) printf 'unknown' ;;
+      esac
+      ;;
+  esac
+}
+
+escape_json_string() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+repository_fingerprint=$(fingerprint_path "$repository_path")
+worktree_fingerprint=$(fingerprint_path "$worktree_path")
+head_ref_json=$(escape_json_string "$head_ref" 2>/dev/null) || head_ref_json=unknown
+[ -n "$head_ref_json" ] || head_ref_json=unknown
+
+completeness=hints_only
+if [ "$head_oid" = unknown ] || [ "$head_ref" = unknown ] || \
+  [ "$repository_fingerprint" = unknown ] || [ "$worktree_fingerprint" = unknown ]; then
+  completeness=missing
+fi
+
+{
+  printf '{"protocol":"aw-swe-git-signal/1","signal":"post_commit","signal_source":"git_post_commit","repository_fingerprint":"%s","worktree_fingerprint":"%s","head_ref":"%s","head_oid":"%s","hint":"reconcile_required","completeness":"%s"}\n' \
+    "$repository_fingerprint" "$worktree_fingerprint" "$head_ref_json" "$head_oid" "$completeness" >> "$signal_path"
+} 2>/dev/null || :
+
+exit 0
