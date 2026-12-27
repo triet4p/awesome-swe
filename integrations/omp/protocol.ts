@@ -30,6 +30,22 @@ export interface ObservationEnvelope {
     session_id: string;
     actor: { actor_id: string; role: "main" | "sub" };
   };
+  caller_binding?: { work_id: string; attempt_id: string };
+  extensions?: {
+    omp?: {
+      actor_name: string;
+      depth: number;
+      parent_agent_id?: string;
+    };
+    caller?: {
+      record_id: string;
+      binding_id: string;
+      revision: number;
+      boundary_id: string;
+      scope_ref?: string;
+      candidate_ref?: string;
+    };
+  };
   delivery: { delivery_id: string; attempt: 1 };
   event: {
     event_id: string;

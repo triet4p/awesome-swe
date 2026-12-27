@@ -54,7 +54,7 @@ intent.
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; never gates | `audit` |
 | Reconcile bounded observer events against a fresh Git snapshot | `observer batch` |
-| Passively batch OMP tool results to the observer | [Opt-in OMP extension](integrations/omp/README.md) |
+| Passively batch OMP tool results; attach caller work/attempt only when exact runtime identities are observed | [Opt-in OMP extension](integrations/omp/README.md) |
 | Freeze a receipt or verify one later | `receipt capture` / `receipt verify` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle; report drift against its marker | `skills install` / `skills status` |

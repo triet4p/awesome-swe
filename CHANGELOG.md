@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Added optional OMP caller binding only when a trusted caller source independently proves exact caller and target runtime identities; caller-context handoffs also require a matching assignment consumed in an earlier source read, and spawn/agent lifecycle events never imply handoff.
 - Added an explicitly loaded OMP observer extension that batches filtered tool-result metadata to a caller-selected `aw-swe observer batch` binary and root; missing identity, snapshot, or wait capability stays unknown.
 - Added a read-only `aw-swe observer batch --root <trusted-root>` endpoint that flushes bounded observer events against fresh Git views and reports unknown cross-run history instead of replaying completion.
 - Added the opt-in `cargo xtask release-package --reference` command for a separately named, checksummed baseline ZIP; it does not publish the package or include the stable installer.

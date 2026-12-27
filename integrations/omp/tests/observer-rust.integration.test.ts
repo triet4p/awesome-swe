@@ -29,7 +29,23 @@ describe("OMP to Rust observer protocol", () => {
       },
       session: {
         session_id: "pilot-session-1",
-        actor: { actor_id: "main-agent", role: "main" },
+        actor: { actor_id: "worker-a", role: "sub" },
+      },
+      caller_binding: { work_id: "work-1", attempt_id: "attempt-1" },
+      extensions: {
+        omp: {
+          actor_name: "task",
+          depth: 1,
+          parent_agent_id: "main-agent",
+        },
+        caller: {
+          record_id: "caller-record-1",
+          binding_id: "binding-1",
+          revision: 1,
+          boundary_id: "pilot-fixture",
+          scope_ref: "scope-ref-1",
+          candidate_ref: "candidate-ref-1",
+        },
       },
       delivery: { delivery_id: "pilot-delivery-1", attempt: 1 },
       event: {

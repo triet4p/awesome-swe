@@ -39,24 +39,39 @@ messages, file contents, paths, or secrets.
 
 The factory uses OMP's `session_start`, `session_switch`, `turn_start`,
 `turn_end`, `tool_call`, `tool_execution_start`, `tool_execution_end`,
-`session_stop`, and `session_shutdown` events. A pre-execution `tool_call`
-remains intent only. A post-execution `tool_execution_end` is the observed
-result signal; no `result` or `args` content is read. Signals are batched at
-turn/session boundaries and passed as bounded JSONL to one trusted binary
-invocation per batch (plus an empty startup probe), never one process per tool
-event.
+`before_subagent_spawn`, `session_stop`, and `session_shutdown` events. A
+pre-execution `tool_call` and `before_subagent_spawn` are intent only. A
+post-execution `tool_execution_end` is the observed result signal; no `result`
+or `args` content is read. Signals are batched at turn/session boundaries and
+passed as bounded JSONL to one trusted binary invocation per batch (plus an
+empty startup probe), never one process per tool event.
 
-OMP does not provide the observer contract's Git snapshot or caller assignment
-binding here. Envelopes omit `caller_binding`, contain no path hints, and mark
-producer snapshot state missing. The Rust endpoint freshly reconciles the
-externally configured root. Wait state is not reported by this OMP adapter or
-the current batch response; an intent with no matching completion remains
-unknown and requests reconciliation. `agent_end` is not treated as terminal.
-`session_stop` handlers return nothing, so they do not veto or continue the
-session. Missing identity, engine, hook, or generation capability is reported
-incomplete rather than filled with a synthetic identity.
+By default there is no caller source, so envelopes omit `caller_binding`, contain
+no path hints, and mark the producer snapshot missing. A separately trusted
+extension may pass an explicit `CallerRecordSource` to
+`registerOmpObserver(api, { callerSource })`. The source supplies structured
+assignment and handoff records plus runtime identity observations obtained
+through its trusted channel, separately from the records themselves. The adapter consumes records only in an exact observed caller or target runtime,
+when both full caller and target identities are present in those trusted
+observations and the target's observed parent matches the caller. A record's
+claimed peer identity alone is insufficient; missing proof remains
+unknown/degraded. In caller context, a handoff is applied only after a matching
+active assignment was consumed in an earlier source read; the status separates
+observed context identity from target identity. The source does not obtain
+assignment from project settings,
+`before_subagent_spawn`, prompt text, `agent_end`, or `session_stop`.
+Duplicate records are idempotent; a replaced revision makes its late handoff
+stale; a handoff arriving before its assignment is held until the matching
+assignment arrives. Missing, ambiguous, malformed, or unavailable source data
+stays unknown/degraded. The Rust endpoint freshly reconciles the externally
+configured root. Wait state is not reported by this adapter or the current batch
+response; an intent with no matching completion remains unknown and requests
+reconciliation. `session_stop` handlers return nothing, so they do not veto or
+continue the session. Missing engine, hook, identity, or generation capability
+is reported incomplete rather than filled with a synthetic identity.
 
-The TypeScript side contains no Git plumbing, reducer, verification, assignment,
-message, spawn, staging, or workflow-control logic. The adapter is observational
-and can add status logging and bounded process latency, but it does not change
-tool behavior.
+The TypeScript side contains no Git plumbing, verifier, plugin runner, assignment
+creation, message, spawn, staging, or workflow-control logic. It only correlates
+records supplied by a trusted caller. The adapter is observational and can add
+status logging and bounded process latency, but it does not change tool
+behavior.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import type { CallerAssignmentRecord, CallerRecordSource } from "../correlation";
 import {
   type OmpContext,
   type OmpEventName,
@@ -13,10 +14,13 @@ const context: OmpContext = {
 };
 const testRoot = new URL("./", import.meta.url).pathname;
 
-function harness(environment: Record<string, string | undefined> = {
-  AW_SWE_OBSERVER_BINARY: `${testRoot}aw-swe-test`,
-  AW_SWE_OBSERVER_ROOT: testRoot,
-}) {
+function harness(
+  environment: Record<string, string | undefined> = {
+    AW_SWE_OBSERVER_BINARY: `${testRoot}aw-swe-test`,
+    AW_SWE_OBSERVER_ROOT: testRoot,
+  },
+  callerSource?: CallerRecordSource,
+) {
   const handlers = new Map<
     OmpEventName,
     (event: unknown, context: OmpContext) => void
@@ -27,6 +31,7 @@ function harness(environment: Record<string, string | undefined> = {
     { on: (event, handler) => handlers.set(event, handler) },
     {
       environment,
+      callerSource,
       rootId: async () => "wt-test-fingerprint",
       sendBatch: async (envelopes) => {
         batches.push([...envelopes]);
@@ -146,7 +151,17 @@ describe("OMP observer adapter", () => {
       .toHaveLength(3);
     expect(handlers.has("session_stop")).toBe(true);
     expect(handlers.has("agent_end" as OmpEventName)).toBe(false);
-    expect(handlers.has("before_subagent_spawn" as OmpEventName)).toBe(false);
+    expect(handlers.has("before_subagent_spawn")).toBe(true);
+    fire(handlers, "before_subagent_spawn", {
+      type: "before_subagent_spawn",
+      spawnKey: "spawn-intent-only",
+    });
+    expect(reports.some((record) =>
+      record.status === "spawn_intent_observed" &&
+      record.outcome === "unknown" &&
+      record.reason === "spawn_intent_only" &&
+      record.spawn_key_present
+    )).toBe(true);
     fire(handlers, "session_stop", { type: "session_stop" });
     expect(reports.some((record) => record.status === "session_stop_observed"))
       .toBe(true);
@@ -266,5 +281,230 @@ describe("OMP observer adapter", () => {
     expect(JSON.stringify({ batches, reports })).not.toContain(
       "PRIVATE_ERROR_DETAIL",
     );
+  });
+
+  it("emits caller binding only for an exact observed worker identity", async () => {
+    const caller = {
+      sessionId: "main-session",
+      actorId: "main-agent",
+      actorKind: "main" as const,
+      actorName: "main",
+      depth: 0,
+    };
+    const worker: OmpContext = {
+      agent: {
+        id: "worker-a",
+        kind: "sub",
+        name: "task",
+        depth: 1,
+        parentId: caller.actorId,
+      },
+      sessionManager: { getSessionId: () => "worker-session" },
+    };
+    const assignment: CallerAssignmentRecord = {
+      type: "assignment",
+      recordId: "caller-record-1",
+      sequence: 1,
+      bindingId: "binding-1",
+      revision: 1,
+      workId: "work-1",
+      attemptId: "attempt-1",
+      caller,
+      actor: {
+        sessionId: "worker-session",
+        actorId: "worker-a",
+        actorKind: "sub",
+        actorName: "task",
+        depth: 1,
+        parentId: caller.actorId,
+      },
+      boundaryId: "fixture-boundary",
+      scopeRef: "scope-ref-1",
+      candidateRef: "candidate-ref-1",
+    };
+    let callerProofAvailable = false;
+    const callerSource: CallerRecordSource = {
+      readFor: (actor) => ({
+        records: actor.sessionId === "worker-session" ? [assignment] : [],
+        observedIdentities: callerProofAvailable
+          ? [caller, assignment.actor]
+          : [assignment.actor],
+      }),
+    };
+    const { handlers, reports, batches, handle } = harness(undefined, callerSource);
+
+    fire(handlers, "session_start", { type: "session_start" }, worker);
+    expect(reports).toContainEqual(expect.objectContaining({
+      status: "capability_incomplete",
+      reason: "caller_unverified_identity",
+      caller_disposition: "unverified_identity",
+      session_id: "worker-session",
+      actor_id: "worker-a",
+    }));
+
+    fire(handlers, "turn_start", { turnIndex: 2 }, worker);
+    fire(handlers, "tool_call", {
+      toolCallId: "unbound-edit",
+      toolName: "edit",
+      input: { content: "PRIVATE_BINDING_MARKER" },
+    }, worker);
+    fire(handlers, "tool_execution_end", {
+      toolCallId: "unbound-edit",
+      toolName: "edit",
+      isError: false,
+      result: { content: "PRIVATE_BINDING_MARKER" },
+    }, worker);
+    fire(handlers, "turn_end", { turnIndex: 2 }, worker);
+    await handle.whenIdle();
+
+    expect(batches[1][0].caller_binding).toBeUndefined();
+    expect(reports).toContainEqual(expect.objectContaining({
+      status: "batch_result",
+      outcome: "ok",
+      session_id: "worker-session",
+      actor_id: "worker-a",
+      event_count: 1,
+      caller_bound_event_count: 0,
+      conflict_count: 0,
+    }));
+
+    callerProofAvailable = true;
+    fire(handlers, "turn_start", { turnIndex: 3 }, worker);
+    fire(handlers, "tool_call", {
+      toolCallId: "bound-edit",
+      toolName: "edit",
+      input: { content: "PRIVATE_BINDING_MARKER" },
+    }, worker);
+    fire(handlers, "tool_execution_end", {
+      toolCallId: "bound-edit",
+      toolName: "edit",
+      isError: false,
+      result: { content: "PRIVATE_BINDING_MARKER" },
+    }, worker);
+    fire(handlers, "turn_end", { turnIndex: 3 }, worker);
+    await handle.whenIdle();
+
+    expect(batches[2][0].caller_binding).toEqual({
+      work_id: "work-1",
+      attempt_id: "attempt-1",
+    });
+    expect(reports).toContainEqual(expect.objectContaining({
+      status: "caller_record",
+      session_id: "worker-session",
+      actor_id: "worker-a",
+      caller_event: "assignment",
+      caller_disposition: "applied",
+      work_id: "work-1",
+      attempt_id: "attempt-1",
+    }));
+    expect(reports).toContainEqual(expect.objectContaining({
+      status: "batch_result",
+      outcome: "ok",
+      session_id: "worker-session",
+      actor_id: "worker-a",
+      event_count: 1,
+      caller_bound_event_count: 1,
+      conflict_count: 0,
+    }));
+    expect(batches[2][0].extensions).toEqual({
+      omp: {
+        actor_name: "task",
+        depth: 1,
+        parent_agent_id: "main-agent",
+      },
+      caller: {
+        record_id: "caller-record-1",
+        binding_id: "binding-1",
+        revision: 1,
+        boundary_id: "fixture-boundary",
+        scope_ref: "scope-ref-1",
+        candidate_ref: "candidate-ref-1",
+      },
+    });
+    expect(JSON.stringify(batches)).not.toContain("PRIVATE_BINDING_MARKER");
+  });
+
+  it("applies caller-context handoff only after an earlier assignment read", async () => {
+    const caller: RuntimeActorIdentity = {
+      sessionId: "session-123",
+      actorId: "main-agent",
+      actorKind: "main",
+      actorName: "main",
+      depth: 0,
+    };
+    const target: RuntimeActorIdentity = {
+      sessionId: "worker-session",
+      actorId: "worker-a",
+      actorKind: "sub",
+      actorName: "task",
+      depth: 1,
+      parentId: caller.actorId,
+    };
+    const assigned: CallerAssignmentRecord = {
+      type: "assignment",
+      recordId: "caller-assignment",
+      sequence: 1,
+      bindingId: "caller-binding",
+      revision: 1,
+      workId: "work-1",
+      attemptId: "attempt-1",
+      caller,
+      actor: target,
+      boundaryId: "fixture-boundary",
+    };
+    const terminal = {
+      ...assigned,
+      type: "handoff" as const,
+      recordId: "caller-handoff",
+      sequence: 2,
+    };
+    let records: CallerBindingRecord[] = [assigned];
+    const callerSource: CallerRecordSource = {
+      readFor: () => ({
+        records,
+        observedIdentities: [caller, target],
+      }),
+    };
+    const mainContext: OmpContext = {
+      agent: {
+        id: caller.actorId,
+        kind: caller.actorKind,
+        name: caller.actorName,
+        depth: caller.depth,
+      },
+      sessionManager: { getSessionId: () => caller.sessionId },
+    };
+    const { handlers, reports, handle } = harness(undefined, callerSource);
+
+    fire(handlers, "session_start", { type: "session_start" }, mainContext);
+    expect(reports).toContainEqual(expect.objectContaining({
+      status: "caller_record",
+      caller_event: "assignment",
+      caller_disposition: "applied",
+      session_id: caller.sessionId,
+      actor_id: caller.actorId,
+      target_session_id: target.sessionId,
+      target_actor_id: target.actorId,
+    }));
+    fire(handlers, "tool_call", {
+      toolCallId: "handoff-write",
+      toolName: "bash",
+    }, mainContext);
+    records = [assigned, terminal];
+    fire(handlers, "tool_execution_end", {
+      toolCallId: "handoff-write",
+      toolName: "bash",
+      isError: false,
+    }, mainContext);
+    expect(reports).toContainEqual(expect.objectContaining({
+      status: "caller_record",
+      caller_event: "handoff",
+      caller_disposition: "applied",
+      session_id: caller.sessionId,
+      actor_id: caller.actorId,
+      target_session_id: target.sessionId,
+      target_actor_id: target.actorId,
+    }));
+    await handle.whenIdle();
   });
 });
