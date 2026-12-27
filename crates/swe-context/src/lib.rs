@@ -9,4 +9,6 @@ pub mod inventory;
 pub mod python;
 pub mod rust_imports;
 pub mod scope_diff;
+pub mod snapshot;
+pub(crate) mod snapshot_git;
 pub mod worktree;
