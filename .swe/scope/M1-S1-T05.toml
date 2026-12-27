@@ -10,6 +10,8 @@ allow = [
     "crates/swe-context/**",
     "fixtures/**",
     "docs/cli.md",
+    "README.md",
+    "CHANGELOG.md",
     ".swe/scope/M1-S1-T05.toml",
 ]
 forbid = [
