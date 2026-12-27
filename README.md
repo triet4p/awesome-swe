@@ -54,7 +54,7 @@ intent.
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; never gates | `audit` |
 | Reconcile bounded observer events against a fresh Git snapshot | `observer batch` |
-| Passively batch OMP tool results; attach caller work/attempt only when exact runtime identities are observed | [Opt-in OMP extension](integrations/omp/README.md) |
+| Passively batch OMP tool results; attach caller work/attempt only when exact runtime identities are observed | [Opt-in OMP extension and alpha.2 package guide](integrations/omp/README.md) |
 | Capture commit-time Git metadata and reconcile at an explicit caller-owned boundary | [Opt-in Git post-commit signal](integrations/git/README.md) |
 | Freeze a receipt or verify one later | `receipt capture` / `receipt verify` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
@@ -80,6 +80,14 @@ be outside the checkout. The ledger records each command, exit, fixture
 refs, and policy source. Plugin and gate cases use trusted local fixtures
 with process-scoped environment allowlists. This is not an OS network
 sandbox; do not use it to execute untrusted plugins or gates.
+
+## Opt-in OMP observer (alpha.2)
+
+The separate Windows x64 pilot route is `cargo xtask release-package --omp-reference`.
+It builds the source-built `2.0.0-alpha.2` package without publishing it or
+changing stable installation. Verify its archive digest and manifest before
+loading the explicitly selected OMP extension; see the
+[package and trust guide](integrations/omp/README.md).
 
 ## Doc map
 

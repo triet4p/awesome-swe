@@ -1,77 +1,254 @@
 # Opt-in OMP observer
 
-This directory contains a passive OMP extension reference for the read-only
-`aw-swe observer batch` endpoint. It is not installed automatically, does not
-read project settings as authority, and does not change OMP hooks or CI.
+This is a passive OMP extension for the read-only `aw-swe observer batch`
+endpoint. It is not installed automatically, does not read project settings as
+authority, and does not change OMP hooks, Git configuration, CI, or stable
+installation.
 
-## Configure and load explicitly
+## Package and version boundary
 
-The caller/profile must provide absolute paths from outside the candidate
-repository:
+`cargo xtask release-package --omp-reference` builds a separate
+`aw-swe-reference-2.0.0-alpha.2-windows-x64.zip` on Windows x64. The package
+is source-built and its manifest records the actual `aw-swe --version` output
+(currently `1.0.4`); `2.0.0-alpha.2` is the package version, not the CLI version.
+It is not a released binary and the command does not publish anything. The
+payload explicitly includes the reference baseline inputs, root README and
+CHANGELOG, both `integrations/omp/` and `integrations/git/` trees, and their
+fixtures/tests. It excludes `install.ps1`, `target/`, and `.tmp/`. The stable
+`release-package` and M0 `release-package --reference` routes remain separate.
 
-- `AW_SWE_OBSERVER_BINARY` — the trusted `aw-swe` executable.
-- `AW_SWE_OBSERVER_ROOT` — the trusted root that the Rust observer may inspect.
+The extension is TypeScript loaded directly by the OMP installation selected by
+the caller; the package does not install OMP or claim a supported OMP version.
+Use the OMP version actually present on the pilot host and record it with any
+runtime evidence.
 
-The extension never falls back to `ctx.cwd`, a repo file, project `.omp`
-configuration, or `PATH` to select either value. `PATH` is inherited only by the
-child process so the Rust observer can locate Git. Use one trusted root for a
-session; restart with a new externally selected root when changing worktrees.
+## Build and verify before loading
 
-Load the file only when explicitly opted in:
+Build only from a clean tracked Windows x64 checkout and use a dedicated
+pilot-owned output directory. Alpha.2 stages only Git-tracked source files;
+untracked and ignored files under the payload paths are excluded from the
+manifest and ZIP. The route has no `--allow-dirty` option, refuses an output
+directory already containing `install.ps1` without removing it, and does not
+publish the result:
 
 ```powershell
-$Profile = Join-Path $PWD '.tmp\omp-observer-profile'
-New-Item -ItemType Directory -Force $Profile | Out-Null
-$env:PI_CODING_AGENT_DIR = $Profile
-$env:AW_SWE_OBSERVER_BINARY = (Resolve-Path .\target\debug\aw-swe.exe).Path
-$env:AW_SWE_OBSERVER_ROOT = (Resolve-Path .\.tmp\omp-observer-fixture).Path
-omp --no-session --no-rules --no-context-files --no-skills --no-extensions `
-  --extension (Resolve-Path .\integrations\omp\index.ts).Path
+$Output = Join-Path '.tmp' ("omp-alpha2-package-" + [guid]::NewGuid().ToString('N'))
+cargo xtask release-package --omp-reference --output $Output
+$PackageDir = (Resolve-Path $Output).Path
+$Archive = Join-Path $PackageDir 'aw-swe-reference-2.0.0-alpha.2-windows-x64.zip'
 ```
 
-This example uses an isolated OMP data directory and avoids saving a session.
-Omit `--extension` to disable the adapter; clear the three process environment
-variables after the pilot. The extension writes only filtered status metadata to
-stderr; it does not emit tool arguments, command output, prompts, transcript
-messages, file contents, paths, or secrets.
+The builder prints the ZIP SHA-256. Record that digest through a trusted
+channel separate from the ZIP and sidecar. Before extraction, compare the
+actual archive hash with both that recorded value and the adjacent sidecar:
 
-## Observed behavior and limits
+```powershell
+$Sidecar = (Get-Content -Raw ($Archive + '.sha256')).Trim()
+if ($Sidecar -match '^(?<hash>[0-9a-fA-F]{64})  (?<name>[^\r\n]+)$') {
+  $SidecarName = $Matches['name']
+  $SidecarHash = $Matches['hash'].ToLowerInvariant()
+} else {
+  throw 'invalid package checksum sidecar'
+}
+$Actual = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
+$Expected = (Read-Host 'Enter the SHA-256 recorded from the trusted package builder').Trim().ToLowerInvariant()
+if ($SidecarName -ne (Split-Path -Leaf $Archive) -or $Actual -ne $SidecarHash -or $Actual -ne $Expected) {
+  throw 'package digest or filename does not match the trusted record'
+}
+```
 
-The factory uses OMP's `session_start`, `session_switch`, `turn_start`,
-`turn_end`, `tool_call`, `tool_execution_start`, `tool_execution_end`,
-`before_subagent_spawn`, `session_stop`, and `session_shutdown` events. A
-pre-execution `tool_call` and `before_subagent_spawn` are intent only. A
-post-execution `tool_execution_end` is the observed result signal; no `result`
-or `args` content is read. Signals are batched at turn/session boundaries and
-passed as bounded JSONL to one trusted binary invocation per batch (plus an
-empty startup probe), never one process per tool event.
+A sidecar shipped beside an archive is not an independent trust anchor by
+itself. If the digest came from the same untrusted download, stop. After the
+archive hash matches, confirm there is no installer asset in the ZIP, extract
+to a pilot-owned directory, validate every manifest component, then run the
+binary version check:
 
-By default there is no caller source, so envelopes omit `caller_binding`, contain
-no path hints, and mark the producer snapshot missing. A separately trusted
-extension may pass an explicit `CallerRecordSource` to
-`registerOmpObserver(api, { callerSource })`. The source supplies structured
-assignment and handoff records plus runtime identity observations obtained
-through its trusted channel, separately from the records themselves. The adapter consumes records only in an exact observed caller or target runtime,
-when both full caller and target identities are present in those trusted
-observations and the target's observed parent matches the caller. A record's
-claimed peer identity alone is insufficient; missing proof remains
-unknown/degraded. In caller context, a handoff is applied only after a matching
-active assignment was consumed in an earlier source read; the status separates
-observed context identity from target identity. The source does not obtain
-assignment from project settings,
-`before_subagent_spawn`, prompt text, `agent_end`, or `session_stop`.
-Duplicate records are idempotent; a replaced revision makes its late handoff
-stale; a handoff arriving before its assignment is held until the matching
-assignment arrives. Missing, ambiguous, malformed, or unavailable source data
-stays unknown/degraded. The Rust endpoint freshly reconciles the externally
-configured root. Wait state is not reported by this adapter or the current batch
-response; an intent with no matching completion remains unknown and requests
-reconciliation. `session_stop` handlers return nothing, so they do not veto or
-continue the session. Missing engine, hook, identity, or generation capability
-is reported incomplete rather than filled with a synthetic identity.
+```powershell
+Add-Type -AssemblyName 'System.IO.Compression.FileSystem'
+$Zip = [System.IO.Compression.ZipFile]::OpenRead($Archive)
+try {
+  if ($Zip.Entries.FullName -contains 'install.ps1') { throw 'unexpected installer in pilot ZIP' }
+} finally { $Zip.Dispose() }
 
-The TypeScript side contains no Git plumbing, verifier, plugin runner, assignment
-creation, message, spawn, staging, or workflow-control logic. It only correlates
-records supplied by a trusted caller. The adapter is observational and can add
-status logging and bounded process latency, but it does not change tool
-behavior.
+$Extract = Join-Path $PackageDir 'extracted'
+[System.IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Extract)
+$Manifest = Get-Content -Raw (Join-Path $Extract 'reference-manifest.json') | ConvertFrom-Json
+$Inventory = Get-Content -Raw (Join-Path $Extract 'inventory.json') | ConvertFrom-Json
+if ($Manifest.package_version -ne '2.0.0-alpha.2' -or
+    $Manifest.binary_provenance -ne 'source-built' -or
+    $Manifest.binary_is_released_asset -ne $false -or
+    $Manifest.inventory_sha256 -ne $Inventory.digest -or
+    $Manifest.components.Count -ne $Inventory.files.Count) {
+  throw 'unexpected pilot package manifest'
+}
+for ($Index = 0; $Index -lt $Manifest.components.Count; $Index++) {
+  $Component = $Manifest.components[$Index]
+  $Listed = $Inventory.files[$Index]
+  if ($Component.path -ne $Listed.path -or $Component.sha256 -ne $Listed.sha256 -or
+      $Component.bytes -ne $Listed.bytes) { throw 'manifest and inventory differ' }
+  $Path = Join-Path $Extract ($Component.path.Replace('/', '\'))
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "missing payload: $($Component.path)" }
+  $Hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($Hash -ne $Component.sha256 -or (Get-Item -LiteralPath $Path).Length -ne $Component.bytes) {
+    throw "payload digest mismatch: $($Component.path)"
+  }
+}
+$Binary = Join-Path $Extract 'aw-swe.exe'
+if ((& $Binary --version).Trim() -ne "aw-swe $($Manifest.binary_version)") {
+  throw 'binary version does not match the manifest'
+}
+```
+
+The archive SHA-256 binds the complete ZIP, including its two metadata files.
+`inventory.json` and `reference-manifest.json` list/hash the payload components
+(including the executable, OMP adapter, Git hook/consumer, docs, and fixtures);
+they do not hash themselves. Do not load the extension until the archive,
+manifest, inventory, and binary version checks succeed.
+
+## Select trusted paths and load explicitly
+
+Use absolute paths selected in the caller's PowerShell process. The binary and
+observer root are never inferred from `PATH`, `ctx.cwd`, project `.omp`
+settings, or candidate files. Choose the observer root yourself and use one
+trusted root for a session; restart OMP with a new externally selected root
+when changing worktrees. OMP's profile and caller source root must be separate
+pilot-owned paths. The source root must not be inside, or an ancestor of, the
+observed repository root.
+
+```powershell
+$PilotHome = Join-Path $env:LOCALAPPDATA ("aw-swe\omp-alpha2-pilot-" + [guid]::NewGuid().ToString('N'))
+$Profile = Join-Path $PilotHome 'omp-profile'
+$CallerRoot = Join-Path $PilotHome 'trusted-caller'
+New-Item -ItemType Directory -Force -Path $Profile, $CallerRoot | Out-Null
+# Run setup and cleanup in this same PowerShell process.
+$PilotEnvironmentNames = @(
+  'PI_CODING_AGENT_DIR',
+  'AW_SWE_OBSERVER_BINARY',
+  'AW_SWE_OBSERVER_ROOT',
+  'AW_SWE_OBSERVER_CALLER_ROOT'
+)
+$PilotEnvironmentBefore = @{}
+foreach ($Name in $PilotEnvironmentNames) {
+  $PilotEnvironmentBefore[$Name] = [System.Environment]::GetEnvironmentVariable($Name, 'Process')
+}
+$env:PI_CODING_AGENT_DIR = $Profile
+$env:AW_SWE_OBSERVER_BINARY = (Resolve-Path (Join-Path $Extract 'aw-swe.exe')).Path
+$env:AW_SWE_OBSERVER_ROOT = (Resolve-Path .).Path
+$env:AW_SWE_OBSERVER_CALLER_ROOT = (Resolve-Path $CallerRoot).Path
+omp --no-session --no-rules --no-context-files --no-skills --no-extensions `
+  --extension (Resolve-Path (Join-Path $Extract 'integrations/omp/examples/trusted-file-caller.ts')).Path
+```
+
+The example entrypoint uses the packaged `CallerRecordSource` implementation.
+For a passive observer without caller binding, load
+`integrations/omp/index.ts` instead; with no source it reports caller binding as
+unavailable rather than inventing an assignment.
+
+The example source reads caller-owned `caller-records.jsonl` and its own
+`runtime-identities.jsonl` ledger from the selected source root. It writes
+identity rows only from OMP `session_started` / `session_switched` status
+observed through the extension. It accepts a strict metadata allowlist,
+rejects an overlapping repository/source root, limits each JSONL file to 1 MiB
+and 256 records, and fails closed on malformed data or symlinked input files.
+It does not create assignments or infer caller authority from project files,
+spawn intent, prompts, tool arguments/results, `agent_end`, or stop events.
+
+Focused source-path regression checks can be run from the repository root:
+
+```powershell
+bun test integrations/omp/tests/file-caller-source.test.ts
+cargo test -p xtask omp_reference_package
+```
+
+These exercise observed-identity binding, rejection of candidate-root authority,
+the alpha.2 archive inventory, and its manifest/sidecar without building or
+publishing a release asset.
+
+A caller-owned mechanism must write assignment/handoff records to
+`caller-records.jsonl`; this package does not include a CAS adapter or fabricate
+those records. Each record must use the exact caller and target identities
+observed by the loaded OMP extension, with the target's observed parent equal
+to the caller. A record's identity claims alone are insufficient. For example,
+a record has this shape (the identifiers are illustrative; use actual observed
+identities and opaque, non-sensitive IDs in a real pilot):
+
+```json
+{"type":"assignment","recordId":"pilot-record-1","sequence":1,"bindingId":"pilot-binding-1","revision":1,"workId":"pilot-work-1","attemptId":"pilot-attempt-1","caller":{"sessionId":"main-session","actorId":"main-agent","actorKind":"main","actorName":"main","depth":0},"actor":{"sessionId":"worker-session","actorId":"worker-a","actorKind":"sub","actorName":"worker","depth":1,"parentId":"main-agent"},"boundaryId":"pilot-boundary-1"}
+```
+
+The caller source is a local reference input path, not an OS sandbox or an
+upstream CAS connector. Keep its directory and writer under owner control and
+outside the candidate checkout; do not use it with untrusted same-user code as
+if filesystem permissions isolated that code. Never put prompts, source,
+commands, secrets, or sensitive names in records: only opaque IDs and approved
+scope/candidate references are emitted as filtered status metadata.
+
+## Installed, loaded, and ready are different
+
+- **Packaged/extracted:** the verified alpha.2 files exist in the selected
+  pilot directory. Nothing was put on `PATH`, installed globally, or added to
+  the default OMP profile.
+- **Loaded:** stderr contains `extension_loaded` after OMP starts with the
+  explicit `--extension` argument. This says nothing about binary reachability.
+- **Observer path ready for a probe:** a `batch_result` with `outcome: "ok"`
+  confirms one batch was freshly reconciled with no reported conflict. There is
+  no separate `engine_ready` event in this version; `capability_incomplete`, an
+  unavailable `batch_result`, or an unknown outcome is not ready evidence.
+- **Caller binding observed:** a `caller_record` with `outcome: "ok"` and
+  `caller_disposition: "applied"` means a record was accepted for the exact
+  observed identities. It does not certify assignment authority beyond the
+  caller source you selected.
+- **Caller source unavailable:** `caller_source_unavailable` from the example
+  means its configured source could not be initialized, such as when one path
+  is missing or roots overlap. With both caller-root variables unset, the
+  example loads without a caller source and emits no startup error. Neither
+  case is binding-ready; `extension_loaded` and a successful batch do not
+  substitute for caller-source readiness.
+- **Caller source write failed:** `caller_source_write_failed` means the
+  example could not safely persist or accept an OMP-observed runtime identity
+  (for example, an I/O error, invalid ledger, conflict, or limit). Treat this
+  as fail-closed and not binding-ready; investigate the caller source before
+  trusting any subsequent binding.
+
+The stderr trace contains filtered status metadata only. It never includes tool
+arguments/results, source or diff content, prompt/transcript messages, or
+secrets. `tool_intent` is intent, `tool_started` is a start signal, and
+`tool_result` is a result signal; none claims a file snapshot. Inspect
+`capability_incomplete`, `unobserved_intents`, `caller_*` dispositions,
+`batch_result`, and observer protocol summaries for missing identity, caller
+source, snapshot, or reconciliation evidence. Wait state and native snapshot
+capabilities remain unavailable in this adapter. Missing or ambiguous binding
+stays unknown/degraded; no synthetic work or attempt is produced.
+
+## Optional Git signal and cleanup
+
+The package also contains the existing passive Git post-commit hook and
+caller-invoked consumer. If needed, follow the separate
+[Git pilot guide](../git/README.md): copy the hook only into an empty,
+caller-owned pilot hook directory and set a caller-owned signal spool outside
+the checkout. Never replace an existing hook-manager entry point or change
+user/global `core.hooksPath`; if there is no safe delegation point, leave it
+disabled. The consumer preserves each captured commit OID, reports drift or
+unavailable identity as a gap, and does not clear/rotate the caller's spool.
+
+Stop the OMP process with its ordinary exit/Ctrl+C, omit `--extension` on the
+next run to unload the adapter, and restore the process variables captured by
+the setup snippet (rather than clearing pre-existing values):
+
+```powershell
+foreach ($Name in $PilotEnvironmentNames) {
+  $PriorValue = $PilotEnvironmentBefore[$Name]
+  if ($null -eq $PriorValue) {
+    Remove-Item -LiteralPath "Env:$Name" -ErrorAction SilentlyContinue
+  } else {
+    Set-Item -LiteralPath "Env:$Name" -Value $PriorValue
+  }
+}
+```
+
+The extension does not delete profile, caller records, identity metadata, or
+Git spool data. Retention and rotation belong to the pilot owner. Remove only
+the unique profile, caller-source directory, extracted package/output, hook
+copy, and signal spool created for this pilot. Do not delete pre-existing data,
+an existing OMP profile, a user's hook directory, or unrelated Git config. No
+stable installer, `PATH`, global profile, or CI change is involved.
