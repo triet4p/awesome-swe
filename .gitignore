@@ -2,5 +2,5 @@ artifacts/*
 /target
 .tmp/
 .swe/scope/*
-!.swe/scope/M1-S1-T01.toml
+!.swe/scope/M1-*.toml
 /dist/
