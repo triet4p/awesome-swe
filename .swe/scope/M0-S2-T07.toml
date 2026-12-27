@@ -1,0 +1,18 @@
+task = "M0-S2-T07"
+base = "ce071f1ee28749b664935deeda699c69bd0efbd0c48df6b2268aa8d03373047c"
+created_at = "2026-12-26T16:57:09Z"
+plan = "docs/plan/M0.S2.md"
+section = "### [ ] M0.S2.T07 — Đóng và khóa ZIP ứng viên mới từ checkpoint sạch"
+plan_hash = "feda8bbe49e8b38dd62b691ca9f947e094f6f49e9d1a51d43de5a405a9b3ae17"
+allow = [
+    "artifacts/sprint-M0.S2/**",
+    ".swe/scope/M0-S2-T07.toml",
+]
+forbid = [
+    "tools/**",
+    "xtask/**",
+    "crates/**",
+    "docs/plan/**",
+    "BASELINE.md",
+]
+criteria = ["M0-E1"]

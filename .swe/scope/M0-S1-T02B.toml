@@ -1,0 +1,29 @@
+task = "M0-S1-T02B"
+base = "8e4bae4b533dc1936ee6e7ff51deb72183baedc03881e4b2e3c44b2fb372e001"
+created_at = "2026-12-26T09:28:57Z"
+plan = "docs/plan/M0.S1.md"
+section = "### [ ] M0.S1.T02 — Dựng fixture và replay baseline chạy bằng binary chỉ định"
+plan_hash = "d0a264ca68dc3596a5a217dd8d86c9ddd650e80f4f9ee823fae32668deb75790"
+allow = [
+    "fixtures/**",
+    "tools/**",
+    "README.md",
+    "CHANGELOG.md",
+    ".swe/scope/M0-S1-T02B.toml",
+]
+forbid = [
+    "tools/*.lock",
+    "crates/**",
+    "xtask/**",
+    ".github/**",
+    "install.ps1",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rules/**",
+    "docs/PLAN.md",
+]
+criteria = [
+    "M0-E1",
+    "M0-E2",
+    "M0-E3",
+]

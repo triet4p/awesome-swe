@@ -1,0 +1,18 @@
+task = "M0-S2-T04"
+base = "a5d74dcca4ba94ff7225fe636967171fbe4109b722eb3545cfa08b0058ec30b7"
+created_at = "2026-12-26T15:53:55Z"
+plan = "docs/plan/M0.S2.md"
+section = "### [ ] M0.S2.T04 — Đặt tên theo thuật toán cho các digest catalog"
+plan_hash = "a1fa567b8303ef3e2c64ff34981349dfc439973deed7cab33472fc734d4ed972"
+allow = [
+    "xtask/src/reference_package.rs",
+    "BASELINE.md",
+    "artifacts/sprint-M0.S2/**",
+    ".swe/scope/M0-S2-T04.toml",
+]
+forbid = [
+    "tools/**",
+    "crates/**",
+    "docs/plan/**",
+]
+criteria = ["M0-E1"]

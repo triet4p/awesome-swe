@@ -1,0 +1,20 @@
+task = "M0-S2-T03"
+base = "dc2c81cf45c41a4cd568a4b37338e43d48f295da405bdc7289ac4efa55d1d515"
+created_at = "2026-12-26T15:18:43Z"
+plan = "docs/plan/M0.S2.md"
+section = "### [ ] M0.S2.T03 — Hiện rõ prerequisite và trạng thái chưa đo của doctor"
+plan_hash = "50f768ae215f57502cf3c91c0deb1ff6f16659d91251b8a7d4dffd103b197085"
+allow = [
+    "tools/replay-support.ps1",
+    "tools/replay-baseline.ps1",
+    "BASELINE.md",
+    "artifacts/sprint-M0.S2/**",
+    ".swe/scope/M0-S2-T03.toml",
+]
+forbid = [
+    "fixtures/**",
+    "xtask/**",
+    "crates/**",
+    "docs/plan/**",
+]
+criteria = ["M0-E2"]

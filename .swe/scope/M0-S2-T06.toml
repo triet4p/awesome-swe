@@ -1,0 +1,18 @@
+task = "M0-S2-T06"
+base = "bcbde39d1e394463e5e0fe916295f28d17004494ecfece96bed0d82d275bc744"
+created_at = "2026-12-26T16:39:46Z"
+plan = "docs/plan/M0.S2.md"
+section = "### [ ] M0.S2.T06 — Hoàn chỉnh guide verify-to-replay trên cùng shell"
+plan_hash = "fc1dd6662f20d6f77f6cfc0e8069e33b34d906dcd4d79a9b993f22ed9add41f8"
+allow = [
+    "BASELINE.md",
+    "artifacts/sprint-M0.S2/**",
+    ".swe/scope/M0-S2-T06.toml",
+]
+forbid = [
+    "tools/**",
+    "xtask/**",
+    "crates/**",
+    "docs/plan/**",
+]
+criteria = ["M0-E1"]

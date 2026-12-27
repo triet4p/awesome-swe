@@ -1,0 +1,18 @@
+task = "M0-S2-T05"
+base = "9b0b11b3a39308206c72929895e95512b5c424db6a0bdbe6af090d14a26eb07f"
+created_at = "2026-12-26T16:14:13Z"
+plan = "docs/plan/M0.S2.md"
+section = "### [ ] M0.S2.T05 — Ghi provenance source-built và ranh giới oracle"
+plan_hash = "584d3f5bd00862fc36961af7b37b11306ea771f350cd0ac1b1fdce7147ba96d7"
+allow = [
+    "xtask/src/reference_package.rs",
+    "BASELINE.md",
+    "artifacts/sprint-M0.S2/**",
+    ".swe/scope/M0-S2-T05.toml",
+]
+forbid = [
+    "tools/**",
+    "crates/**",
+    "docs/plan/**",
+]
+criteria = ["M0-E1"]

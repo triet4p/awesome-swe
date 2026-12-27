@@ -104,6 +104,20 @@ the locked Windows x64 binary and writes the versioned zip, its
 `.sha256` sidecar, and `install.ps1` (default `target/release-package`).
 It refuses a dirty tracked tree unless `--allow-dirty` is passed.
 
+The separate opt-in reference path is:
+
+```powershell
+cargo xtask release-package --reference --output <dir>
+```
+
+It writes `aw-swe-reference-2.0.0-alpha.1-windows-x64.zip` and its
+`.sha256` sidecar to the output directory (default
+`target/release-package`). The ZIP carries the baseline guide, catalog,
+fixtures, replay scripts, pins, inventory, provenance manifest, and
+Windows x64 binary. It does not include `install.ps1`, change the stable
+package, or publish anything. Reference packaging requires a clean
+tracked tree and does not accept `--allow-dirty`.
+
 `cargo xtask release-check pilot` runs the pilot suite. It builds
 `aw-swe` from this checkout, creates real commits in a scratch
 repository from the tracked `fixtures/SUP-001/` cases, runs
