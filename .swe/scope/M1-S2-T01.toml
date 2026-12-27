@@ -1,0 +1,21 @@
+task = "M1-S2-T01"
+base = "a33c80e1165c1804cb6e929727ce7d5f4a34fb2ad5195eb7754de9a05fe59be7"
+created_at = "2026-12-27T08:19:15Z"
+plan = "docs/plan/M1.S2.md"
+section = "### [ ] M1.S2.T01 — Thu sự kiện lifecycle/tool qua extension OMP thụ động"
+plan_hash = "a07ceea4a83655aabe29e41c33191408e8f31a966e861c55f979e113780a1658"
+allow = [
+    "integrations/**",
+    "README.md",
+    "CHANGELOG.md",
+    ".swe/scope/M1-S2-T01.toml",
+]
+forbid = [
+    ".github/**",
+    "install.ps1",
+]
+criteria = [
+    "M1-E1",
+    "M1-E3",
+    "M1-E4",
+]
