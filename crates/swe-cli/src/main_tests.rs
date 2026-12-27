@@ -12,6 +12,33 @@ fn check_args(items: &[&str]) -> CheckArgs {
 }
 
 #[test]
+fn parses_observer_batch_with_explicit_trusted_root() {
+    let parsed = parse(&args(&["observer", "batch", "--root", "fixture-root"]))
+        .expect("observer batch arguments are valid");
+    assert_eq!(
+        parsed,
+        Command::ObserverBatch(observer::Args {
+            root: "fixture-root".into()
+        })
+    );
+}
+
+#[test]
+fn observer_batch_requires_one_root_and_has_scoped_help() {
+    assert!(parse(&args(&["observer", "batch"])).is_err());
+    assert!(
+        parse(&args(&[
+            "observer", "batch", "--root", "first", "--root", "second"
+        ]))
+        .is_err()
+    );
+    assert_eq!(
+        parse(&args(&["observer", "batch", "--help"])),
+        Ok(Command::HelpFor(usage::Section::ObserverBatch))
+    );
+}
+
+#[test]
 fn parses_changed_head_and_json() {
     let parsed = check_args(&["check", "--changed", "base", "--head", "head", "--json"]);
     assert_eq!(parsed.base, "base");
