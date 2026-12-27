@@ -8,6 +8,7 @@ allow = [
     "crates/swe-context/**",
     "artifacts/**",
     ".swe/scope/M1-S1-T01.toml",
+    ".gitignore",
 ]
 forbid = [
     ".github/**",
