@@ -433,6 +433,7 @@ fn help_is_a_command() {
     assert!(usage.contains("scope seam derive"));
     assert!(usage.contains("--scope-ref"));
     assert!(usage.contains("--plan <path>"));
+    assert!(usage.contains("observer batch --root <trusted-root>"));
     assert!(usage.contains("Exit codes"));
 }
 
@@ -559,6 +560,20 @@ fn lane_help_prints_only_its_own_section() {
             exit_marker: "0 candidate matches (pass)",
         },
         Case {
+            path: &["observer"],
+            section: usage::Section::ObserverBatch,
+            headings: &["observer batch:"],
+            flag: "--root <trusted-root>",
+            exit_marker: "0 fresh Git observation emitted",
+        },
+        Case {
+            path: &["observer", "batch"],
+            section: usage::Section::ObserverBatch,
+            headings: &["observer batch:"],
+            flag: "--root <trusted-root>",
+            exit_marker: "0 fresh Git observation emitted",
+        },
+        Case {
             path: &["catalog"],
             section: usage::Section::CatalogInit,
             headings: &["catalog init:"],
@@ -580,6 +595,7 @@ fn lane_help_prints_only_its_own_section() {
         "scope seam derive:",
         "doctor:",
         "audit:",
+        "observer batch:",
         "plugin test:",
         "skills install:",
         "skills status:",
