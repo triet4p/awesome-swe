@@ -21,10 +21,10 @@ mod protected_inputs_cases;
 mod python_floor;
 mod python_floor_cases;
 mod r1;
+mod reference_package;
 mod release_check;
 mod release_package;
 mod release_support;
-mod reference_package;
 mod rust_floor;
 mod rust_floor_cases;
 mod schema_description;
@@ -260,9 +260,7 @@ fn main() {
         Decision::SkillsInstall => std::process::exit(skills_install::run()),
         Decision::Docs { check } => std::process::exit(docs::run(check)),
         Decision::DocsCli { check } => std::process::exit(docs::run_cli(check)),
-        Decision::ReferencePackage { output } => {
-            std::process::exit(reference_package::run(output))
-        }
+        Decision::ReferencePackage { output } => std::process::exit(reference_package::run(output)),
         Decision::ReleasePackage {
             output,
             allow_dirty,

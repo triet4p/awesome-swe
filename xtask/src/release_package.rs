@@ -340,7 +340,11 @@ pub(crate) fn git_text(root: &Path, args: &[&str]) -> Result<String, String> {
 /// Compress the staged tree into `zip_path` through the host's
 /// .NET zip support via PowerShell, returning the entry names the
 /// archive actually received. Tries `powershell` then `pwsh`.
-pub(crate) fn create_zip(scratch: &Path, stage: &Path, zip_path: &Path) -> Result<Vec<String>, String> {
+pub(crate) fn create_zip(
+    scratch: &Path,
+    stage: &Path,
+    zip_path: &Path,
+) -> Result<Vec<String>, String> {
     let script_path = scratch.join("pack.ps1");
     fs::write(&script_path, PACK_SCRIPT)
         .map_err(|err| format!("could not write {}: {err}", script_path.display()))?;
@@ -415,10 +419,7 @@ mod tests {
     #[test]
     fn names_the_package_from_the_version() {
         assert_eq!(package_file_name("1.0.0"), "aw-swe-cli-1.0.0.zip");
-        assert_eq!(
-            package_file_name("1.0.4"),
-            "aw-swe-cli-1.0.4.zip"
-        );
+        assert_eq!(package_file_name("1.0.4"), "aw-swe-cli-1.0.4.zip");
         assert_eq!(
             sha256_line("abc123", "aw-swe-cli-1.0.0.zip"),
             "abc123  aw-swe-cli-1.0.0.zip\n"

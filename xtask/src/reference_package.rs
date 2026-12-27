@@ -1,10 +1,10 @@
 //! Opt-in reference package assembly, independent of stable release payloads.
 
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use sha2::{Digest, Sha256};
 
 use crate::release_package;
 use crate::release_support::{ScratchGuard, base_command, output_text, unique_scratch_root};
@@ -77,7 +77,10 @@ fn run_inner(output: Option<String>) -> Result<(), String> {
         &binary_version,
         &scratch,
     )?;
-    println!("release-package --reference: wrote {}", package.zip_path.display());
+    println!(
+        "release-package --reference: wrote {}",
+        package.zip_path.display()
+    );
     println!(
         "release-package --reference: wrote {}",
         package.sidecar_path.display()
@@ -85,7 +88,11 @@ fn run_inner(output: Option<String>) -> Result<(), String> {
     println!(
         "release-package --reference: sha256 {}  {}",
         package.zip_sha256,
-        package.zip_path.file_name().unwrap_or_default().to_string_lossy()
+        package
+            .zip_path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
     );
     println!(
         "release-package --reference: inventory sha256 {}",
@@ -105,7 +112,8 @@ fn ensure_tracked_source_clean(root: &Path, source_commit: &str) -> Result<(), S
             "source HEAD changed while packaging: expected {source_commit}, got {head}"
         ));
     }
-    let dirty = release_package::git_text(root, &["status", "--porcelain", "--untracked-files=no"])?;
+    let dirty =
+        release_package::git_text(root, &["status", "--porcelain", "--untracked-files=no"])?;
     if !dirty.trim().is_empty() {
         let shown: Vec<&str> = dirty.lines().take(20).collect();
         return Err(format!(
@@ -120,7 +128,9 @@ fn validate_commit_oid(commit: &str) -> Result<(), String> {
     if matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         Ok(())
     } else {
-        Err(format!("git returned an invalid full source commit OID: {commit}"))
+        Err(format!(
+            "git returned an invalid full source commit OID: {commit}"
+        ))
     }
 }
 
@@ -211,7 +221,10 @@ fn collect_tree(
             let relative = path
                 .strip_prefix(root)
                 .map_err(|error| {
-                    format!("could not make {} workspace-relative: {error}", path.display())
+                    format!(
+                        "could not make {} workspace-relative: {error}",
+                        path.display()
+                    )
                 })?
                 .to_str()
                 .ok_or_else(|| format!("reference input path is not UTF-8: {}", path.display()))?
@@ -240,11 +253,17 @@ fn verify_catalog_sources(source_rules: &Path, embedded_rules: &Path) -> Result<
 
 fn catalog_rule_files(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     if !root.is_dir() {
-        return Err(format!("catalog rules directory is missing: {}", root.display()));
+        return Err(format!(
+            "catalog rules directory is missing: {}",
+            root.display()
+        ));
     }
     let mut files = BTreeMap::new();
     for (relative, path) in tree_paths(root)? {
-        if Path::new(&relative).extension().is_some_and(|extension| extension == "toml") {
+        if Path::new(&relative)
+            .extension()
+            .is_some_and(|extension| extension == "toml")
+        {
             let bytes = fs::read(&path)
                 .map_err(|error| format!("could not read {}: {error}", path.display()))?;
             files.insert(relative, bytes);
@@ -356,8 +375,11 @@ fn create_package(
 
     let zip_sha256 = sha256_file(&zip_path)?;
     let sidecar_path = output_dir.join(format!("{zip_name}.sha256"));
-    fs::write(&sidecar_path, release_package::sha256_line(&zip_sha256, &zip_name))
-        .map_err(|error| format!("could not write {}: {error}", sidecar_path.display()))?;
+    fs::write(
+        &sidecar_path,
+        release_package::sha256_line(&zip_sha256, &zip_name),
+    )
+    .map_err(|error| format!("could not write {}: {error}", sidecar_path.display()))?;
     let sidecar = fs::read_to_string(&sidecar_path)
         .map_err(|error| format!("could not read {}: {error}", sidecar_path.display()))?;
     if sidecar != release_package::sha256_line(&sha256_file(&zip_path)?, &zip_name) {
@@ -375,7 +397,10 @@ fn create_package(
 
 fn stage_file(source: &Path, destination: &Path) -> Result<(), String> {
     if !source.is_file() {
-        return Err(format!("required reference input is missing: {}", source.display()));
+        return Err(format!(
+            "required reference input is missing: {}",
+            source.display()
+        ));
     }
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)
@@ -512,10 +537,9 @@ mod tests {
         let extract = scratch.join("extract");
         fs::create_dir_all(&extract).unwrap();
         expand_archive(&package.zip_path, &extract).unwrap();
-        let manifest: serde_json::Value = serde_json::from_slice(
-            &fs::read(extract.join("reference-manifest.json")).unwrap(),
-        )
-        .unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(extract.join("reference-manifest.json")).unwrap())
+                .unwrap();
         let inventory: serde_json::Value =
             serde_json::from_slice(&fs::read(extract.join("inventory.json")).unwrap()).unwrap();
         assert_eq!(manifest["package_version"], PACKAGE_VERSION);
@@ -587,7 +611,10 @@ mod tests {
             let relative = entry["path"].as_str().unwrap();
             let path = extract.join(relative);
             assert_eq!(sha256_file(&path).unwrap(), entry["sha256"]);
-            assert_eq!(fs::metadata(path).unwrap().len(), entry["bytes"].as_u64().unwrap());
+            assert_eq!(
+                fs::metadata(path).unwrap().len(),
+                entry["bytes"].as_u64().unwrap()
+            );
         }
     }
 
@@ -617,7 +644,10 @@ mod tests {
     }
 
     fn expand_archive(zip: &Path, destination: &Path) -> Result<(), String> {
-        let script_path = destination.parent().unwrap().join("extract-test-package.ps1");
+        let script_path = destination
+            .parent()
+            .unwrap()
+            .join("extract-test-package.ps1");
         fs::write(
             &script_path,
             r#"param([string]$ZipPath, [string]$Destination)
@@ -650,7 +680,9 @@ Add-Type -AssemblyName 'System.IO.Compression.FileSystem'
                         output_text(&output)
                     ));
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => last_error = Some(error),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    last_error = Some(error)
+                }
                 Err(error) => return Err(format!("could not start {program}: {error}")),
             }
         }
