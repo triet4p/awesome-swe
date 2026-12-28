@@ -311,10 +311,20 @@ fn directory_actual(root: &Path) -> Option<String> {
         .map(|files| digest(&files))
 }
 
+/// One verified directory lock and the parsed fields from the same read.
+/// Consumers that also need the pin use this helper so verification and
+/// pin extraction cannot observe different bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DirectoryLock {
+    pub(crate) result: LockResult,
+    pub(crate) parsed: Option<ParsedLock>,
+}
+
 /// Verify the lock beside a directory snapshot's `rules/`
-/// inventory. Returns the structured result and, for `mismatch`
-/// and `invalid`, the reason a named finding should carry.
-pub(crate) fn verify_directory(root: &Path) -> (LockResult, Option<String>) {
+/// inventory from one read, returning the structured result, the
+/// parsed lock from those exact bytes, and (for `mismatch` and
+/// `invalid`) the reason a named finding should carry.
+pub(crate) fn verify_directory_parsed(root: &Path) -> (DirectoryLock, Option<String>) {
     let result = |status: &str, expected: Option<String>, actual: Option<String>| LockResult {
         status: status.to_string(),
         expected_digest: expected,
@@ -327,17 +337,29 @@ pub(crate) fn verify_directory(root: &Path) -> (LockResult, Option<String>) {
             Ok(text) => text,
             Err(_) => {
                 return (
-                    result("invalid", None, directory_actual(root)),
+                    DirectoryLock {
+                        result: result("invalid", None, directory_actual(root)),
+                        parsed: None,
+                    },
                     Some(format!("{LOCK_PATH}: not valid UTF-8")),
                 );
             }
         },
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return (result("not_pinned", None, None), None);
+            return (
+                DirectoryLock {
+                    result: result("not_pinned", None, None),
+                    parsed: None,
+                },
+                None,
+            );
         }
         Err(err) => {
             return (
-                result("invalid", None, directory_actual(root)),
+                DirectoryLock {
+                    result: result("invalid", None, directory_actual(root)),
+                    parsed: None,
+                },
                 Some(format!("{LOCK_PATH}: cannot read: {err}")),
             );
         }
@@ -346,39 +368,66 @@ pub(crate) fn verify_directory(root: &Path) -> (LockResult, Option<String>) {
         Ok(parsed) => parsed,
         Err(err) => {
             return (
-                result("invalid", None, directory_actual(root)),
+                DirectoryLock {
+                    result: result("invalid", None, directory_actual(root)),
+                    parsed: None,
+                },
                 Some(format!("{LOCK_PATH}: malformed lock: {err}")),
             );
         }
     };
-    let Some(expected) = parsed.catalog_digest else {
+    let Some(expected) = parsed.catalog_digest.clone() else {
         return (
-            result("invalid", None, directory_actual(root)),
+            DirectoryLock {
+                result: result("invalid", None, directory_actual(root)),
+                parsed: Some(parsed),
+            },
             Some(format!("{LOCK_PATH}: missing [catalog] digest")),
         );
+    };
+    let verified = DirectoryLock {
+        result: result("invalid", Some(expected.clone()), None),
+        parsed: Some(parsed),
     };
     match read_inventory(&root.join("rules")) {
         Ok(files) => {
             let actual = digest(&files);
             if actual == expected {
-                (result("matched", Some(expected), Some(actual)), None)
+                (
+                    DirectoryLock {
+                        result: result("matched", Some(expected), Some(actual)),
+                        ..verified
+                    },
+                    None,
+                )
             } else {
                 let reason = format!(
                     "{LOCK_PATH} catalog digest mismatch: expected {expected}, actual {actual}"
                 );
                 (
-                    result("mismatch", Some(expected), Some(actual)),
+                    DirectoryLock {
+                        result: result("mismatch", Some(expected), Some(actual)),
+                        ..verified
+                    },
                     Some(reason),
                 )
             }
         }
         Err(err) => (
-            result("invalid", Some(expected), None),
+            verified,
             Some(format!(
                 "{LOCK_PATH}: cannot read catalog inventory beside the lock: {err}"
             )),
         ),
     }
+}
+
+/// Verify the lock beside a directory snapshot's `rules/`
+/// inventory. Returns the structured result and, for `mismatch`
+/// and `invalid`, the reason a named finding should carry.
+pub(crate) fn verify_directory(root: &Path) -> (LockResult, Option<String>) {
+    let (verified, reason) = verify_directory_parsed(root);
+    (verified.result, reason)
 }
 
 /// Merge a base-lock verification into a finished check outcome:
