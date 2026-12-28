@@ -45,19 +45,19 @@ const COLLECTION_TOOL: &str = "ctest";
 /// Tool name stamped on the C++ suppression leg.
 const SUPPRESSION_TOOL: &str = "sup-001:cpp-suppression";
 
-const CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Cpp,
     path: "rules/DEP-001.toml",
     id: "DEP-001",
     verifier: VERIFIER_IMPORT_CYCLES,
 };
-const STAGE_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const STAGE_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Cpp,
     path: "rules/TST-006.toml",
     id: "TST-006",
     verifier: VERIFIER_STAGE_MAPPING,
 };
-const SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Cpp,
     path: "rules/SUP-001.toml",
     id: "SUP-001",

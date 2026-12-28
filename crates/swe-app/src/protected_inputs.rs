@@ -22,11 +22,11 @@ pub mod plugin_bundle;
 pub mod plugin_lifecycle;
 pub mod plugin_spawn;
 pub mod plugin_test;
-
 use crate::protected_review::{CfgParts, cfg_parts};
 use crate::{
-    CheckOutcome, ScopeParts, base_bindings, catalog_lock, change_hygiene, edge_policy,
-    file_budget, java_floor, python_floor, rust_floor, schema_description, scope,
+    CheckOutcome, ScopeParts, applicability::BindingsApplicability, base_bindings, catalog_lock,
+    change_hygiene, edge_policy, file_budget, java_floor, python_floor, rust_floor,
+    schema_description, scope,
 };
 
 /// Rule identifier stamped on protected-input findings.
@@ -278,9 +278,9 @@ pub fn check_protected(
     };
     // Applicability comes from this changeset and request alone.
     let python_targets = !changeset.files.is_empty();
-    let scoped = scope_request.is_some();
+    let applicable = BindingsApplicability::new(python_targets, scope_request.is_some());
     let lock_verification = catalog_lock::verify_at_base(cwd, &base_oid, python_targets);
-    let bindings = match base_bindings::load_bindings(cwd, &base_oid, python_targets, scoped) {
+    let bindings = match base_bindings::load_bindings(cwd, &base_oid, applicable) {
         Ok(bindings) => bindings,
         Err(err) => {
             reasons.push(format!(

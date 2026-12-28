@@ -21,6 +21,7 @@ use crate::base_bindings;
 use crate::catalog_lock::LOCK_PATH;
 
 mod base;
+pub(super) use base::EXPECTED_BINDINGS;
 mod catalog;
 mod local;
 #[cfg(test)]

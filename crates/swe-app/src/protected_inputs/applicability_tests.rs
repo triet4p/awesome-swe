@@ -187,17 +187,54 @@ fn scope_record_required_only_with_a_scope_request() {
 #[test]
 fn loader_reads_no_inapplicable_record_at_the_base() {
     let (repo, base, _head) = two_commit(&[], "other.go");
-    let loaded = base_bindings::load_bindings(&repo.root, &base, false, false)
-        .expect("no applicable binding loads");
+    let loaded = base_bindings::load_bindings(
+        &repo.root,
+        &base,
+        crate::applicability::BindingsApplicability::new(false, false),
+    )
+    .expect("no applicable binding loads");
     assert!(loaded.suppression.is_none());
     assert!(loaded.pin.is_none());
     assert!(loaded.budget.is_none());
     assert!(loaded.scope.is_none());
 
-    let err = base_bindings::load_bindings(&repo.root, &base, true, false)
-        .expect_err("Python targets require the suppression record");
+    let err = base_bindings::load_bindings(
+        &repo.root,
+        &base,
+        crate::applicability::BindingsApplicability::new(true, false),
+    )
+    .expect_err("Python targets require the suppression record");
     assert_eq!(err.path, "rules/SUP-001.toml");
-    let err = base_bindings::load_bindings(&repo.root, &base, false, true)
-        .expect_err("a scope request requires the scope record");
+    let err = base_bindings::load_bindings(
+        &repo.root,
+        &base,
+        crate::applicability::BindingsApplicability::new(false, true),
+    )
+    .expect_err("a scope request requires the scope record");
     assert_eq!(err.path, "rules/SCP-001.toml");
+}
+
+#[test]
+fn pure_diff_selector_agrees_with_execution_changeset_applicability() {
+    for (head_path, expected_python) in [
+        ("sample.py", true),
+        ("README.md", false),
+        ("services/api/app.py", true),
+    ] {
+        let (repo, base, head) = two_commit(&[], head_path);
+        let diff = swe_context::scope_diff::collect_trees(&repo.root, &base, &head).expect("diff");
+        let selected = crate::applicability::python_targets_from_diff(&diff);
+        let changeset = git::collect_resolved(&repo.root, &base, &head).expect("changeset");
+        assert_eq!(selected, changeset.python_paths(), "{head_path}");
+        assert_eq!(
+            crate::applicability::BindingsApplicability::new(!selected.is_empty(), false)
+                .required_verifiers(),
+            if expected_python {
+                &[VERIFIER_SUPPRESSION, VERIFIER_PIN, VERIFIER_BUDGET][..]
+            } else {
+                &[][..]
+            },
+            "{head_path}"
+        );
+    }
 }

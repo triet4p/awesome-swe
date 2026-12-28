@@ -18,7 +18,7 @@ use super::is_full_oid;
 
 /// Expected catalog bindings exposed with full record provenance;
 /// reading and validation stay in [`base_bindings::load_record`].
-pub(super) const EXPECTED_BINDINGS: &[ExpectedBinding] = &[
+pub(crate) const EXPECTED_BINDINGS: &[ExpectedBinding] = &[
     ExpectedBinding {
         path: "rules/SUP-001.toml",
         id: "SUP-001",

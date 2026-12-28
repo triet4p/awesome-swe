@@ -33,19 +33,19 @@ const COLLECTION_TOOL: &str = "maven-surefire";
 /// Tool name stamped on the Java suppression leg.
 const SUPPRESSION_TOOL: &str = "sup-001:java-suppression";
 
-const CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Java,
     path: "rules/DEP-001.toml",
     id: "DEP-001",
     verifier: VERIFIER_IMPORT_CYCLES,
 };
-const STAGE_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const STAGE_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Java,
     path: "rules/TST-006.toml",
     id: "TST-006",
     verifier: VERIFIER_STAGE_MAPPING,
 };
-const SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Java,
     path: "rules/SUP-001.toml",
     id: "SUP-001",

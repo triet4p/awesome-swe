@@ -3,3 +3,4 @@
 //! repository, home or cache.
 
 pub mod authority;
+pub mod selection;

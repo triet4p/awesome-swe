@@ -43,24 +43,46 @@ pub(crate) struct ExpectedAxis {
     pub verifier: &'static str,
 }
 
-const RUST_CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const RUST_CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Rust,
     path: "rules/DEP-001.toml",
     id: "DEP-001",
     verifier: VERIFIER_IMPORT_CYCLES,
 };
-const RUST_STAGE_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const RUST_STAGE_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Rust,
     path: "rules/TST-006.toml",
     id: "TST-006",
     verifier: VERIFIER_STAGE_MAPPING,
 };
-const RUST_SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const RUST_SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Rust,
     path: "rules/SUP-001.toml",
     id: "SUP-001",
     verifier: VERIFIER_SUPPRESSION,
 };
+
+/// Every declared-language axis descriptor in deterministic order.
+/// Preview uses these names and meanings for its planned axes without
+/// ever calling [`evaluate_coverage`] or claiming covered evidence.
+pub(crate) fn axis_specs() -> Vec<&'static ExpectedAxis> {
+    vec![
+        &python_coverage::CYCLES_AXIS,
+        &python_coverage::STAGE_AXIS,
+        &python_coverage::STALE_AXIS,
+        &python_coverage::SUPPRESSION_AXIS,
+        &RUST_CYCLES_AXIS,
+        &RUST_STAGE_AXIS,
+        &RUST_SUPPRESSION_AXIS,
+        &cpp::CYCLES_AXIS,
+        &cpp::STAGE_AXIS,
+        &cpp::SUPPRESSION_AXIS,
+        &java::CYCLES_AXIS,
+        &java::STAGE_AXIS,
+        &java::SUPPRESSION_AXIS,
+    ]
+}
+
 /// The floor language one coverage row measures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -551,7 +573,7 @@ pub fn run_coverage(cwd: &Path, base: &str, head: &str) -> CoverageReport {
     evaluate_coverage(&outcome.report, &python, &rust, &java, &cpp, diagnostics)
 }
 
-fn load_rust_facts(dir: &Path, base_oid: &str) -> RustCoverageFacts {
+pub(crate) fn load_rust_facts(dir: &Path, base_oid: &str) -> RustCoverageFacts {
     let mut facts = RustCoverageFacts {
         cycles_binding: load_axis_binding(
             dir,
