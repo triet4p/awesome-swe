@@ -1,0 +1,25 @@
+task = "M1-S1-T05"
+base = "dbd69a710d0bbeabfdac8b637afbe5d8d449caa62f41b0b87f018fa08667f485"
+created_at = "2026-12-27T06:06:13Z"
+plan = "docs/plan/M1.S1.md"
+section = "### [ ] M1.S1.T05 — Đưa batch qua điểm vào read-only và đối chiếu cả sau restart"
+plan_hash = "026afe1415c20a883874c294fb06c8c4dcfe718c9434a5c9fc379f3754559601"
+allow = [
+    "crates/swe-cli/**",
+    "crates/swe-app/**",
+    "crates/swe-context/**",
+    "fixtures/**",
+    "docs/cli.md",
+    "README.md",
+    "CHANGELOG.md",
+    ".swe/scope/M1-S1-T05.toml",
+]
+forbid = [
+    ".github/**",
+    "install.ps1",
+]
+criteria = [
+    "M1-E1",
+    "M1-E2",
+    "M1-E4",
+]

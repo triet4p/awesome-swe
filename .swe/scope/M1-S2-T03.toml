@@ -1,0 +1,20 @@
+task = "M1-S2-T03"
+base = "29ee72903779aa085477843b5b559ee5e4b948570fd4c9462ad6d0fe59e6c331"
+created_at = "2026-12-27T15:32:12Z"
+plan = "docs/plan/M1.S2.md"
+section = "### [~] M1.S2.T03 — Nhận tín hiệu commit từ Git mà không đặt gate"
+plan_hash = "9af103ad2ecfc52221ed5b32a577f17c8030a1ffb91234297b105765b997d58a"
+allow = [
+    "integrations/**",
+    "README.md",
+    "CHANGELOG.md",
+    ".swe/scope/M1-S2-T03.toml",
+]
+forbid = [
+    ".github/**",
+    "install.ps1",
+]
+criteria = [
+    "M1-E2",
+    "M1-E4",
+]

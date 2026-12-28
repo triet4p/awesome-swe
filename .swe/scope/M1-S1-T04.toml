@@ -1,0 +1,19 @@
+task = "M1-S1-T04"
+base = "3d0140286a0ba9c0ad75dd9d700fae92f405693d25772d39b481427b50461fe4"
+created_at = "2026-12-27T05:46:18Z"
+plan = "docs/plan/M1.S1.md"
+section = "### [ ] M1.S1.T04 — Gộp tín hiệu và phân loại replay trong core"
+plan_hash = "4d5540ba36cb3c6b50e41a67bd73ec29eab92cf20c1ded70b2769b6ad4a15223"
+allow = [
+    "crates/swe-app/**",
+    ".swe/scope/M1-S1-T04.toml",
+]
+forbid = [
+    ".github/**",
+    "install.ps1",
+]
+criteria = [
+    "M1-E2",
+    "M1-E3",
+    "M1-E4",
+]

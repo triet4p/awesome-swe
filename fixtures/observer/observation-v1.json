@@ -1,0 +1,58 @@
+{
+  "protocol": "aw-swe-observer/1",
+  "message_type": "observation",
+  "request_id": "request-21",
+  "producer_id": "producer-session-a",
+  "capabilities": {
+    "required": ["observer.events.v1"],
+    "optional": ["snapshot.digest.sha256", "future.telemetry.v1"],
+    "readiness": "degraded",
+    "limitations": ["sequence_gaps_possible"]
+  },
+  "context": {
+    "context_id": "context-local",
+    "worktree": {
+      "worktree_id": "worktree-main",
+      "view": "worktree"
+    }
+  },
+  "session": {
+    "session_id": "session-a",
+    "actor": {
+      "actor_id": "worker-a",
+      "role": "subagent"
+    }
+  },
+  "caller_binding": {
+    "work_id": "work-42",
+    "attempt_id": "attempt-2"
+  },
+  "delivery": {
+    "delivery_id": "delivery-17",
+    "attempt": 2
+  },
+  "event": {
+    "event_id": "event-9",
+    "sequence": 9,
+    "generation": 4,
+    "kind": "files_changed",
+    "path_hints": ["src/lib.rs", "tests/observer.rs"],
+    "completeness": "complete"
+  },
+  "snapshot": {
+    "generation": 3,
+    "state": "available",
+    "head_ref": "refs/heads/main",
+    "head_oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "index_oid": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "read_scope": {
+      "kind": "path_set",
+      "paths": ["src/lib.rs", "tests/observer.rs"],
+      "completeness": "complete"
+    }
+  },
+  "extensions": {
+    "example.trace_hint": "trace-9"
+  }
+}

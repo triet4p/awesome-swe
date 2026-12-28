@@ -1,0 +1,20 @@
+task = "M1-S1-T02"
+base = "71ad25e1ae495276293698ecf1521f94f116f0433cb48efda6f35556814a221b"
+created_at = "2026-12-27T03:55:39Z"
+plan = "docs/plan/M1.S1.md"
+section = "### [ ] M1.S1.T02 — Chụp và phân biệt snapshot theo view"
+plan_hash = "e4d02f7fa0a6ae4357c66be129228679e0d7695b9b8144ff0c8f8cbf861f22b2"
+allow = [
+    "crates/swe-context/**",
+    "crates/swe-app/src/receipt/**",
+    "crates/swe-cli/tests/receipt_snapshot.rs",
+    ".swe/scope/M1-S1-T02.toml",
+]
+forbid = [
+    ".github/**",
+    "install.ps1",
+]
+criteria = [
+    "M1-E1",
+    "M1-E4",
+]

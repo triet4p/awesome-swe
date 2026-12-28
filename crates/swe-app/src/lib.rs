@@ -23,6 +23,8 @@ pub mod file_budget;
 pub(crate) mod gate_spawn;
 pub mod gates;
 pub mod java_floor;
+pub mod observer;
+pub mod observer_endpoint;
 pub mod protected_inputs;
 pub mod protected_review;
 pub mod python_coverage;

@@ -53,6 +53,9 @@ intent.
 | Derive a seam draft (a draft, never an approval) | `scope seam derive` |
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; never gates | `audit` |
+| Reconcile bounded observer events against a fresh Git snapshot | `observer batch` |
+| Passively batch OMP tool results; attach caller work/attempt only when exact runtime identities are observed | [Opt-in OMP extension and alpha.3 package guide](integrations/omp/README.md) |
+| Capture commit-time Git metadata and reconcile at an explicit caller-owned boundary | [Opt-in Git post-commit signal](integrations/git/README.md) |
 | Freeze a receipt or verify one later | `receipt capture` / `receipt verify` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle; report drift against its marker | `skills install` / `skills status` |
@@ -78,12 +81,22 @@ refs, and policy source. Plugin and gate cases use trusted local fixtures
 with process-scoped environment allowlists. This is not an OS network
 sandbox; do not use it to execute untrusted plugins or gates.
 
+## Opt-in OMP observer (alpha.3)
+
+The separate Windows x64 pilot route is `cargo xtask release-package --omp-reference`.
+It builds the source-built `2.0.0-alpha.3` package without publishing it or
+changing stable installation. Verify its archive digest and manifest before
+loading the explicitly selected OMP extension; see the
+[package and trust guide](integrations/omp/README.md).
+
 ## Doc map
 
 - [Guide](docs/guide.md) — worked examples and trust guidance per lane.
 - [Opt-in baseline reference package](BASELINE.md) — verify, extract, replay, and remove an owner-authorized package.
 - [Development](docs/development.md) — prerequisites, build, internal tooling, CI gate, layout detail.
 - [CLI reference](docs/cli.md) — generated command index, flags, and exit codes.
+- [Opt-in OMP observer](integrations/omp/README.md) — explicit load, trusted binary/root configuration, passive event semantics, and capability gaps.
+- [Opt-in Git post-commit signal](integrations/git/README.md) — caller-owned hook setup, immutable commit-time OIDs, and read-only reconciliation boundaries.
 - [Rules reference](docs/rules.md) — generated rule catalog.
 - [CHANGELOG](CHANGELOG.md) — release history and upgrade notes.
 - [Sprint plan](https://github.com/triet4p/awesome-swe/blob/main/docs/plan/R9.S1.md) — current packaging plan (not in the release zip).

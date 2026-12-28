@@ -1,0 +1,13 @@
+{
+  "protocol": "aw-swe-observer/1",
+  "message_type": "observation_ack",
+  "request_id": "request-21",
+  "producer_id": "producer-session-a",
+  "ack_id": "ack-11",
+  "delivery_id": "delivery-17",
+  "event_id": "event-9",
+  "status": "received",
+  "extensions": {
+    "example.trace_hint": "ack-11"
+  }
+}

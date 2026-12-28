@@ -1,0 +1,20 @@
+task = "M1-S1-T01"
+base = "d465990604488c9b9ccc708a30809fb9f4c6dad3fb7843c7a7e5792fd55736a8"
+created_at = "2026-12-27T03:12:07Z"
+plan = "docs/plan/M1.S1.md"
+section = "### [ ] M1.S1.T01 — Nhận diện Git repo và linked worktree chỉ đọc"
+plan_hash = "e24f7a4f21fc71ebfff3bb96de65454fe508b75d4400c3753ca5b96d440cf722"
+allow = [
+    "crates/swe-context/**",
+    "artifacts/**",
+    ".swe/scope/M1-S1-T01.toml",
+    ".gitignore",
+]
+forbid = [
+    ".github/**",
+    "install.ps1",
+]
+criteria = [
+    "M1-E1",
+    "M1-E4",
+]

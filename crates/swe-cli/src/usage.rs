@@ -26,6 +26,7 @@ pub(crate) enum Section {
     ReceiptCapture,
     ReceiptVerify,
     CatalogInit,
+    ObserverBatch,
 }
 
 const HEADER: &str = "\
@@ -43,6 +44,7 @@ Commands:
              [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]
   aw-swe audit --metrics --changed <base> [--head <head>]
              [--scope-task <task> --scope-ref <approved-oid>] [--json]
+  aw-swe observer batch --root <trusted-root> < request.jsonl
   aw-swe plugin test <dir>
   aw-swe skills install [--source <dir>]
   aw-swe skills status
@@ -257,6 +259,20 @@ catalog init:
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
 ";
 
+const OBSERVER_BATCH: &str = "\
+observer batch:
+  Read a bounded JSON Lines batch from stdin and reconcile it against a fresh, read-only Git snapshot.
+  The first line is a header with protocol `aw-swe-observer-batch/1`, message_type `batch`, and
+  flush `true`; each following line is one validated `aw-swe-observer/1` event. EOF ends the batch.
+  --root <trusted-root>  Exact caller-authorized worktree root; no parent repository is discovered.
+  Output contains only filtered event and Git metadata in input order. It omits event IDs, path
+  hints, extensions, and raw Git diagnostics. Identity fingerprints are comparison hints, not grants.
+  No local state is written; cross-invocation history is always unknown, and waits or assignment
+  completion are never inferred.
+  Input is limited to 4 MiB and 128 events (each event is limited by its v1 contract).
+  Output is bounded by the event cap and fixed-size metadata; diagnostics use stderr only.
+
+";
 const PLUGIN_TEST: &str = "\
 plugin test:
   Use when authoring a protocol-1 plugin and you want a local verdict before committing it under
@@ -390,6 +406,10 @@ skills status:
   Example: aw-swe skills status
 ";
 
+const EXIT_OBSERVER_BATCH: &str = "  observer batch:       0 fresh Git observation emitted (history gaps remain explicit), 2 invalid batch, oversized input,
+                        unreadable input, unavailable Git snapshot, or usage error.
+";
+
 const EXIT_CODES: &str = "Exit codes:\n";
 
 const EXIT_CHECK: &str = "  check / scope check:  0 pass, 1 a required run completed with blocking findings or a failed gate, 2 incomplete (missing/bad/stale/invalid scope,
@@ -469,6 +489,7 @@ pub(crate) fn full_usage() -> String {
         SCOPE_SEAM_DERIVE,
         DOCTOR,
         AUDIT,
+        OBSERVER_BATCH,
         CATALOG_INIT,
         PLUGIN_TEST,
         SKILLS_INSTALL,
@@ -487,6 +508,7 @@ pub(crate) fn full_usage() -> String {
         EXIT_SCOPE_SEAM_DERIVE,
         EXIT_DOCTOR,
         EXIT_AUDIT,
+        EXIT_OBSERVER_BATCH,
         EXIT_CATALOG_INIT,
         EXIT_SKILLS_INSTALL,
         EXIT_SKILLS_STATUS,
@@ -516,6 +538,7 @@ pub(crate) fn help_for(section: Section) -> String {
         }
         Section::Doctor => (&[DOCTOR], &[EXIT_DOCTOR]),
         Section::Audit => (&[AUDIT], &[EXIT_AUDIT]),
+        Section::ObserverBatch => (&[OBSERVER_BATCH], &[EXIT_OBSERVER_BATCH]),
         Section::Plugin | Section::PluginTest => (&[PLUGIN_TEST], &[EXIT_PLUGIN_TEST]),
         Section::Skills => (
             &[SKILLS_INSTALL, SKILLS_STATUS],

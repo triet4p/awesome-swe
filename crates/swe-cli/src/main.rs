@@ -5,6 +5,7 @@ use std::process::ExitCode;
 mod audit;
 mod catalog;
 mod coverage;
+mod observer;
 mod plugin;
 mod receipt;
 mod seam_derive;
@@ -19,6 +20,7 @@ enum Command {
     ScopeSeamDerive(seam_derive::Args),
     Doctor(DoctorArgs),
     Audit(audit::Args),
+    ObserverBatch(observer::Args),
     PluginTest(plugin::Args),
     Skills(skills::Args),
     Receipt(receipt::Args),
@@ -107,12 +109,13 @@ fn parse(args: &[OsString]) -> Result<Command, String> {
         Some("scope") => parse_scope(&args[1..]),
         Some("doctor") => parse_doctor(&args[1..]),
         Some("audit") => audit::parse(&args[1..]),
+        Some("observer") => observer::parse(&args[1..]),
         Some("plugin") => plugin::parse(&args[1..]),
         Some("skills") => skills::parse(&args[1..]),
         Some("receipt") => receipt::parse(&args[1..]),
         Some("catalog") => catalog::parse(&args[1..]),
         _ => Err(format!(
-            "unknown command `{}`; expected `check`, `scope`, `doctor`, `audit`, `plugin`, `skills`, `receipt`, or `catalog`",
+            "unknown command `{}`; expected `check`, `scope`, `doctor`, `audit`, `observer`, `plugin`, `skills`, `receipt`, or `catalog`",
             command.to_string_lossy()
         )),
     }
@@ -615,6 +618,7 @@ fn main() -> ExitCode {
         Command::ScopeSeamDerive(args) => seam_derive::run(&args),
         Command::Doctor(args) => run_doctor(&args),
         Command::Audit(args) => audit::run(&args),
+        Command::ObserverBatch(args) => observer::run(&args),
         Command::PluginTest(args) => plugin::run(&args),
         Command::Skills(args) => skills::run(&args),
         Command::Receipt(args) => receipt::run(&args),

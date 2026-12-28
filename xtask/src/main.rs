@@ -10,6 +10,7 @@ mod edge_policy_cases;
 mod java_floor;
 mod java_floor_cases;
 mod java_floor_joint_cases;
+mod omp_reference_package;
 mod pilot;
 mod pilot_policy;
 mod pilot_policy_cases;
@@ -38,7 +39,7 @@ mod skills_content;
 mod skills_install;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check schema-docs\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]\n       cargo xtask release-package [--output <dir>] [--allow-dirty]\n       cargo xtask release-package --reference [--output <dir>]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check schema-docs\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]\n       cargo xtask release-package [--output <dir>] [--allow-dirty]\n       cargo xtask release-package --reference [--output <dir>]\n       cargo xtask release-package --omp-reference [--output <dir>]";
 
 enum Decision {
     Help,
@@ -71,6 +72,9 @@ enum Decision {
         check: bool,
     },
     ReferencePackage {
+        output: Option<String>,
+    },
+    OmpReferencePackage {
         output: Option<String>,
     },
     ReleasePackage {
@@ -110,6 +114,25 @@ fn decide(args: &[OsString]) -> Decision {
         [Some("docs"), Some("rules"), Some("--check")] => Decision::Docs { check: true },
         [Some("docs"), Some("cli")] => Decision::DocsCli { check: false },
         [Some("docs"), Some("cli"), Some("--check")] => Decision::DocsCli { check: true },
+        [Some("release-package"), Some("--omp-reference")] => {
+            Decision::OmpReferencePackage { output: None }
+        }
+        [Some("release-package"), Some("--omp-reference"), Some("--output"), Some(dir)]
+            if !dir.is_empty() =>
+        {
+            Decision::OmpReferencePackage {
+                output: Some(dir.to_string()),
+            }
+        }
+        [Some("release-package"), Some("--omp-reference"), Some("--output"), Some("")]
+        | [Some("release-package"), Some("--omp-reference"), Some("--output")]
+        | [Some("release-package"), Some("--omp-reference"), Some("--allow-dirty")]
+        | [Some("release-package"), Some("--allow-dirty"), Some("--omp-reference")] => {
+            Decision::Unsupported(
+                "OMP reference packages require --output <dir> when supplied and do not accept --allow-dirty"
+                    .to_string(),
+            )
+        }
         [Some("release-package"), Some("--reference")] => {
             Decision::ReferencePackage { output: None }
         }
@@ -261,6 +284,9 @@ fn main() {
         Decision::Docs { check } => std::process::exit(docs::run(check)),
         Decision::DocsCli { check } => std::process::exit(docs::run_cli(check)),
         Decision::ReferencePackage { output } => std::process::exit(reference_package::run(output)),
+        Decision::OmpReferencePackage { output } => {
+            std::process::exit(omp_reference_package::run(output))
+        }
         Decision::ReleasePackage {
             output,
             allow_dirty,
@@ -289,6 +315,35 @@ mod tests {
         assert!(matches!(
             decide_text(&["release-package", "--reference"]),
             Decision::ReferencePackage { output: None }
+        ));
+    }
+
+    #[test]
+    fn release_package_omp_reference_routes_to_separate_path() {
+        assert!(matches!(
+            decide_text(&["release-package", "--omp-reference"]),
+            Decision::OmpReferencePackage { output: None }
+        ));
+        assert!(matches!(
+            decide_text(&[
+                "release-package",
+                "--omp-reference",
+                "--output",
+                ".tmp/omp-reference"
+            ]),
+            Decision::OmpReferencePackage { output: Some(path) } if path == ".tmp/omp-reference"
+        ));
+    }
+
+    #[test]
+    fn release_package_omp_reference_rejects_allow_dirty() {
+        assert!(matches!(
+            decide_text(&["release-package", "--omp-reference", "--allow-dirty"]),
+            Decision::Unsupported(message) if message.contains("do not accept --allow-dirty")
+        ));
+        assert!(matches!(
+            decide_text(&["release-package", "--allow-dirty", "--omp-reference"]),
+            Decision::Unsupported(message) if message.contains("do not accept --allow-dirty")
         ));
     }
 

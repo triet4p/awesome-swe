@@ -49,6 +49,7 @@ Commands:
              [--exceptions <file> --exceptions-ref <ref>] [--coverage --changed <base> [--head <head>]] [--json]
   aw-swe audit --metrics --changed <base> [--head <head>]
              [--scope-task <task> --scope-ref <approved-oid>] [--json]
+  aw-swe observer batch --root <trusted-root> < request.jsonl
   aw-swe plugin test <dir>
   aw-swe skills install [--source <dir>]
   aw-swe skills status
@@ -207,6 +208,19 @@ audit:
   Schema: skills/aw-swe-schema/references/audit-report.md (repo path; installed under
   ~/.agents/skills/aw-swe-schema/references after `aw-swe skills install`).
   Example: aw-swe audit --metrics --changed <base> --json
+
+observer batch:
+  Read a bounded JSON Lines batch from stdin and reconcile it against a fresh, read-only Git snapshot.
+  The first line is a header with protocol `aw-swe-observer-batch/1`, message_type `batch`, and
+  flush `true`; each following line is one validated `aw-swe-observer/1` event. EOF ends the batch.
+  --root <trusted-root>  Exact caller-authorized worktree root; no parent repository is discovered.
+  Output contains only filtered event and Git metadata in input order. It omits event IDs, path
+  hints, extensions, and raw Git diagnostics. Identity fingerprints are comparison hints, not grants.
+  No local state is written; cross-invocation history is always unknown, and waits or assignment
+  completion are never inferred.
+  Input is limited to 4 MiB and 128 events (each event is limited by its v1 contract).
+  Output is bounded by the event cap and fixed-size metadata; diagnostics use stderr only.
+
 
 catalog init:
   Use when vendoring the rule catalog embedded in this binary into a repository before running
@@ -384,6 +398,8 @@ Exit codes:
                         axis gap or an incomplete mandatory session; 2 takes precedence.
   audit:            0 metrics reported (observed or undefined; metric values never decide this code),
                         2 usage error or unresolvable repository, base, head, or approved scope input.
+  observer batch:       0 fresh Git observation emitted (history gaps remain explicit), 2 invalid batch, oversized input,
+                        unreadable input, unavailable Git snapshot, or usage error.
   catalog init:         0 vendored (files written or unchanged, no conflicts; aw-swe.lock written), 1 conflicts reported and left
                         untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
                         missing or unwritable root, or an unreadable or unwritable destination).
