@@ -295,14 +295,14 @@ impl ObserverReducer {
             {
                 reasons.insert(ReconciliationReason::StaleContext);
             } else {
-                if let Some(previous_context) = active_context {
-                    if previous_context != batch_key.context_id {
-                        reasons.insert(ReconciliationReason::ContextChanged);
-                        source_state
-                            .retired_contexts
-                            .insert((worktree_view.clone(), previous_context.clone()));
-                        context_to_stale = Some(previous_context);
-                    }
+                if let Some(previous_context) = active_context
+                    && previous_context != batch_key.context_id
+                {
+                    reasons.insert(ReconciliationReason::ContextChanged);
+                    source_state
+                        .retired_contexts
+                        .insert((worktree_view.clone(), previous_context.clone()));
+                    context_to_stale = Some(previous_context);
                 }
                 source_state
                     .active_contexts

@@ -65,16 +65,16 @@ fn run_inner(output: Option<String>) -> Result<(), String> {
 
     fs::create_dir_all(&output_dir)
         .map_err(|error| format!("could not create {}: {error}", output_dir.display()))?;
-    let package = reference_package::create_package(
-        &source_files,
-        &binary,
-        &catalog_lock,
-        &output_dir,
-        &source_commit,
-        &binary_version,
-        &scratch,
-        PACKAGE_VERSION,
-    )?;
+    let package = reference_package::create_package(reference_package::PackageRequest {
+        source_files: &source_files,
+        binary: &binary,
+        catalog_lock: &catalog_lock,
+        output_dir: &output_dir,
+        source_commit: &source_commit,
+        binary_version: &binary_version,
+        scratch: &scratch,
+        package_version: PACKAGE_VERSION,
+    })?;
     println!(
         "release-package --omp-reference: wrote {}",
         package.zip_path.display()
@@ -199,7 +199,7 @@ mod tests {
                 "missing package input {required}"
             );
         }
-        assert!(!paths.iter().any(|path| *path == "install.ps1"));
+        assert!(!paths.contains(&"install.ps1"));
         assert!(!paths.iter().any(|path| path.starts_with(".tmp/")));
     }
 
@@ -217,16 +217,16 @@ mod tests {
         fs::write(&lock, "catalog-digest = \"fixture\"\n").unwrap();
         let output = scratch.join("output");
         fs::create_dir_all(&output).unwrap();
-        let package = reference_package::create_package(
-            &source_files,
-            &binary,
-            &lock,
-            &output,
-            &source_commit,
-            "1.0.4",
-            &scratch,
-            PACKAGE_VERSION,
-        )
+        let package = reference_package::create_package(reference_package::PackageRequest {
+            source_files: &source_files,
+            binary: &binary,
+            catalog_lock: &lock,
+            output_dir: &output,
+            source_commit: &source_commit,
+            binary_version: "1.0.4",
+            scratch: &scratch,
+            package_version: PACKAGE_VERSION,
+        })
         .unwrap();
 
         let zip_name = format!("aw-swe-reference-{PACKAGE_VERSION}-windows-x64.zip");
@@ -346,16 +346,16 @@ mod tests {
         fs::write(&lock, "generated catalog lock\n").unwrap();
         let output = scratch.join("output");
         fs::create_dir_all(&output).unwrap();
-        let package = reference_package::create_package(
-            &source_files,
-            &binary,
-            &lock,
-            &output,
-            &source_commit,
-            "1.0.4",
-            &scratch,
-            PACKAGE_VERSION,
-        )
+        let package = reference_package::create_package(reference_package::PackageRequest {
+            source_files: &source_files,
+            binary: &binary,
+            catalog_lock: &lock,
+            output_dir: &output,
+            source_commit: &source_commit,
+            binary_version: "1.0.4",
+            scratch: &scratch,
+            package_version: PACKAGE_VERSION,
+        })
         .unwrap();
 
         let extract = scratch.join("extract");

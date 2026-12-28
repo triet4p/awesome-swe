@@ -68,16 +68,16 @@ fn run_inner(output: Option<String>) -> Result<(), String> {
 
     fs::create_dir_all(&output_dir)
         .map_err(|error| format!("could not create {}: {error}", output_dir.display()))?;
-    let package = create_package(
-        &source_files,
-        &binary,
-        &catalog_lock,
-        &output_dir,
-        &source_commit,
-        &binary_version,
-        &scratch,
-        PACKAGE_VERSION,
-    )?;
+    let package = create_package(PackageRequest {
+        source_files: &source_files,
+        binary: &binary,
+        catalog_lock: &catalog_lock,
+        output_dir: &output_dir,
+        source_commit: &source_commit,
+        binary_version: &binary_version,
+        scratch: &scratch,
+        package_version: PACKAGE_VERSION,
+    })?;
     println!(
         "release-package --reference: wrote {}",
         package.zip_path.display()
@@ -304,16 +304,28 @@ impl InventoryEntry {
     }
 }
 
-pub(crate) fn create_package(
-    source_files: &[(String, PathBuf)],
-    binary: &Path,
-    catalog_lock: &Path,
-    output_dir: &Path,
-    source_commit: &str,
-    binary_version: &str,
-    scratch: &Path,
-    package_version: &str,
-) -> Result<Package, String> {
+pub(crate) struct PackageRequest<'a> {
+    pub(crate) source_files: &'a [(String, PathBuf)],
+    pub(crate) binary: &'a Path,
+    pub(crate) catalog_lock: &'a Path,
+    pub(crate) output_dir: &'a Path,
+    pub(crate) source_commit: &'a str,
+    pub(crate) binary_version: &'a str,
+    pub(crate) scratch: &'a Path,
+    pub(crate) package_version: &'a str,
+}
+
+pub(crate) fn create_package(request: PackageRequest<'_>) -> Result<Package, String> {
+    let PackageRequest {
+        source_files,
+        binary,
+        catalog_lock,
+        output_dir,
+        source_commit,
+        binary_version,
+        scratch,
+        package_version,
+    } = request;
     release_package::validate_version(package_version)?;
     release_package::validate_version(binary_version)?;
     validate_commit_oid(source_commit)?;
@@ -515,16 +527,16 @@ mod tests {
         fs::write(&lock, "catalog-digest = \"fixture\"\n").unwrap();
         let output = scratch.join("output");
         fs::create_dir_all(&output).unwrap();
-        let package = create_package(
-            &source_files,
-            &binary,
-            &lock,
-            &output,
-            &source_commit,
-            "1.0.4",
-            &scratch,
-            PACKAGE_VERSION,
-        )
+        let package = create_package(PackageRequest {
+            source_files: &source_files,
+            binary: &binary,
+            catalog_lock: &lock,
+            output_dir: &output,
+            source_commit: &source_commit,
+            binary_version: "1.0.4",
+            scratch: &scratch,
+            package_version: PACKAGE_VERSION,
+        })
         .unwrap();
 
         let zip_name = package_file_name(PACKAGE_VERSION);
