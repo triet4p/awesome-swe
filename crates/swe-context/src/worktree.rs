@@ -120,7 +120,7 @@ fn git_output_path(root: &Path, args: &[&str], operation: &str) -> Result<PathBu
     let output = String::from_utf8(bytes).map_err(|err| GitError::Utf8Path {
         bytes: err.into_bytes(),
     })?;
-    let text = output.trim_end_matches(|character| character == '\r' || character == '\n');
+    let text = output.trim_end_matches(['\r', '\n']);
     if text.is_empty() {
         return Err(identity_error(operation, "Git returned an empty path"));
     }
@@ -253,7 +253,7 @@ mod tests {
 
     fn oracle_directory(root: &Path, args: &[&str]) -> PathBuf {
         let output = text(git(root, args));
-        let output = output.trim_end_matches(|character| character == '\r' || character == '\n');
+        let output = output.trim_end_matches(['\r', '\n']);
         let path = PathBuf::from(output);
         let path = if path.is_absolute() {
             path
@@ -265,7 +265,7 @@ mod tests {
 
     fn oracle_index_path(root: &Path) -> PathBuf {
         let output = text(git(root, &["rev-parse", "--git-path", "index"]));
-        let output = output.trim_end_matches(|character| character == '\r' || character == '\n');
+        let output = output.trim_end_matches(['\r', '\n']);
         let path = PathBuf::from(output);
         let path = if path.is_absolute() {
             path
