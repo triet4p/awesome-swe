@@ -4,7 +4,7 @@
 
 ### Added
 - `batch_result` status from the opt-in OMP observer now includes filtered primary worktree view evidence (`head_oid`, `index_oid`, `view`, `entry_count`, `entries_sha256`) from the observer batch output; missing view metadata degrades to absent fields, and no file contents or raw engine diagnostics are exposed.
-- Added an opt-in Windows x64 `2.0.0-alpha.2` OMP reference-package route with an inventoried source-built binary, OMP and Git adapters, and pre-load digest/trust guidance; it does not publish, install globally, or change the stable or alpha.1 package routes.
+- Added an opt-in Windows x64 `2.0.0-alpha.3` OMP reference-package route with an inventoried source-built binary, OMP and Git adapters, and pre-load digest/trust guidance; it does not publish, install globally, or change the stable or alpha.1 package routes.
 - Added a packaged, strict external-root file caller source for explicit OMP pilots; it accepts only caller records whose caller and target identities are independently observed by OMP and fails closed on malformed records or a source root inside the observed checkout.
 - Added optional OMP caller binding only when a trusted caller source independently proves exact caller and target runtime identities; caller-context handoffs also require a matching assignment consumed in an earlier source read, and spawn/agent lifecycle events never imply handoff.
 - Added an explicitly loaded OMP observer extension that batches filtered tool-result metadata to a caller-selected `aw-swe observer batch` binary and root; missing identity, snapshot, or wait capability stays unknown.

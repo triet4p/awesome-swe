@@ -9,7 +9,7 @@ use crate::reference_package;
 use crate::release_package;
 use crate::release_support::{ScratchGuard, unique_scratch_root};
 
-const PACKAGE_VERSION: &str = "2.0.0-alpha.2";
+const PACKAGE_VERSION: &str = "2.0.0-alpha.3";
 const EXTRA_DIRECTORIES: [&str; 2] = ["integrations/omp", "integrations/git"];
 const EXTRA_FILES: [&str; 2] = ["README.md", "CHANGELOG.md"];
 

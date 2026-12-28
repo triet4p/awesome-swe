@@ -8,9 +8,9 @@ installation.
 ## Package and version boundary
 
 `cargo xtask release-package --omp-reference` builds a separate
-`aw-swe-reference-2.0.0-alpha.2-windows-x64.zip` on Windows x64. The package
+`aw-swe-reference-2.0.0-alpha.3-windows-x64.zip` on Windows x64. The package
 is source-built and its manifest records the actual `aw-swe --version` output
-(currently `1.0.4`); `2.0.0-alpha.2` is the package version, not the CLI version.
+(currently `1.0.4`); `2.0.0-alpha.3` is the package version, not the CLI version.
 It is not a released binary and the command does not publish anything. The
 payload explicitly includes the reference baseline inputs, root README and
 CHANGELOG, both `integrations/omp/` and `integrations/git/` trees, and their
@@ -25,17 +25,17 @@ runtime evidence.
 ## Build and verify before loading
 
 Build only from a clean tracked Windows x64 checkout and use a dedicated
-pilot-owned output directory. Alpha.2 stages only Git-tracked source files;
+pilot-owned output directory. Alpha.3 stages only Git-tracked source files;
 untracked and ignored files under the payload paths are excluded from the
 manifest and ZIP. The route has no `--allow-dirty` option, refuses an output
 directory already containing `install.ps1` without removing it, and does not
 publish the result:
 
 ```powershell
-$Output = Join-Path '.tmp' ("omp-alpha2-package-" + [guid]::NewGuid().ToString('N'))
+$Output = Join-Path '.tmp' ("omp-alpha3-package-" + [guid]::NewGuid().ToString('N'))
 cargo xtask release-package --omp-reference --output $Output
 $PackageDir = (Resolve-Path $Output).Path
-$Archive = Join-Path $PackageDir 'aw-swe-reference-2.0.0-alpha.2-windows-x64.zip'
+$Archive = Join-Path $PackageDir 'aw-swe-reference-2.0.0-alpha.3-windows-x64.zip'
 ```
 
 The builder prints the ZIP SHA-256. Record that digest through a trusted
@@ -74,7 +74,7 @@ $Extract = Join-Path $PackageDir 'extracted'
 [System.IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Extract)
 $Manifest = Get-Content -Raw (Join-Path $Extract 'reference-manifest.json') | ConvertFrom-Json
 $Inventory = Get-Content -Raw (Join-Path $Extract 'inventory.json') | ConvertFrom-Json
-if ($Manifest.package_version -ne '2.0.0-alpha.2' -or
+if ($Manifest.package_version -ne '2.0.0-alpha.3' -or
     $Manifest.binary_provenance -ne 'source-built' -or
     $Manifest.binary_is_released_asset -ne $false -or
     $Manifest.inventory_sha256 -ne $Inventory.digest -or
@@ -116,7 +116,7 @@ pilot-owned paths. The source root must not be inside, or an ancestor of, the
 observed repository root.
 
 ```powershell
-$PilotHome = Join-Path $env:LOCALAPPDATA ("aw-swe\omp-alpha2-pilot-" + [guid]::NewGuid().ToString('N'))
+$PilotHome = Join-Path $env:LOCALAPPDATA ("aw-swe\omp-alpha3-pilot-" + [guid]::NewGuid().ToString('N'))
 $Profile = Join-Path $PilotHome 'omp-profile'
 $CallerRoot = Join-Path $PilotHome 'trusted-caller'
 New-Item -ItemType Directory -Force -Path $Profile, $CallerRoot | Out-Null
@@ -161,7 +161,7 @@ cargo test -p xtask omp_reference_package
 ```
 
 These exercise observed-identity binding, rejection of candidate-root authority,
-the alpha.2 archive inventory, and its manifest/sidecar without building or
+the alpha.3 archive inventory, and its manifest/sidecar without building or
 publishing a release asset.
 
 A caller-owned mechanism must write assignment/handoff records to
@@ -185,7 +185,7 @@ scope/candidate references are emitted as filtered status metadata.
 
 ## Installed, loaded, and ready are different
 
-- **Packaged/extracted:** the verified alpha.2 files exist in the selected
+- **Packaged/extracted:** the verified alpha.3 files exist in the selected
   pilot directory. Nothing was put on `PATH`, installed globally, or added to
   the default OMP profile.
 - **Loaded:** stderr contains `extension_loaded` after OMP starts with the
