@@ -1,0 +1,43 @@
+{
+  "protocol": "aw-swe-observer-batch/1",
+  "message_type": "observer_batch_result",
+  "flush": true,
+  "git_observation_status": "freshly_reconciled",
+  "continuity_status": "unknown",
+  "gap_reason": "history_unavailable",
+  "git": {
+    "root_fingerprint": "sha256:5f6361d80ce80d73f321f50dbc8a2ceecb81cc327e9c0d4b666d4f8f9d0656c6",
+    "head_ref_fingerprint": "sha256:300fdd74b45377432f3b2002cc6376c1eb165406585aee8962bf046a1b0eaaa0",
+    "head_oid": "3f9a71c4e0b28d5a67c91e4b02f8d3a5c6e7b901",
+    "index_oid": "PRIVATE_INDEX_TOKEN_DO_NOT_EMIT",
+    "views": [
+      {
+        "view": "head",
+        "entry_count": 2,
+        "entries_sha256": "sha256:c36ab699a471337dd942e1504adc0e0bd4460e3d6fe2333202e2e302e02a930a"
+      },
+      {
+        "view": "worktree",
+        "entry_count": 3,
+        "entries_sha256": "PRIVATE_FILE_CONTENT_LINE_1\nPRIVATE_SECRET_VALUE"
+      }
+    ]
+  },
+  "events": [
+    {
+      "source": "observer_event",
+      "view": "worktree",
+      "intent": "reconcile_required",
+      "sequence": 1,
+      "generation": 1,
+      "delivery_result": "recorded",
+      "reported_snapshot_state": "missing",
+      "reported_git_identity": "unavailable",
+      "wait_state": "not_reported"
+    }
+  ],
+  "reconciliation_reasons": ["history_unavailable"],
+  "dirty_hint_count": 0,
+  "source_boundary_count": 1,
+  "raw_stdout_diagnostic": "PRIVATE_RAW_DIAGNOSTIC"
+}

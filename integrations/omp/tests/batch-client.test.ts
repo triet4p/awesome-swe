@@ -115,4 +115,70 @@ describe("OMP batch client process boundary", () => {
     expect(outcome).toEqual({ ok: false, reason: "engine_failed" });
     expect(JSON.stringify(outcome)).not.toContain("PRIVATE_ENGINE_DIAGNOSTIC");
   });
+
+  it("retains primary view evidence from engine stdout without exposing the raw response", async () => {
+    const fixture = await Bun.file(
+      new URL("./fixtures/observer-batch-result.json", import.meta.url),
+    ).text();
+    const client = createBatchClient(config, () => ({
+      stdin: { write: () => 0, end: () => undefined },
+      stdout: stream(new TextEncoder().encode(fixture)),
+      stderr: stream(new Uint8Array()),
+      exited: Promise.resolve(0),
+      kill: () => undefined,
+    }));
+
+    const outcome = await client.send([envelope()]);
+    expect(outcome).toEqual({
+      ok: true,
+      summary: {
+        eventCount: 1,
+        freshlyReconciled: true,
+        conflictCount: 0,
+        head_oid: "3f9a71c4e0b28d5a67c91e4b02f8d3a5c6e7b901",
+        index_oid: "b4e2d8a019c3f756e2b04a9d81c7f3e250a6d813",
+        view: "worktree",
+        entries_sha256:
+          "sha256:943812cf9929db3b6dfe79e14dff968092dcc644ce7121f23e4cff17ade3e1fb",
+        entry_count: 3,
+      },
+    });
+    const serialized = JSON.stringify(outcome);
+    expect(serialized).not.toContain("root_fingerprint");
+    expect(serialized).not.toContain("reconciliation_reasons");
+    expect(serialized).not.toContain("sha256:c36ab699");
+  });
+
+  it("drops malformed or secret-like view metadata before returning a summary", async () => {
+    const fixture = await Bun.file(
+      new URL("./fixtures/observer-batch-malformed.json", import.meta.url),
+    ).text();
+    const client = createBatchClient(config, () => ({
+      stdin: { write: () => 0, end: () => undefined },
+      stdout: stream(new TextEncoder().encode(fixture)),
+      stderr: stream(new Uint8Array()),
+      exited: Promise.resolve(0),
+      kill: () => undefined,
+    }));
+
+    const outcome = await client.send([envelope()]);
+    expect(outcome).toEqual({
+      ok: true,
+      summary: {
+        eventCount: 1,
+        freshlyReconciled: true,
+        conflictCount: 0,
+        head_oid: "3f9a71c4e0b28d5a67c91e4b02f8d3a5c6e7b901",
+        view: "worktree",
+        entry_count: 3,
+      },
+    });
+    const serialized = JSON.stringify(outcome);
+    for (const sentinel of [
+      "PRIVATE_INDEX_TOKEN_DO_NOT_EMIT",
+      "PRIVATE_FILE_CONTENT_LINE_1",
+      "PRIVATE_SECRET_VALUE",
+      "PRIVATE_RAW_DIAGNOSTIC",
+    ]) expect(serialized).not.toContain(sentinel);
+  });
 });

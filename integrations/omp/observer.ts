@@ -22,10 +22,10 @@ import {
   toRuntimeActorIdentity,
 } from "./correlation";
 import {
-  type EventKind,
-  MAX_BATCH_EVENTS,
-  type ObservationEnvelope,
+  extractViewEvidence,
+  type EventKind, MAX_BATCH_EVENTS,
   OBSERVER_PROTOCOL,
+  type ObservationEnvelope,
 } from "./protocol";
 
 export type OmpEventName =
@@ -71,6 +71,11 @@ export interface StatusRecord {
   count?: number;
   event_count?: number;
   conflict_count?: number;
+  head_oid?: string;
+  index_oid?: string;
+  view?: string;
+  entries_sha256?: string;
+  entry_count?: number;
   reason?: string;
   session_id?: string;
   actor_id?: string;
@@ -218,6 +223,7 @@ export function registerOmpObserver(
     tail = tail
       .then(async () => {
         const outcome = await send();
+        const viewEvidence = outcome.ok ? extractViewEvidence(outcome.summary) : {};
         report({
           status: outcome.ok ? "batch_result" : "capability_incomplete",
           outcome: outcome.ok
@@ -232,6 +238,7 @@ export function registerOmpObserver(
           conflict_count: outcome.ok
             ? outcome.summary.conflictCount
             : undefined,
+          ...viewEvidence,
           reason: outcome.ok ? undefined : outcome.reason,
         });
       })

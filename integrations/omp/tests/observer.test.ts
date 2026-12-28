@@ -6,7 +6,7 @@ import {
   registerOmpObserver,
   type StatusRecord,
 } from "../observer";
-import type { ObservationEnvelope } from "../protocol";
+import { type ObservationEnvelope, parseBatchResult } from "../protocol";
 
 const context: OmpContext = {
   agent: { id: "main-agent", kind: "main" },
@@ -422,6 +422,189 @@ describe("OMP observer adapter", () => {
       },
     });
     expect(JSON.stringify(batches)).not.toContain("PRIVATE_BINDING_MARKER");
+  });
+
+  it("emits primary view evidence from parsed batch stdout in batch_result status", async () => {
+    const fixture = await Bun.file(
+      new URL("./fixtures/observer-batch-result.json", import.meta.url),
+    ).text();
+    const handlers = new Map<
+      OmpEventName,
+      (event: unknown, context: OmpContext) => void
+    >();
+    const reports: StatusRecord[] = [];
+    const handle = registerOmpObserver(
+      { on: (event, handler) => handlers.set(event, handler) },
+      {
+        environment: {
+          AW_SWE_OBSERVER_BINARY: `${testRoot}aw-swe-test`,
+          AW_SWE_OBSERVER_ROOT: testRoot,
+        },
+        rootId: async () => "wt-test-fingerprint",
+        sendBatch: async () => {
+          const summary = parseBatchResult(new TextEncoder().encode(fixture));
+          return summary
+            ? { ok: true, summary }
+            : { ok: false, reason: "invalid_engine_response" };
+        },
+        report: (record) => reports.push(record),
+      },
+    );
+
+    fire(handlers, "session_start", { type: "session_start" });
+    fire(handlers, "turn_start", { turnIndex: 1 });
+    fire(handlers, "tool_call", {
+      toolCallId: "edit-evidence",
+      toolName: "edit",
+      input: { content: "PRIVATE_EVIDENCE_CONTENT" },
+    });
+    fire(handlers, "tool_execution_end", {
+      toolCallId: "edit-evidence",
+      toolName: "edit",
+      isError: false,
+      result: { content: "PRIVATE_EVIDENCE_RESULT" },
+    });
+    fire(handlers, "turn_end", { turnIndex: 1 });
+    await handle.whenIdle();
+
+    const batches = reports.filter((record) => record.status === "batch_result");
+    expect(batches.length).toBeGreaterThan(1);
+    const batch = batches.at(-1);
+    expect(batch).toEqual(expect.objectContaining({
+      status: "batch_result",
+      outcome: "ok",
+      event_count: 1,
+      conflict_count: 0,
+      head_oid: "3f9a71c4e0b28d5a67c91e4b02f8d3a5c6e7b901",
+      index_oid: "b4e2d8a019c3f756e2b04a9d81c7f3e250a6d813",
+      view: "worktree",
+      entries_sha256:
+        "sha256:943812cf9929db3b6dfe79e14dff968092dcc644ce7121f23e4cff17ade3e1fb",
+      entry_count: 3,
+    }));
+    const serialized = JSON.stringify(reports);
+    expect(serialized).not.toContain("PRIVATE_EVIDENCE");
+    expect(serialized).not.toContain("root_fingerprint");
+    expect(serialized).not.toContain("reconciliation_reasons");
+    expect(serialized).not.toContain("undefined");
+  });
+
+  it("does not emit malformed or secret-like batch metadata into status", async () => {
+    const fixture = await Bun.file(
+      new URL("./fixtures/observer-batch-malformed.json", import.meta.url),
+    ).text();
+    const handlers = new Map<
+      OmpEventName,
+      (event: unknown, context: OmpContext) => void
+    >();
+    const reports: StatusRecord[] = [];
+    const handle = registerOmpObserver(
+      { on: (event, handler) => handlers.set(event, handler) },
+      {
+        environment: {
+          AW_SWE_OBSERVER_BINARY: `${testRoot}aw-swe-test`,
+          AW_SWE_OBSERVER_ROOT: testRoot,
+        },
+        rootId: async () => "wt-test-fingerprint",
+        sendBatch: async () => {
+          const summary = parseBatchResult(new TextEncoder().encode(fixture));
+          return summary
+            ? { ok: true, summary }
+            : { ok: false, reason: "invalid_engine_response" };
+        },
+        report: (record) => reports.push(record),
+      },
+    );
+
+    fire(handlers, "session_start", { type: "session_start" });
+    fire(handlers, "turn_start", { turnIndex: 1 });
+    fire(handlers, "tool_call", {
+      toolCallId: "edit-malformed",
+      toolName: "edit",
+      input: { content: "PRIVATE_EVIDENCE_CONTENT" },
+    });
+    fire(handlers, "tool_execution_end", {
+      toolCallId: "edit-malformed",
+      toolName: "edit",
+      isError: false,
+    });
+    fire(handlers, "turn_end", { turnIndex: 1 });
+    await handle.whenIdle();
+
+    const batch = reports
+      .filter((record) => record.status === "batch_result")
+      .at(-1);
+    expect(batch).toEqual(expect.objectContaining({
+      status: "batch_result",
+      outcome: "ok",
+      head_oid: "3f9a71c4e0b28d5a67c91e4b02f8d3a5c6e7b901",
+      view: "worktree",
+      entry_count: 3,
+    }));
+    expect(batch).toBeDefined();
+    if (!batch) return;
+    for (const key of ["index_oid", "entries_sha256"]) {
+      expect(key in batch).toBe(false);
+    }
+    const serialized = JSON.stringify(reports);
+    for (const sentinel of [
+      "PRIVATE_INDEX_TOKEN_DO_NOT_EMIT",
+      "PRIVATE_FILE_CONTENT_LINE_1",
+      "PRIVATE_SECRET_VALUE",
+      "PRIVATE_RAW_DIAGNOSTIC",
+      "PRIVATE_EVIDENCE_CONTENT",
+    ]) expect(serialized).not.toContain(sentinel);
+    expect(serialized).not.toContain("\\n");
+  });
+
+  it("omits view evidence fields when batch stdout has no Git view metadata", async () => {
+    const handlers = new Map<
+      OmpEventName,
+      (event: unknown, context: OmpContext) => void
+    >();
+    const reports: StatusRecord[] = [];
+    const handle = registerOmpObserver(
+      { on: (event, handler) => handlers.set(event, handler) },
+      {
+        environment: {
+          AW_SWE_OBSERVER_BINARY: `${testRoot}aw-swe-test`,
+          AW_SWE_OBSERVER_ROOT: testRoot,
+        },
+        rootId: async () => "wt-test-fingerprint",
+        sendBatch: async (envelopes) => ({
+          ok: true,
+          summary: {
+            eventCount: envelopes.length,
+            freshlyReconciled: true,
+            conflictCount: 0,
+          },
+        }),
+        report: (record) => reports.push(record),
+      },
+    );
+
+    fire(handlers, "session_start", { type: "session_start" });
+    await handle.whenIdle();
+
+    const batch = reports.find((record) => record.status === "batch_result");
+    expect(batch).toEqual(expect.objectContaining({
+      status: "batch_result",
+      outcome: "ok",
+      event_count: 0,
+      conflict_count: 0,
+    }));
+    expect(batch).toBeDefined();
+    if (!batch) return;
+    for (const key of [
+      "head_oid",
+      "index_oid",
+      "view",
+      "entries_sha256",
+      "entry_count",
+    ]) {
+      expect(key in batch).toBe(false);
+    }
+    expect(JSON.stringify(batch)).not.toContain("undefined");
   });
 
   it("applies caller-context handoff only after an earlier assignment read", async () => {

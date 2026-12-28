@@ -62,10 +62,34 @@ export interface ObservationEnvelope {
   };
 }
 
-export interface BatchResultSummary {
+export interface BatchViewEvidence {
+  head_oid?: string;
+  index_oid?: string;
+  view?: string;
+  entries_sha256?: string;
+  entry_count?: number;
+}
+
+export interface BatchResultSummary extends BatchViewEvidence {
   eventCount: number;
   freshlyReconciled: boolean;
   conflictCount: number;
+}
+
+export function extractViewEvidence(
+  summary: BatchResultSummary,
+): BatchViewEvidence {
+  const evidence: BatchViewEvidence = {};
+  if (summary.head_oid !== undefined) evidence.head_oid = summary.head_oid;
+  if (summary.index_oid !== undefined) evidence.index_oid = summary.index_oid;
+  if (summary.view !== undefined) evidence.view = summary.view;
+  if (summary.entries_sha256 !== undefined) {
+    evidence.entries_sha256 = summary.entries_sha256;
+  }
+  if (summary.entry_count !== undefined) {
+    evidence.entry_count = summary.entry_count;
+  }
+  return evidence;
 }
 
 export type EncodeResult =
@@ -80,6 +104,8 @@ export type EncodeResult =
   };
 
 const encoder = new TextEncoder();
+const LOWER_HEX = /^[0-9a-f]+$/;
+const DIGEST_PREFIX = "sha256:";
 
 export function encodeBatch(
   envelopes: readonly ObservationEnvelope[],
@@ -155,11 +181,43 @@ export function parseBatchResult(
         event.delivery_result !== "duplicate"
       ) return undefined;
     }
-    return {
+    const summary: BatchResultSummary = {
       eventCount: value.events.length,
       freshlyReconciled: value.git_observation_status === "freshly_reconciled",
       conflictCount,
     };
+    const git = isRecord(value.git) ? value.git : undefined;
+    if (typeof git?.head_oid === "string" && isGitOid(git.head_oid)) {
+      summary.head_oid = git.head_oid;
+    }
+    if (typeof git?.index_oid === "string" && isGitOid(git.index_oid)) {
+      summary.index_oid = git.index_oid;
+    }
+    const views: readonly unknown[] | undefined = Array.isArray(git?.views)
+      ? git.views
+      : undefined;
+    const primaryView = views?.find(
+      (candidate) => isRecord(candidate) && candidate.view === "worktree",
+    );
+    if (isRecord(primaryView)) {
+      if (typeof primaryView.view === "string") {
+        summary.view = primaryView.view;
+      }
+      if (
+        typeof primaryView.entries_sha256 === "string" &&
+        isEntriesDigest(primaryView.entries_sha256)
+      ) {
+        summary.entries_sha256 = primaryView.entries_sha256;
+      }
+      if (
+        typeof primaryView.entry_count === "number" &&
+        Number.isInteger(primaryView.entry_count) &&
+        primaryView.entry_count >= 0
+      ) {
+        summary.entry_count = primaryView.entry_count;
+      }
+    }
+    return summary;
   } catch {
     return undefined;
   }
@@ -167,4 +225,18 @@ export function parseBatchResult(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isGitOid(value: string): boolean {
+  return (
+    (value.length === 40 || value.length === 64) && LOWER_HEX.test(value)
+  );
+}
+
+function isEntriesDigest(value: string): boolean {
+  return (
+    value.startsWith(DIGEST_PREFIX) &&
+    value.length === DIGEST_PREFIX.length + 64 &&
+    LOWER_HEX.test(value.slice(DIGEST_PREFIX.length))
+  );
 }

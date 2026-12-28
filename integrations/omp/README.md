@@ -194,6 +194,13 @@ scope/candidate references are emitted as filtered status metadata.
   confirms one batch was freshly reconciled with no reported conflict. There is
   no separate `engine_ready` event in this version; `capability_incomplete`, an
   unavailable `batch_result`, or an unknown outcome is not ready evidence.
+  A successful `batch_result` also carries filtered Git view metadata from the
+  observer batch output: `head_oid` (HEAD commit), `index_oid` (hash of the raw
+  index bytes, not a tree OID), and `view`, `entry_count`, `entries_sha256` for
+  the primary `worktree` view. These are comparison hints for paired standalone
+  observer snapshots, not file contents; each field is omitted when the batch
+  output does not supply it or its value is not a valid Git OID (40 or 64
+  lowercase hex characters) or `sha256:` plus 64 lowercase hex characters.
 - **Caller binding observed:** a `caller_record` with `outcome: "ok"` and
   `caller_disposition: "applied"` means a record was accepted for the exact
   observed identities. It does not certify assignment authority beyond the
