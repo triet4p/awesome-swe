@@ -4,6 +4,7 @@ pub mod budget;
 pub mod cargo_graph;
 pub mod change_content;
 pub mod commit_stats;
+pub mod discovery;
 pub mod git;
 pub mod inventory;
 pub mod python;
