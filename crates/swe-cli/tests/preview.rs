@@ -252,8 +252,7 @@ fn schema_integer(value: &Value) -> Option<u64> {
     }
     let number = value.as_f64()?;
     (number.is_finite()
-        && number >= 0.0
-        && number < 18446744073709551616.0
+        && (0.0..18446744073709551616.0).contains(&number)
         && number.fract() == 0.0
         && ((number as u64) as f64) == number)
         .then_some(number as u64)
@@ -273,13 +272,12 @@ fn schema_valid(value: &Value, node: &Value, root: &Value) -> bool {
             .count()
             == 1;
     }
-    if let Some(branches) = node.get("allOf").and_then(Value::as_array) {
-        if !branches
+    if let Some(branches) = node.get("allOf").and_then(Value::as_array)
+        && !branches
             .iter()
             .all(|branch| schema_valid(value, branch, root))
-        {
-            return false;
-        }
+    {
+        return false;
     }
     if let Some(condition) = node.get("if") {
         if schema_valid(value, condition, root) {
@@ -308,49 +306,46 @@ fn schema_valid(value: &Value, node: &Value, root: &Value) -> bool {
             return false;
         }
     }
-    if let Some(expected) = node.get("const") {
-        if value != expected {
-            return false;
-        }
+    if let Some(expected) = node.get("const")
+        && value != expected
+    {
+        return false;
     }
-    if let Some(allowed) = node.get("enum").and_then(Value::as_array) {
-        if !allowed.contains(value) {
-            return false;
-        }
+    if let Some(allowed) = node.get("enum").and_then(Value::as_array)
+        && !allowed.contains(value)
+    {
+        return false;
     }
-    if let Some(minimum) = node.get("minimum").and_then(Value::as_u64) {
-        if schema_integer(value).is_none_or(|number| number < minimum) {
-            return false;
-        }
+    if let Some(minimum) = node.get("minimum").and_then(Value::as_u64)
+        && schema_integer(value).is_none_or(|number| number < minimum)
+    {
+        return false;
     }
-    if let Some(maximum) = node.get("maximum").and_then(Value::as_u64) {
-        if schema_integer(value).is_none_or(|number| number > maximum) {
-            return false;
-        }
+    if let Some(maximum) = node.get("maximum").and_then(Value::as_u64)
+        && schema_integer(value).is_none_or(|number| number > maximum)
+    {
+        return false;
     }
-    if let Some(min_length) = node.get("minLength").and_then(Value::as_u64) {
-        if !value
+    if let Some(min_length) = node.get("minLength").and_then(Value::as_u64)
+        && !value
             .as_str()
             .is_some_and(|text| text.len() as u64 >= min_length)
-        {
-            return false;
-        }
+    {
+        return false;
     }
-    if let Some(max_properties) = node.get("maxProperties").and_then(Value::as_u64) {
-        if !value
+    if let Some(max_properties) = node.get("maxProperties").and_then(Value::as_u64)
+        && !value
             .as_object()
             .is_some_and(|object| object.len() as u64 <= max_properties)
-        {
-            return false;
-        }
+    {
+        return false;
     }
-    if let Some(pattern) = node.get("pattern").and_then(Value::as_str) {
-        if !value
+    if let Some(pattern) = node.get("pattern").and_then(Value::as_str)
+        && !value
             .as_str()
             .is_some_and(|text| matches_pattern(text, pattern))
-        {
-            return false;
-        }
+    {
+        return false;
     }
     if let Some(required) = node.get("required").and_then(Value::as_array) {
         let Some(object) = value.as_object() else {
@@ -381,12 +376,12 @@ fn schema_valid(value: &Value, node: &Value, root: &Value) -> bool {
                 }
             }
         }
-        if let Some(names) = node.get("propertyNames") {
-            if let Some(pattern) = names.get("pattern").and_then(Value::as_str) {
-                for key in object.keys() {
-                    if !matches_pattern(key, pattern) {
-                        return false;
-                    }
+        if let Some(names) = node.get("propertyNames")
+            && let Some(pattern) = names.get("pattern").and_then(Value::as_str)
+        {
+            for key in object.keys() {
+                if !matches_pattern(key, pattern) {
+                    return false;
                 }
             }
         }

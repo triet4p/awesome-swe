@@ -11,7 +11,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use crate::git::{self, GitError, Result};
+use crate::git::{GitError, Result};
 use crate::worktree;
 
 mod inventory;

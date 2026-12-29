@@ -105,10 +105,7 @@ impl Fixture {
     /// contrary legacy Ruff pin, and a declared Python floor.
     fn locked_base(&self) -> String {
         init_catalog(&self.root, &CatalogSelection::All, false, "1.0.4").expect("catalog init");
-        self.write(
-            &format!("tools/ruff.lock"),
-            &format!("ruff = \"{LEGACY_PIN}\"\n"),
-        );
+        self.write("tools/ruff.lock", &format!("ruff = \"{LEGACY_PIN}\"\n"));
         self.write(POLICY_PATH, FLOOR_POLICY);
         self.write(FLOOR_LOCK_PATH, FLOOR_LOCK);
         self.write("sample.py", "VALUE = 1\n");

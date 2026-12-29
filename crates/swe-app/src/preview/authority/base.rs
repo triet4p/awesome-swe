@@ -267,17 +267,17 @@ fn resolve_base_pin(
                         lane.status = LaneStatus::Effective;
                         lane.effective = Some(format!("ruff >= {version}"));
                         res.expected_ruff_version = Some(version.clone());
-                        if let Some(legacy_version) = &legacy {
-                            if legacy_version != &version {
-                                res.reject(
-                                    LaneKind::Pin,
-                                    LEGACY_RUFF_LOCK,
-                                    Some(base_oid.to_string()),
-                                    format!(
-                                        "{LOCK_PATH} wins over contrary legacy pin {legacy_version}"
-                                    ),
-                                );
-                            }
+                        if let Some(legacy_version) = &legacy
+                            && legacy_version != &version
+                        {
+                            res.reject(
+                                LaneKind::Pin,
+                                LEGACY_RUFF_LOCK,
+                                Some(base_oid.to_string()),
+                                format!(
+                                    "{LOCK_PATH} wins over contrary legacy pin {legacy_version}"
+                                ),
+                            );
                         }
                     }
                     Err(err) => {

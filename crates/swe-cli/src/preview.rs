@@ -72,13 +72,13 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
                 .to_string(),
         );
     }
-    if let (Some(base), Some(head)) = (&base, &head) {
-        if !crate::is_full_oid(base) || !crate::is_full_oid(head) {
-            return Err(
-                "`--base` and `--head` require full commit OIDs (40 or 64 hex digits); refs and short forms are not authority or approval"
-                    .to_string(),
-            );
-        }
+    if let (Some(base), Some(head)) = (&base, &head)
+        && (!crate::is_full_oid(base) || !crate::is_full_oid(head))
+    {
+        return Err(
+            "`--base` and `--head` require full commit OIDs (40 or 64 hex digits); refs and short forms are not authority or approval"
+                .to_string(),
+        );
     }
     Ok(crate::Command::Preview(Args {
         root: PathBuf::from(root),

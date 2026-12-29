@@ -70,7 +70,7 @@ fn missing_file_and_key_use_suggestion_with_reason() {
         empty_file.local.resolution,
         ConfigResolution::Missing(MissingReason::ProfileKeyMissing)
     );
-    assert!(matches!(empty_file.local_invalid(), None));
+    assert!(empty_file.local_invalid().is_none());
     let empty_intent = empty_file.effective_intent.expect("suggested intent");
     assert_eq!(empty_intent.profile.value, Profile::Balanced);
     let IntentSource::Suggested(reason) = &empty_intent.profile.source else {
@@ -132,8 +132,8 @@ fn valid_choice_changes_preview_intent_without_granting_authority() {
         .as_ref()
         .expect("lightweight intent");
     assert_eq!(strict_intent.profile.value, Profile::Strict);
-    assert_eq!(strict_intent.automation.agent.value, true);
-    assert_eq!(strict_intent.automation.git.value, true);
+    assert!(strict_intent.automation.agent.value);
+    assert!(strict_intent.automation.git.value);
     assert_eq!(
         strict_intent.quality.architecture.value,
         QualityLevel::Strict

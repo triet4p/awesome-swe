@@ -1,4 +1,5 @@
 use super::*;
+use crate::git;
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
