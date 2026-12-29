@@ -30,6 +30,8 @@ use crate::preview::authority::AuthorityResolution;
 use crate::suppression_run::SUPPRESSION_TOOL;
 
 mod facts;
+mod next_step;
+pub mod profile;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -288,6 +290,7 @@ pub struct SelectionFacts {
     pub predicate_signal: PredicateSignal,
     pub mixed_status: Option<MixedInventoryStatus>,
     pub mixed_packages: Vec<String>,
+    pub mixed_inventory_unavailable: bool,
 }
 
 impl Default for SelectionFacts {
@@ -312,6 +315,7 @@ impl Default for SelectionFacts {
             predicate_signal: PredicateSignal::NoSignal,
             mixed_status: None,
             mixed_packages: Vec::new(),
+            mixed_inventory_unavailable: false,
         }
     }
 }
@@ -339,6 +343,7 @@ pub struct SelectionRow {
     pub blocking: bool,
     pub reasons: Vec<String>,
     pub locator: Option<String>,
+    pub next_step: String,
 }
 
 /// One planned floor axis using coverage axis names and the
@@ -372,9 +377,11 @@ pub struct SelectionExplanation {
     pub conflicts: Vec<String>,
     pub rejected_proposals: Vec<String>,
     pub limits: Vec<String>,
+    pub profile: profile::ProfileView,
 }
 
 fn row(meta: &PreviewRuleMeta, state: SelectionState, reasons: Vec<String>) -> SelectionRow {
+    let next_step = next_step::for_row(meta, state, &reasons);
     SelectionRow {
         rule_id: meta.rule_id.clone(),
         version: meta.version,
@@ -393,6 +400,7 @@ fn row(meta: &PreviewRuleMeta, state: SelectionState, reasons: Vec<String>) -> S
             ),
         reasons,
         locator: Some(meta.locator.clone()),
+        next_step,
     }
 }
 
@@ -737,6 +745,7 @@ pub fn explain(
     scope_requested: bool,
 ) -> SelectionExplanation {
     let (facts, base_oid) = gather(root, authority, scope_requested);
+    let profile = profile::resolve(root, &facts);
     let metas = collect_metas(root, base_oid.as_deref(), authority, &facts);
     let inventory: Vec<SelectionRow> = metas.iter().map(|meta| classify(meta, &facts)).collect();
     let planned_axes = plan_axes(&facts);
@@ -744,6 +753,12 @@ pub fn explain(
         .iter()
         .filter(|row| row.state == SelectionState::Undetermined)
         .flat_map(|row| row.reasons.clone())
+        .chain(profile.diagnostics.iter().cloned())
+        .chain(
+            facts
+                .mixed_inventory_unavailable
+                .then(|| facts::MIXED_INVENTORY_UNAVAILABLE.to_string()),
+        )
         .collect();
     undetermined.sort();
     undetermined.dedup();
@@ -772,5 +787,6 @@ pub fn explain(
             .map(|rejected| format!("{}: {}", rejected.locator, rejected.reason))
             .collect(),
         limits: vec![PREVIEW_LIMIT.to_string()],
+        profile,
     }
 }

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- `aw-swe preview` now states a discovery-derived suggested profile with its reason, distinguishes it from the default profile in use and any declared or invalid local `.swe/config.toml` state, includes an explicit `next_step` for every rule row (actionable for gap/undetermined/conflict states), and reports mixed package inventory in local mode as well as base/head mode; exit `0` still means only that a read-only preview was emitted.
 - Added a read-only `aw-swe preview --root <dir> [--base <B> --head <H>] [--json]` command with a separate versioned `aw-swe-preview/1` JSON report (`schema/preview-v1.schema.json`), text/JSON agreement, and strict major/unknown-field rules. It explains effective sources, the full rule inventory, planned axes, packages, proposals, gaps, and limits without running gates or writing anything; a complete pair of full commit OIDs is required for base/head mode, and exit `0` never claims a `check` pass.
 - `batch_result` status from the opt-in OMP observer now includes filtered primary worktree view evidence (`head_oid`, `index_oid`, `view`, `entry_count`, `entries_sha256`) from the observer batch output; missing view metadata degrades to absent fields, and no file contents or raw engine diagnostics are exposed.
 - Added an opt-in Windows x64 `2.0.0-alpha.3` OMP reference-package route with an inventoried source-built binary, OMP and Git adapters, and pre-load digest/trust guidance; it does not publish, install globally, or change the stable or alpha.1 package routes.

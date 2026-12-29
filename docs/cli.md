@@ -225,13 +225,15 @@ observer batch:
 
 
 preview:
-  Read-only discovery preview over the exact root authorized by --root: intended profile, effective
-  catalog/policy/pin sources, full rule inventory (including skipped, gap, and undetermined rows),
-  planned floor axes, mixed packages, proposals, conflicts, and limits. No gate, native tool,
-  plugin, consumer, network fetch, or write is performed; nothing is staged, committed, or approved.
-  Text and JSON describe the same explanation. JSON uses its own versioned schema
-  (schema/preview-v1.schema.json, `aw-swe-preview/1`), never the plugin, check, or observer schemas.
-  A preview report is never a check pass, blocked/incomplete verdict, coverage claim, or grant.
+  Read-only discovery preview over the exact root authorized by --root: suggested profile with
+  reason, default profile in use, local profile declaration/invalid state, effective
+  catalog/policy/pin sources, full rule inventory (including skipped, gap, and undetermined rows)
+  with an explicit next_step per row, planned floor axes, local/base mixed packages, proposals,
+  conflicts, and limits. No gate, native tool, plugin, consumer, network fetch, or write is
+  performed; nothing is staged, committed, or approved. Text and JSON describe the same
+  explanation. JSON uses its own versioned schema (schema/preview-v1.schema.json,
+  `aw-swe-preview/1`), never the plugin, check, or observer schemas. A preview report is never a
+  check pass, blocked/incomplete verdict, coverage claim, or grant.
   Example: aw-swe preview --root <dir> --base <full-base-oid> --head <full-head-oid> --json
   --root <dir>      Required existing directory to read; no parent repository is discovered.
   --base <B>        Base full commit OID (40 or 64 hex digits). Must be given together with --head;
@@ -739,13 +741,15 @@ Exit codes:
 <!-- BEGIN GENERATED: stdout of `aw-swe preview --help`; do not edit by hand -- regenerate with `cargo xtask docs cli` -->
 ```text
 preview:
-  Read-only discovery preview over the exact root authorized by --root: intended profile, effective
-  catalog/policy/pin sources, full rule inventory (including skipped, gap, and undetermined rows),
-  planned floor axes, mixed packages, proposals, conflicts, and limits. No gate, native tool,
-  plugin, consumer, network fetch, or write is performed; nothing is staged, committed, or approved.
-  Text and JSON describe the same explanation. JSON uses its own versioned schema
-  (schema/preview-v1.schema.json, `aw-swe-preview/1`), never the plugin, check, or observer schemas.
-  A preview report is never a check pass, blocked/incomplete verdict, coverage claim, or grant.
+  Read-only discovery preview over the exact root authorized by --root: suggested profile with
+  reason, default profile in use, local profile declaration/invalid state, effective
+  catalog/policy/pin sources, full rule inventory (including skipped, gap, and undetermined rows)
+  with an explicit next_step per row, planned floor axes, local/base mixed packages, proposals,
+  conflicts, and limits. No gate, native tool, plugin, consumer, network fetch, or write is
+  performed; nothing is staged, committed, or approved. Text and JSON describe the same
+  explanation. JSON uses its own versioned schema (schema/preview-v1.schema.json,
+  `aw-swe-preview/1`), never the plugin, check, or observer schemas. A preview report is never a
+  check pass, blocked/incomplete verdict, coverage claim, or grant.
   Example: aw-swe preview --root <dir> --base <full-base-oid> --head <full-head-oid> --json
   --root <dir>      Required existing directory to read; no parent repository is discovered.
   --base <B>        Base full commit OID (40 or 64 hex digits). Must be given together with --head;

@@ -52,11 +52,17 @@ report is emitted on exit `2`.
 | `grants_protected_gate` | boolean | Yes | `false` | Preview never grants or lifts a gate |
 | `inventory` | Row[] | Yes | See `Row` | Complete rule inventory, including skipped, gap, and undetermined rows |
 | `planned_axes` | Axis[] | Yes | See `Axis` | Planned per-floor `requested`/`gaps`, never covered claims |
-| `mixed_packages` | string[] | Yes | — | Detected package roots and languages |
+| `mixed_packages` | string[] | Yes | — | Detected package roots and languages from local discovery; an empty list is an unknown count (not zero) when `undetermined` carries `mixed package inventory could not be discovered` |
 | `undetermined` | string[] | Yes | — | Deduplicated reasons for undetermined rows |
 | `conflicts` | string[] | Yes | — | Competing same-authority locators and reasons; no winner |
 | `rejected_proposals` | string[] | Yes | — | Filtered locators and reasons for rejected head/local proposals |
 | `limits` | string[] | Yes | — | Read-only boundary statement |
+| `suggested_profile` | string | No (additive) | `lightweight` \| `balanced` \| `strict` | Profile suggested from discovery facts; distinct from `default_profile_in_use` and `profile_declared` |
+| `suggested_profile_reason` | string | No (additive) | — | Filtered reason for the suggestion, including why `.swe/config.toml` did not supply a profile when absent |
+| `default_profile_in_use` | string | No (additive) | `lightweight` \| `balanced` \| `strict` | Existing default profile already in use; preview intent never replaces it |
+| `profile_state` | string | No (additive) | `suggested` \| `declared` \| `invalid` | Local `.swe/config.toml` state: absent/unset profile, valid declared profile, or explicit misdeclared/unreadable config |
+| `profile_declared` | string \| null | No (additive) | Profile token or null | Declared local profile; null when absent or invalid |
+| `profile_diagnostic` | string \| null | No (additive) | Sanitized text or null | Diagnostic for invalid local config (also listed in `undetermined`); never raw TOML or arbitrary values |
 
 ## Row (`RowView`)
 
@@ -74,6 +80,7 @@ report is emitted on exit `2`.
 | `blocking` | boolean | Yes | — | Whether the record has a blocking binding and an actionable state |
 | `reasons` | string[] | Yes | — | Filtered, human-readable reasons |
 | `locator` | string \| null | Yes | — | Filtered source locator |
+| `next_step` | string | Conditional | Non-empty for `gap`/`undetermined`; optional otherwise (`""` = no action) | Actionable recovery step; required and non-empty for `gap` and `undetermined` rows by both Draft7 `allOf`/`if`/`then` and the v1 validator |
 
 ## Axis (`AxisView`)
 
@@ -87,7 +94,10 @@ report is emitted on exit `2`.
 | `state` | string | Yes | Same as `Row.state` | Planned axis state |
 
 Plain text carries the same `schema` line, mode, grounding,
-inventory rows, reasons, and limit; text spells states with
-hyphens (`skipped-not-applicable`) where JSON uses snake_case
-(`skipped_not_applicable`). Positive and malformed examples live
+profile fields, inventory rows, reasons, `next_step`, and limit;
+text spells states with hyphens (`skipped-not-applicable`) where
+JSON uses snake_case (`skipped_not_applicable`), and prints `none`
+for an empty `next_step` or a null optional profile field.
+`mixed_packages` is populated from local discovery as well as from
+observed base/head changes. Positive and malformed examples live
 under `crates/swe-cli/tests/preview_examples/`.

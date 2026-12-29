@@ -1,0 +1,27 @@
+{
+  "schema": "aw-swe-preview/1",
+  "explanation": {
+    "mode": "local",
+    "base_oid": null,
+    "head_oid": null,
+    "grounding": "missing_data",
+    "changed_paths": [],
+    "python_targets": [],
+    "protected_proposals": [],
+    "profile_proposals": [],
+    "grants_protected_gate": false,
+    "inventory": [],
+    "planned_axes": [],
+    "mixed_packages": [],
+    "undetermined": [],
+    "conflicts": [],
+    "rejected_proposals": [],
+    "limits": [],
+    "suggested_profile": "lightweight",
+    "suggested_profile_reason": "discovery facts",
+    "default_profile_in_use": "balanced",
+    "profile_state": "declared",
+    "profile_declared": "ultra",
+    "profile_diagnostic": null
+  }
+}

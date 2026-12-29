@@ -47,6 +47,7 @@ impl SelectionExplanation {
                     blocking: row.blocking,
                     reasons: row.reasons.clone(),
                     locator: row.locator.clone(),
+                    next_step: row.next_step.clone(),
                 })
                 .collect(),
             planned_axes: self
@@ -65,6 +66,12 @@ impl SelectionExplanation {
             conflicts: self.conflicts.clone(),
             rejected_proposals: self.rejected_proposals.clone(),
             limits: self.limits.clone(),
+            suggested_profile: Some(self.profile.suggested_profile.clone()),
+            suggested_profile_reason: Some(self.profile.suggested_profile_reason.clone()),
+            default_profile_in_use: Some(self.profile.default_profile_in_use.clone()),
+            profile_state: Some(self.profile.profile_state.as_str().to_string()),
+            profile_declared: self.profile.profile_declared.clone(),
+            profile_diagnostic: self.profile.profile_diagnostic.clone(),
         }
     }
 }

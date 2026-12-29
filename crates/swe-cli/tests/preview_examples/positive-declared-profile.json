@@ -1,0 +1,43 @@
+{
+  "schema": "aw-swe-preview/1",
+  "explanation": {
+    "mode": "local",
+    "base_oid": null,
+    "head_oid": null,
+    "grounding": "missing_data",
+    "changed_paths": [],
+    "python_targets": [],
+    "protected_proposals": [],
+    "profile_proposals": [],
+    "grants_protected_gate": false,
+    "inventory": [
+      {
+        "rule_id": "CFG-002",
+        "version": 1,
+        "status": "active",
+        "owner": "aw-swe",
+        "superseded_by": null,
+        "logical_role": "native",
+        "verifier": "check:ruff/pin",
+        "language": "python",
+        "state": "gap",
+        "blocking": true,
+        "reasons": ["required binding missing or invalid at base for check:ruff/pin"],
+        "locator": "rules/CFG-002.toml",
+        "next_step": "Resolve the missing or invalid check:ruff/pin/floor fact at the approved base, then rerun `aw-swe preview --root <dir> --base <full-base-oid> --head <full-head-oid>`"
+      }
+    ],
+    "planned_axes": [],
+    "mixed_packages": ["services/api (Python)"],
+    "undetermined": [],
+    "conflicts": [],
+    "rejected_proposals": [],
+    "limits": ["preview lists planned targets and gaps from base facts only"],
+    "suggested_profile": "lightweight",
+    "suggested_profile_reason": "no effective catalog authority or resolved base/head facts (1 detected package(s)); lightweight profile suggested for read-only discovery",
+    "default_profile_in_use": "balanced",
+    "profile_state": "declared",
+    "profile_declared": "strict",
+    "profile_diagnostic": null
+  }
+}

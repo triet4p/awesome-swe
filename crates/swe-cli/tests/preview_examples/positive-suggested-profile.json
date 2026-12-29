@@ -1,0 +1,58 @@
+{
+  "schema": "aw-swe-preview/1",
+  "explanation": {
+    "mode": "local",
+    "base_oid": null,
+    "head_oid": null,
+    "grounding": "missing_data",
+    "changed_paths": [],
+    "python_targets": [],
+    "protected_proposals": [],
+    "profile_proposals": [],
+    "grants_protected_gate": false,
+    "inventory": [
+      {
+        "rule_id": "SUP-001",
+        "version": 1,
+        "status": "active",
+        "owner": "aw-swe",
+        "superseded_by": null,
+        "logical_role": "deterministic",
+        "verifier": "check:suppression/bare",
+        "language": "python",
+        "state": "selected",
+        "blocking": true,
+        "reasons": ["planned leg has a detector and binding"],
+        "locator": "rules/SUP-001.toml",
+        "next_step": ""
+      },
+      {
+        "rule_id": "CFG-002",
+        "version": 1,
+        "status": "active",
+        "owner": "aw-swe",
+        "superseded_by": null,
+        "logical_role": "native",
+        "verifier": "check:ruff/pin",
+        "language": "python",
+        "state": "undetermined",
+        "blocking": false,
+        "reasons": ["insufficient facts; emptiness is not proven"],
+        "locator": "rules/CFG-002.toml",
+        "next_step": "Rerun `aw-swe preview --root <dir> --base <full-base-oid> --head <full-head-oid>` with readable full-OID commits"
+      }
+    ],
+    "planned_axes": [],
+    "mixed_packages": [],
+    "undetermined": ["insufficient facts; emptiness is not proven"],
+    "conflicts": [],
+    "rejected_proposals": [],
+    "limits": ["preview lists planned targets and gaps from base facts only"],
+    "suggested_profile": "lightweight",
+    "suggested_profile_reason": "no effective catalog authority or resolved base/head facts (0 detected package(s)); lightweight profile suggested for read-only discovery; `.swe/config.toml` is absent",
+    "default_profile_in_use": "balanced",
+    "profile_state": "suggested",
+    "profile_declared": null,
+    "profile_diagnostic": null
+  }
+}

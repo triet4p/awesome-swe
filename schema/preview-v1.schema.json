@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Discovery Preview Report v1",
-  "description": "Read-only discovery preview emitted by `aw-swe preview --json`. Major version is 1 (`aw-swe-preview/1`); consumers must reject an unrecognized major before interpreting any field. Unknown properties are rejected everywhere; optional forward-compatible additions belong only in `extensions` and are ignored by v1 consumers. A preview describes planned targets, authority and gaps; it is never a check pass, blocked/incomplete verdict, coverage claim, or approval.",
+    "description": "Read-only discovery preview emitted by `aw-swe preview --json`. Major version is 1 (`aw-swe-preview/1`); consumers must reject an unrecognized major before interpreting any field. Unknown properties are rejected everywhere; optional forward-compatible additions belong only in `extensions` and are ignored by v1 consumers. Additive named fields (`suggested_profile*`, `default_profile_in_use`, `profile_*`, `next_step`) are optional at the v1 schema level for backward compatibility; gap and undetermined rows require a non-empty actionable `next_step` by both this schema and the v1 validator. A preview describes planned targets, authority and gaps; it is never a check pass, blocked/incomplete verdict, coverage claim, or approval.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "explanation"],
@@ -91,7 +91,40 @@
         "undetermined": { "$ref": "#/definitions/StringList" },
         "conflicts": { "$ref": "#/definitions/StringList" },
         "rejected_proposals": { "$ref": "#/definitions/StringList" },
-        "limits": { "$ref": "#/definitions/StringList" }
+        "limits": { "$ref": "#/definitions/StringList" },
+        "suggested_profile": {
+          "type": "string",
+          "enum": ["lightweight", "balanced", "strict"],
+          "description": "Profile suggested from discovery facts; distinct from the default already in use and any declared local profile."
+        },
+        "suggested_profile_reason": {
+          "type": "string",
+          "description": "Filtered reason for the suggested profile, including why `.swe/config.toml` did not supply a declared profile when absent."
+        },
+        "default_profile_in_use": {
+          "type": "string",
+          "enum": ["lightweight", "balanced", "strict"],
+          "description": "Existing default profile already in use; preview intent never replaces it."
+        },
+        "profile_state": {
+          "type": "string",
+          "enum": ["suggested", "declared", "invalid"],
+          "description": "State of local `.swe/config.toml`: suggested when absent or without a declared profile, declared when valid, invalid when misdeclared or unreadable."
+        },
+        "profile_declared": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "enum": ["lightweight", "balanced", "strict"] }
+          ],
+          "description": "Profile declared in local `.swe/config.toml`; null when absent or invalid."
+        },
+        "profile_diagnostic": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string" }
+          ],
+          "description": "Sanitized diagnostic for an invalid local config, null otherwise; never contains raw TOML or arbitrary values."
+        }
       }
     },
     "Row": {
@@ -151,8 +184,24 @@
             { "type": "null" },
             { "type": "string" }
           ]
+        },
+        "next_step": {
+          "type": "string",
+          "description": "Actionable recovery step. Required and non-empty for `gap` and `undetermined` rows; optional for `selected` and `skipped_not_applicable` rows, where an empty string means no action."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "state": { "enum": ["gap", "undetermined"] } },
+            "required": ["state"]
+          },
+          "then": {
+            "required": ["next_step"],
+            "properties": { "next_step": { "type": "string", "minLength": 1 } }
+          }
+        }
+      ]
     },
     "Axis": {
       "type": "object",

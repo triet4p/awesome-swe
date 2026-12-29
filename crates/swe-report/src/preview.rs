@@ -72,6 +72,8 @@ pub struct RowView {
     pub blocking: bool,
     pub reasons: Vec<String>,
     pub locator: Option<String>,
+    #[serde(default)]
+    pub next_step: String,
 }
 
 /// One planned floor axis using the coverage axis names and the
@@ -107,6 +109,12 @@ pub struct ExplanationView {
     pub conflicts: Vec<String>,
     pub rejected_proposals: Vec<String>,
     pub limits: Vec<String>,
+    pub suggested_profile: Option<String>,
+    pub suggested_profile_reason: Option<String>,
+    pub default_profile_in_use: Option<String>,
+    pub profile_state: Option<String>,
+    pub profile_declared: Option<String>,
+    pub profile_diagnostic: Option<String>,
 }
 
 /// Serialize a preview explanation as one JSON object.
@@ -167,6 +175,17 @@ pub fn to_text(view: &ExplanationView) -> String {
         "grants_protected_gate: {}\n",
         view.grants_protected_gate
     ));
+    if view.suggested_profile.is_some() {
+        out.push_str(&format!(
+            "suggested_profile: {}\nsuggested_profile_reason: {}\ndefault_profile_in_use: {}\nprofile_state: {}\nprofile_declared: {}\nprofile_diagnostic: {}\n",
+            view.suggested_profile.as_deref().unwrap_or("none"),
+            view.suggested_profile_reason.as_deref().unwrap_or("none"),
+            view.default_profile_in_use.as_deref().unwrap_or("none"),
+            view.profile_state.as_deref().unwrap_or("none"),
+            optional_or_none(view.profile_declared.as_deref()),
+            optional_or_none(view.profile_diagnostic.as_deref()),
+        ));
+    }
 
     if view.inventory.is_empty() {
         out.push_str("inventory: none\n");
@@ -195,6 +214,14 @@ pub fn to_text(view: &ExplanationView) -> String {
             for reason in &row.reasons {
                 out.push_str(&format!("    reason: {reason}\n"));
             }
+            out.push_str(&format!(
+                "    next_step: {}\n",
+                if row.next_step.is_empty() {
+                    "none".to_string()
+                } else {
+                    row.next_step.clone()
+                }
+            ));
         }
     }
 
@@ -240,6 +267,10 @@ fn join_or_none(items: &[String]) -> String {
     }
 }
 
+fn optional_or_none(text: Option<&str>) -> &str {
+    text.unwrap_or("none")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,6 +289,14 @@ mod tests {
             blocking: true,
             reasons: reasons.iter().map(|s| (*s).to_string()).collect(),
             locator: Some("rules/SUP-001.toml".to_string()),
+            next_step: match state {
+                ExplanationState::Selected | ExplanationState::SkippedNotApplicable => {
+                    String::new()
+                }
+                ExplanationState::Gap | ExplanationState::Undetermined => {
+                    "Resolve the missing or invalid source, then rerun preview".to_string()
+                }
+            },
         }
     }
 
@@ -302,6 +341,14 @@ mod tests {
             conflicts: Vec::new(),
             rejected_proposals: Vec::new(),
             limits: vec!["preview lists planned targets; it never runs a gate".to_string()],
+            suggested_profile: Some("lightweight".to_string()),
+            suggested_profile_reason: Some(
+                "no effective catalog; `.swe/config.toml` is absent".to_string(),
+            ),
+            default_profile_in_use: Some("balanced".to_string()),
+            profile_state: Some("suggested".to_string()),
+            profile_declared: None,
+            profile_diagnostic: None,
         }
     }
 
@@ -397,6 +444,33 @@ mod tests {
         assert!(text.starts_with("schema: aw-swe-preview/1\n"), "{text}");
         assert!(text.contains("state=skipped-not-applicable"), "{text}");
         assert!(!text.contains("verdict:"), "{text}");
+    }
+
+    #[test]
+    fn text_carries_profile_state_and_row_next_steps() {
+        let mut sample = view();
+        sample.profile_state = Some("invalid".to_string());
+        sample.profile_diagnostic =
+            Some("invalid .swe/config.toml at `profile`: UnknownValue".to_string());
+        let text = to_text(&sample);
+        assert!(text.contains("suggested_profile: lightweight\n"), "{text}");
+        assert!(
+            text.contains("default_profile_in_use: balanced\n"),
+            "{text}"
+        );
+        assert!(text.contains("profile_state: invalid\n"), "{text}");
+        assert!(text.contains("profile_declared: none\n"), "{text}");
+        assert!(
+            text.contains(
+                "profile_diagnostic: invalid .swe/config.toml at `profile`: UnknownValue\n"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("    next_step: none\n"), "{text}");
+        assert_eq!(
+            text.matches("    next_step: Resolve the missing").count(),
+            2
+        );
     }
 
     #[test]

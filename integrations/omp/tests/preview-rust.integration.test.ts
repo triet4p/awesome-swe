@@ -21,7 +21,15 @@ const REQUIRED_EXPLANATION = [
   "conflicts",
   "rejected_proposals",
   "limits",
+  "suggested_profile",
+  "suggested_profile_reason",
+  "default_profile_in_use",
+  "profile_state",
+  "profile_declared",
+  "profile_diagnostic",
 ];
+const PROFILES = ["lightweight", "balanced", "strict"];
+const PROFILE_STATES = ["suggested", "declared", "invalid"];
 
 type PreviewOutput = { code: number; stdout: string; stderr: string };
 
@@ -86,6 +94,19 @@ function assertContractShape(output: PreviewOutput): Record<string, any> {
   expect(report.schema).toBe(PREVIEW_SCHEMA);
   for (const key of REQUIRED_EXPLANATION) expect(report.explanation).toHaveProperty(key);
   expect(report.explanation.grants_protected_gate).toBe(false);
+  expect(PROFILES).toContain(report.explanation.suggested_profile);
+  expect(typeof report.explanation.suggested_profile_reason).toBe("string");
+  expect(PROFILES).toContain(report.explanation.default_profile_in_use);
+  expect(PROFILE_STATES).toContain(report.explanation.profile_state);
+  expect(report.explanation.profile_declared === null || PROFILES.includes(report.explanation.profile_declared)).toBe(true);
+  expect(report.explanation.profile_diagnostic === null || typeof report.explanation.profile_diagnostic === "string").toBe(true);
+  for (const row of report.explanation.inventory) {
+    const step = row.next_step;
+    expect(typeof step).toBe("string");
+    if (row.state === "gap" || row.state === "undetermined") {
+      expect(step.trim().length).toBeGreaterThan(0);
+    }
+  }
   expect(report).not.toHaveProperty("verdict");
   return report;
 }
@@ -100,12 +121,25 @@ function assertTextMatches(output: PreviewOutput, report: Record<string, any>): 
   expect(lines).toContain(
     `grants_protected_gate: ${report.explanation.grants_protected_gate}`,
   );
+  for (const key of [
+    "suggested_profile",
+    "suggested_profile_reason",
+    "default_profile_in_use",
+    "profile_state",
+  ]) {
+    expect(lines).toContain(`${key}: ${report.explanation[key]}`);
+  }
+  for (const key of ["profile_declared", "profile_diagnostic"]) {
+    const value = report.explanation[key];
+    expect(lines).toContain(`${key}: ${value === null ? "none" : value}`);
+  }
   for (const row of report.explanation.inventory) {
     expect(
       lines.some((line) =>
         line.startsWith(`  ${row.rule_id} v${row.version} status=${row.status}`),
       ),
     ).toBe(true);
+    expect(lines).toContain(`    next_step: ${row.next_step === "" ? "none" : row.next_step}`);
   }
   expect(output.stdout).not.toContain("verdict:");
 }

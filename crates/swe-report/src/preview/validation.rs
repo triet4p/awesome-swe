@@ -38,13 +38,22 @@ impl fmt::Display for ValidationError {
 const ROOT_KEYS: &str = "schema explanation extensions";
 const EXPLANATION_KEYS: &str = "mode base_oid head_oid grounding changed_paths python_targets \
 protected_proposals profile_proposals grants_protected_gate inventory planned_axes \
-mixed_packages undetermined conflicts rejected_proposals limits";
+mixed_packages undetermined conflicts rejected_proposals limits suggested_profile \
+suggested_profile_reason default_profile_in_use profile_state profile_declared \
+profile_diagnostic";
+const EXPLANATION_REQUIRED: &str = "mode base_oid head_oid grounding changed_paths \
+python_targets protected_proposals profile_proposals grants_protected_gate inventory \
+planned_axes mixed_packages undetermined conflicts rejected_proposals limits";
 const ROW_KEYS: &str = "rule_id version status owner superseded_by logical_role verifier \
+language state blocking reasons locator next_step";
+const ROW_REQUIRED: &str = "rule_id version status owner superseded_by logical_role verifier \
 language state blocking reasons locator";
 const AXIS_KEYS: &str = "language rule_id verifier requested gaps state";
 const MODES: &str = "local base_head";
 const GROUNDINGS: &str = "real_empty missing_data";
 const STATES: &str = "selected skipped_not_applicable gap undetermined";
+const PROFILES: &str = "lightweight balanced strict";
+const PROFILE_STATES: &str = "suggested declared invalid";
 const STATUSES: &str = "draft active deprecated dead";
 const ROLES: &str = "deterministic native heuristic semantic procedural_skill protocol";
 const LIST_KEYS: &str = "changed_paths python_targets protected_proposals profile_proposals \
@@ -435,7 +444,7 @@ pub fn validate_v1(input: &str) -> Result<PreviewReport, ValidationError> {
         .get_mut("explanation")
         .and_then(Value::as_object_mut)
         .ok_or(ValidationError::InvalidValue("explanation"))?;
-    exact_keys(explanation, EXPLANATION_KEYS, EXPLANATION_KEYS)?;
+    exact_keys(explanation, EXPLANATION_KEYS, EXPLANATION_REQUIRED)?;
     enum_value(explanation, "mode", MODES)?;
     enum_value(explanation, "grounding", GROUNDINGS)?;
     for key in ["base_oid", "head_oid"] {
@@ -452,6 +461,42 @@ pub fn validate_v1(input: &str) -> Result<PreviewReport, ValidationError> {
     for key in LIST_KEYS.split_whitespace() {
         string_list(explanation, key)?;
     }
+    for key in [
+        "suggested_profile",
+        "default_profile_in_use",
+        "profile_state",
+    ] {
+        if explanation.contains_key(key) {
+            enum_value(
+                explanation,
+                key,
+                if key == "profile_state" {
+                    PROFILE_STATES
+                } else {
+                    PROFILES
+                },
+            )?;
+        }
+    }
+    if explanation.contains_key("suggested_profile_reason") {
+        string_value(explanation, "suggested_profile_reason")?;
+    }
+    if explanation.contains_key("profile_diagnostic") {
+        nullable_string(explanation, "profile_diagnostic")?;
+    }
+    if explanation.contains_key("profile_declared") {
+        let declared = explanation
+            .get("profile_declared")
+            .ok_or(ValidationError::InvalidValue("profile_declared"))?;
+        if !declared.is_null() {
+            let profile = declared
+                .as_str()
+                .ok_or(ValidationError::InvalidValue("profile_declared"))?;
+            if !PROFILES.split_whitespace().any(|name| name == profile) {
+                return Err(ValidationError::InvalidValue("profile_declared"));
+            }
+        }
+    }
     let inventory = explanation["inventory"]
         .as_array_mut()
         .ok_or(ValidationError::InvalidValue("inventory"))?;
@@ -462,7 +507,7 @@ pub fn validate_v1(input: &str) -> Result<PreviewReport, ValidationError> {
         let row = row
             .as_object_mut()
             .ok_or(ValidationError::InvalidValue("inventory"))?;
-        exact_keys(row, ROW_KEYS, ROW_KEYS)?;
+        exact_keys(row, ROW_KEYS, ROW_REQUIRED)?;
         let rule_id = row
             .get("rule_id")
             .and_then(Value::as_str)
@@ -493,6 +538,17 @@ pub fn validate_v1(input: &str) -> Result<PreviewReport, ValidationError> {
             return Err(ValidationError::InvalidValue("blocking"));
         }
         string_list(row, "reasons")?;
+        let state = row["state"].as_str().expect("state enum checked");
+        if matches!(state, "gap" | "undetermined") {
+            let step = row
+                .get("next_step")
+                .ok_or(ValidationError::MissingField("next_step"))?;
+            if !step.as_str().is_some_and(|text| !text.trim().is_empty()) {
+                return Err(ValidationError::InvalidValue("next_step"));
+            }
+        } else if row.contains_key("next_step") {
+            string_value(row, "next_step")?;
+        }
     }
     for axis in explanation["planned_axes"]
         .as_array()
@@ -523,7 +579,144 @@ pub fn validate_v1(input: &str) -> Result<PreviewReport, ValidationError> {
 
 #[cfg(test)]
 mod tests {
-    use super::version_lexemes;
+    use serde_json::{Value, json};
+
+    use super::{ValidationError, validate_v1, version_lexemes};
+
+    fn sample() -> Value {
+        json!({
+          "schema": "aw-swe-preview/1",
+          "explanation": {
+            "mode": "local",
+            "base_oid": null,
+            "head_oid": null,
+            "grounding": "missing_data",
+            "changed_paths": [],
+            "python_targets": [],
+            "protected_proposals": [],
+            "profile_proposals": [],
+            "grants_protected_gate": false,
+            "inventory": [
+              {
+                "rule_id": "SUP-001",
+                "version": 1,
+                "status": "active",
+                "owner": "aw-swe",
+                "superseded_by": null,
+                "logical_role": "deterministic",
+                "verifier": "check:suppression/bare",
+                "language": "python",
+                "state": "selected",
+                "blocking": true,
+                "reasons": ["selected"],
+                "locator": "rules/SUP-001.toml"
+              },
+              {
+                "rule_id": "CFG-002",
+                "version": 1,
+                "status": "active",
+                "owner": "aw-swe",
+                "superseded_by": null,
+                "logical_role": "native",
+                "verifier": "check:ruff/pin",
+                "language": "python",
+                "state": "gap",
+                "blocking": true,
+                "reasons": ["required binding missing"],
+                "locator": "rules/CFG-002.toml",
+                "next_step": "Resolve the binding at the approved base"
+              }
+            ],
+            "planned_axes": [],
+            "mixed_packages": [],
+            "undetermined": [],
+            "conflicts": [],
+            "rejected_proposals": [],
+            "limits": [],
+            "suggested_profile": "lightweight",
+            "suggested_profile_reason": "no effective catalog; `.swe/config.toml` is absent",
+            "default_profile_in_use": "balanced",
+            "profile_state": "suggested",
+            "profile_declared": null,
+            "profile_diagnostic": null
+          }
+        })
+    }
+
+    #[test]
+    fn next_step_is_required_and_actionable_for_gap_and_undetermined() {
+        assert!(
+            validate_v1(&sample().to_string()).is_ok(),
+            "{:?}",
+            validate_v1(&sample().to_string())
+        );
+
+        let mut missing = sample();
+        missing["explanation"]["inventory"][1]
+            .as_object_mut()
+            .expect("row")
+            .remove("next_step");
+        assert_eq!(
+            validate_v1(&missing.to_string()),
+            Err(ValidationError::MissingField("next_step"))
+        );
+
+        let mut blank = sample();
+        blank["explanation"]["inventory"][1]["next_step"] = Value::from("   ");
+        assert_eq!(
+            validate_v1(&blank.to_string()),
+            Err(ValidationError::InvalidValue("next_step"))
+        );
+
+        let mut wrong_type = sample();
+        wrong_type["explanation"]["inventory"][0]["next_step"] = Value::from(1);
+        assert_eq!(
+            validate_v1(&wrong_type.to_string()),
+            Err(ValidationError::InvalidValue("next_step"))
+        );
+
+        let mut undetermined = sample();
+        undetermined["explanation"]["inventory"][1]["state"] = Value::from("undetermined");
+        undetermined["explanation"]["inventory"][1]
+            .as_object_mut()
+            .expect("row")
+            .remove("next_step");
+        assert_eq!(
+            validate_v1(&undetermined.to_string()),
+            Err(ValidationError::MissingField("next_step"))
+        );
+    }
+
+    #[test]
+    fn additive_profile_fields_accept_valid_and_reject_unknown_values() {
+        let mut declared = sample();
+        declared["explanation"]["profile_state"] = Value::from("declared");
+        declared["explanation"]["profile_declared"] = Value::from("strict");
+        assert!(validate_v1(&declared.to_string()).is_ok());
+
+        let mut invalid = sample();
+        invalid["explanation"]["profile_state"] = Value::from("invalid");
+        invalid["explanation"]["profile_diagnostic"] =
+            Value::from("invalid .swe/config.toml at `profile`");
+        assert!(validate_v1(&invalid.to_string()).is_ok());
+
+        for (key, value) in [
+            ("suggested_profile", Value::from("unknown")),
+            ("default_profile_in_use", Value::from("unknown")),
+            ("profile_state", Value::from("unknown")),
+            ("profile_declared", Value::from("unknown")),
+            ("profile_declared", Value::from(7)),
+            ("suggested_profile_reason", Value::Null),
+            ("profile_diagnostic", Value::from(7)),
+        ] {
+            let mut bad = sample();
+            bad["explanation"][key] = value;
+            assert!(
+                validate_v1(&bad.to_string()).is_err(),
+                "accepted invalid {key}"
+            );
+        }
+    }
 
     #[test]
     fn binds_only_inventory_row_versions_and_decodes_escaped_keys() {

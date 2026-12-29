@@ -1118,6 +1118,32 @@ Field tables and the version/unknown-field contract for the
 preview report live in
 [preview-report.md](../skills/aw-swe-schema/references/preview-report.md).
 
+#### Diagnosing preview states and taking the first recovery step
+
+Every inventory row in text and JSON carries `next_step` (text prints
+`next_step: none` when the JSON value is an empty string). Read that
+line under the rule first; it names the missing fact, source, or
+approval to fix. Exit `0` still only means a preview was emitted,
+never that a rule is satisfied or a gate passed.
+
+| State or diagnostic | What it means | First recovery action |
+|---|---|---|
+| `gap` | A required binding, pin, floor, or stage-mapping fact is missing or invalid at the approved base; the emptiness is not proven and the rule is not satisfied. | Follow the row's `next_step`: supply or repair the binding/pin/floor at the approved base (for example through the approved `aw-swe catalog init` route, never by changing a local file to lower an obligation), then rerun `aw-swe preview --root <dir> --base <full-base-oid> --head <full-head-oid>`. |
+| `undetermined` | Facts are insufficient (`missing_data`, unresolved full OIDs, unreadable changed content), or the record is draft / has a version mismatch; this is distinct from `skipped_not_applicable`, which is a grounded non-activation. | Follow the row's `next_step`: rerun with a complete pair of full commit OIDs in a readable repo, or resolve the draft/version mismatch. Do not read `undetermined` as "not applicable" or as a pass. |
+| `conflicts` (and `rejected_proposals`) | Two or more same-authority sources compete, or an invalid proposal was rejected; there is no winner and preview never picks the first or merges catalogs. | Read the competing locators in `conflicts`/`rejected_proposals` and the row's `next_step`; remove or reconcile the competing sources through the project's approval process, then rerun preview. Do not weaken a protected input to make the conflict disappear. |
+| `profile_state: invalid` | `.swe/config.toml` is present but misdeclared (unknown key, duplicate, wrong type, bad token, malformed TOML, or unreadable/non-UTF-8 bytes); it is never downgraded to "omitted". | Read `profile_diagnostic` (also listed under `undetermined`) for the locator, key, expected shape, sanitized observed kind, and action; correct that key and rerun preview. `default_profile_in_use` stays `balanced` and `suggested_profile` stays a discovery suggestion — intent grants no automation or authority. |
+| `profile_state: suggested` | No valid `profile` is declared locally; `suggested_profile` and `suggested_profile_reason` explain the discovery-derived suggestion, while `default_profile_in_use` remains the existing default. | If the suggestion fits, you can stop there; if not, declare an accepted `profile` in `.swe/config.toml` per `skills/aw-swe-schema/references/preview-report.md` and rerun preview. |
+| `mixed package inventory unavailable` | `--root` is not a readable Git worktree root, so package discovery could not run; the diagnostic appears in `undetermined` (and in row reasons with a matching `next_step`), and `suggested_profile_reason` says the detected package count is unavailable. An empty `mixed_packages` here means unknown, not zero. | Follow the row's `next_step`: authorize a readable Git worktree root containing the manifests (for example run `git init` in an approved directory) and rerun `aw-swe preview --root <dir>`; never read the empty list as proof that no packages exist. |
+
+`mixed_packages` lists detected package roots even in local mode, so a
+mixed repository is visible before any full OID pair is supplied when
+`--root` is a Git worktree; if package discovery could not run,
+`undetermined` names that uncertainty explicitly and an empty
+`mixed_packages` is not a zero-package claim. A `.swe/config.toml`
+changed at head stays a non-effective proposal in `profile_proposals`;
+it never replaces the local state or lowers obligations for the checked
+pair.
+
 ## Command-line binary (`aw-swe doctor`)
 
 The counters input, exception grants, and policy fields are

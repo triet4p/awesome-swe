@@ -25,6 +25,10 @@ use super::{
     FactGrounding, PlannedAxis, PreviewRuleMeta, SelectionFacts, SelectionState, predicate_signal,
 };
 
+/// Filtered uncertainty when mixed inventory cannot be read from `--root`.
+/// Raw OS/Git errors may carry absolute paths and are never echoed.
+pub(super) const MIXED_INVENTORY_UNAVAILABLE: &str = "mixed package inventory could not be discovered for `--root` (a readable Git worktree root is required); detected package count is unknown, not zero";
+
 /// Gather all facts needed to classify one resolved authority.
 pub(super) fn gather(
     root: &Path,
@@ -108,15 +112,23 @@ pub(super) fn gather(
             .authority_gaps
             .push("base and head full OIDs are required to classify changed targets".to_string());
     }
-    if facts.grounding == FactGrounding::RealEmpty
-        && let Ok(discovery) = discover_mixed(root, root)
-    {
-        facts.mixed_status = Some(discovery.status);
-        facts.mixed_packages = discovery
-            .packages
-            .iter()
-            .map(|pkg| format!("{} ({:?})", pkg.root, pkg.kind))
-            .collect();
+    if authority.mode == "local" || facts.grounding == FactGrounding::RealEmpty {
+        match discover_mixed(root, root) {
+            Ok(discovery) => {
+                facts.mixed_status = Some(discovery.status);
+                facts.mixed_packages = discovery
+                    .packages
+                    .iter()
+                    .map(|pkg| format!("{} ({:?})", pkg.root, pkg.kind))
+                    .collect();
+            }
+            Err(_) => {
+                facts.mixed_inventory_unavailable = true;
+                facts
+                    .authority_gaps
+                    .push(MIXED_INVENTORY_UNAVAILABLE.to_string());
+            }
+        }
     }
     if let Some(base) = base_oid {
         collect_floor_facts(root, base, &mut facts);

@@ -2,13 +2,18 @@
 //! versioned report, text/JSON agreement, read-only boundary, and
 //! schema validation over positive and malformed examples.
 
+#[path = "preview/examples_contract.rs"]
+mod examples_contract;
+#[path = "preview/profile_contract.rs"]
+mod profile_contract;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
-use swe_report::preview::{self, ValidationError};
+use swe_report::preview;
 
 static FIXTURE_COUNTER: AtomicU64 = AtomicU64::new(0);
 const CANARY: &str = "SYNTHETIC-CANARY-DO-NOT-EMIT";
@@ -265,6 +270,27 @@ fn schema_valid(value: &Value, node: &Value, root: &Value) -> bool {
             .count()
             == 1;
     }
+    if let Some(branches) = node.get("allOf").and_then(Value::as_array) {
+        if !branches
+            .iter()
+            .all(|branch| schema_valid(value, branch, root))
+        {
+            return false;
+        }
+    }
+    if let Some(condition) = node.get("if") {
+        if schema_valid(value, condition, root) {
+            if let Some(then) = node.get("then")
+                && !schema_valid(value, then, root)
+            {
+                return false;
+            }
+        } else if let Some(else_node) = node.get("else")
+            && !schema_valid(value, else_node, root)
+        {
+            return false;
+        }
+    }
     if let Some(kind) = node.get("type").and_then(Value::as_str) {
         let fits = match kind {
             "object" => value.is_object(),
@@ -441,6 +467,27 @@ mixed_packages undetermined conflicts rejected_proposals limits"
         )),
         "{text}"
     );
+    if explanation.get("suggested_profile").is_some() {
+        for key in [
+            "suggested_profile",
+            "suggested_profile_reason",
+            "default_profile_in_use",
+            "profile_state",
+            "profile_declared",
+            "profile_diagnostic",
+        ] {
+            let rendered = match &explanation[key] {
+                Value::Null => "none".to_string(),
+                Value::String(text) => text.clone(),
+                other => panic!("unexpected {key} value: {other}"),
+            };
+            assert!(
+                text.lines()
+                    .any(|line| line == format!("{key}: {rendered}")),
+                "text missing {key}: {text}"
+            );
+        }
+    }
     for row in explanation["inventory"].as_array().expect("inventory") {
         let line = format!(
             "  {} v{} status={} role={} language={} state={} blocking={} owner={} verifier={}",
@@ -465,6 +512,19 @@ mixed_packages undetermined conflicts rejected_proposals limits"
                 "text missing reason: {text}"
             );
         }
+        let next_step = row["next_step"].as_str().unwrap_or("");
+        assert!(
+            text.lines().any(|actual| actual
+                == format!(
+                    "    next_step: {}",
+                    if next_step.is_empty() {
+                        "none"
+                    } else {
+                        next_step
+                    }
+                )),
+            "text missing next_step: {text}"
+        );
     }
     for axis in explanation["planned_axes"].as_array().expect("axes") {
         let line = format!(
@@ -512,6 +572,18 @@ fn assert_valid_report(output: &Output) -> Value {
     let validated = preview::validate_v1(stdout.trim()).expect("CLI report validates as v1");
     assert_eq!(validated.schema, preview::SCHEMA);
     assert!(!validated.explanation.grants_protected_gate);
+    for row in report["explanation"]["inventory"]
+        .as_array()
+        .expect("inventory")
+    {
+        let step = row["next_step"].as_str().expect("explicit next_step");
+        if matches!(row["state"].as_str(), Some("gap" | "undetermined")) {
+            assert!(
+                !step.trim().is_empty(),
+                "missing actionable next_step: {row}"
+            );
+        }
+    }
     assert!(!stdout.contains("\"verdict\""), "{stdout}");
     assert!(
         !stderr_text(output).contains("verdict:"),
@@ -545,6 +617,24 @@ fn f_new_local_and_base_head_emit_consistent_text_and_json() {
     assert_eq!(local["explanation"]["grants_protected_gate"], false);
     assert_eq!(local["explanation"]["base_oid"], Value::Null);
     assert_eq!(local["explanation"]["head_oid"], Value::Null);
+    assert_eq!(local["explanation"]["suggested_profile"], "lightweight");
+    assert_eq!(local["explanation"]["default_profile_in_use"], "balanced");
+    assert_eq!(local["explanation"]["profile_state"], "suggested");
+    assert_eq!(local["explanation"]["profile_declared"], Value::Null);
+    assert_eq!(local["explanation"]["profile_diagnostic"], Value::Null);
+    let reason = local["explanation"]["suggested_profile_reason"]
+        .as_str()
+        .expect("suggestion reason");
+    assert!(reason.contains("`.swe/config.toml` is absent"), "{reason}");
+    for row in local["explanation"]["inventory"]
+        .as_array()
+        .expect("inventory")
+    {
+        let step = row["next_step"].as_str().expect("next_step");
+        if matches!(row["state"].as_str(), Some("gap" | "undetermined")) {
+            assert!(!step.trim().is_empty(), "missing next_step: {row}");
+        }
+    }
     let local_text_output = fixture.run(&[]);
     assert_no_canary(&local_text_output, None);
     let local_text = stdout_text(&local_text_output);
@@ -599,6 +689,22 @@ fn f_locked_reports_full_inventory_and_authority_without_verdict_claims() {
 #[test]
 fn f_mixed_lists_packages_and_keeps_canary_out_of_all_channels() {
     let fixture = Fixture::new(FixtureKind::Mixed);
+    let local = assert_valid_report(&fixture.run(&["--json"]));
+    let local_packages: Vec<&str> = local["explanation"]["mixed_packages"]
+        .as_array()
+        .expect("local mixed packages")
+        .iter()
+        .map(|item| item.as_str().unwrap())
+        .collect();
+    for kind in ["(Python)", "(Cargo)", "(JavaScript)"] {
+        assert!(
+            local_packages.iter().any(|item| item.contains(kind)),
+            "local preview omitted {kind}: {local_packages:?}"
+        );
+    }
+    let local_text = stdout_text(&fixture.run(&[]));
+    assert_text_matches_json(&local_text, &local);
+    assert!(!local_text.contains(CANARY), "{local_text}");
     let base = fixture.git(&["rev-parse", "HEAD~1"]);
     let head = fixture.git(&["rev-parse", "HEAD"]);
     let output = fixture.run(&["--base", &base, "--head", &head, "--json"]);
@@ -651,148 +757,4 @@ fn invalid_pair_refs_and_root_exit_two_without_a_report() {
     assert_exit_two(&fixture.run(&["--base", CANARY, "--head", &head]));
     assert_exit_two(&run_preview(&fixture.scratch.join("missing-root"), &[]));
     assert_exit_two(&run_preview(&fixture.scratch.join(CANARY), &[]));
-}
-
-#[test]
-fn positive_and_malformed_examples_follow_schema_and_version_contract() {
-    let schema = schema();
-    // Validator checks raw number lexemes; Python/Draft7 uses lossy f64
-    // for integer-valued float lexemes, so two cases diverge by design.
-    let positives = [
-        ("positive-v1.json", None, true),
-        ("positive-optional-extension.json", None, true),
-        ("positive-u64-version.json", Some(9223372036854775808), true),
-        ("positive-integral-float-version.json", Some(1), true),
-        (
-            "positive-2pow53-float-version.json",
-            Some(9007199254740992),
-            true,
-        ),
-        (
-            "positive-large-integral-float-version.json",
-            Some(9007199254740993),
-            true,
-        ),
-        (
-            "positive-exact-u64max-float-version.json",
-            Some(u64::MAX),
-            false,
-        ),
-        ("positive-zero-negative-version.json", Some(0), true),
-        ("positive-zero-exponent-version.json", Some(0), true),
-        (
-            "positive-extensions-version-before-explanation.json",
-            Some(9007199254740993),
-            true,
-        ),
-        (
-            "positive-escaped-row-version-key.json",
-            Some(9007199254740993),
-            true,
-        ),
-        ("positive-duplicate-first-row-version.json", Some(2), true),
-        ("positive-duplicate-later-row-version.json", None, true),
-        ("positive-duplicate-escaped-row-version.json", Some(3), true),
-    ];
-    for (name, version, draft7_accepts) in positives {
-        let (text, value) = example(name);
-        assert_eq!(
-            schema_valid(&value, &schema, &schema),
-            draft7_accepts,
-            "{name}"
-        );
-        match version {
-            Some(version) => assert_eq!(
-                preview::validate_v1(&text)
-                    .expect(name)
-                    .explanation
-                    .inventory[0]
-                    .version,
-                version,
-                "{name}"
-            ),
-            None => assert!(preview::validate_v1(&text).is_ok(), "{name}"),
-        }
-    }
-
-    let malformed = [
-        (
-            "malformed-unknown-major.json",
-            Some("aw-swe-preview/2"),
-            false,
-        ),
-        (
-            "malformed-noncanonical-schema.json",
-            Some("aw-swe-preview/01"),
-            false,
-        ),
-        ("malformed-unknown-field.json", None, false),
-        ("malformed-unknown-nested-field.json", None, false),
-        ("malformed-missing-required.json", None, false),
-        ("malformed-unknown-mode.json", None, false),
-        ("malformed-grants-gate.json", None, false),
-        ("malformed-bad-oid.json", None, false),
-        ("malformed-bad-status-role.json", None, false),
-        ("malformed-missing-option-field.json", None, false),
-        ("malformed-too-many-extensions.json", None, false),
-        ("malformed-extension-leading-punctuation.json", None, false),
-        ("malformed-version-overflow.json", None, false),
-        ("malformed-fractional-version.json", None, false),
-        ("malformed-float-overflow-version.json", None, false),
-        ("malformed-float-overflow-u64max.json", None, false),
-        ("malformed-lossy-float-version.json", None, true),
-        ("malformed-negative-float-version.json", None, false),
-        ("malformed-negative-nonzero-version.json", None, false),
-        ("malformed-row-nested-extensions-version.json", None, false),
-    ];
-    for (name, expected_major, draft7_accepts) in malformed {
-        let (text, value) = example(name);
-        assert_eq!(
-            schema_valid(&value, &schema, &schema),
-            draft7_accepts,
-            "{name}"
-        );
-        let verdict = preview::validate_v1(&text);
-        if let Some(major) = expected_major {
-            assert_eq!(
-                verdict,
-                Err(ValidationError::UnknownMajor(major.to_string())),
-                "{name}"
-            );
-        } else {
-            assert!(verdict.is_err(), "validate_v1 accepted {name}");
-        }
-    }
-}
-
-#[test]
-fn text_and_json_agree_on_owner_and_verifier_provenance() {
-    let fixture = Fixture::new(FixtureKind::Locked);
-    let base = fixture.git(&["rev-parse", "HEAD~1"]);
-    let head = fixture.git(&["rev-parse", "HEAD"]);
-    let report = assert_valid_report(&fixture.run(&["--base", &base, "--head", &head, "--json"]));
-    let text = stdout_text(&fixture.run(&["--base", &base, "--head", &head]));
-    assert_text_matches_json(&text, &report);
-    for row in report["explanation"]["inventory"]
-        .as_array()
-        .expect("inventory")
-    {
-        assert!(
-            text.contains(&format!(
-                "owner={} verifier={}",
-                row["owner"].as_str().unwrap(),
-                row["verifier"].as_str().unwrap()
-            )),
-            "text omits row ownership or verifier: {text}"
-        );
-    }
-    for axis in report["explanation"]["planned_axes"]
-        .as_array()
-        .expect("planned axes")
-    {
-        assert!(
-            text.contains(&format!("verifier={}", axis["verifier"].as_str().unwrap())),
-            "text omits axis verifier: {text}"
-        );
-    }
 }

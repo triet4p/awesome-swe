@@ -51,7 +51,8 @@
         "state": "undetermined",
         "blocking": false,
         "reasons": ["deprecated record is not selected"],
-        "locator": "rules/CFG-002.toml"
+        "locator": "rules/CFG-002.toml",
+        "next_step": "Review `reasons`, resolve the invalid source, then rerun `aw-swe preview`"
       }
     ],
     "planned_axes": [
