@@ -1,0 +1,54 @@
+{
+  "schema": "aw-swe-preview/1",
+  "explanation": {
+    "mode": "local",
+    "base_oid": null,
+    "head_oid": null,
+    "grounding": "missing_data",
+    "changed_paths": [],
+    "python_targets": [],
+    "protected_proposals": [],
+    "profile_proposals": [],
+    "grants_protected_gate": false,
+    "inventory": [
+      {
+        "rule_id": "CFG-002",
+        "version": 3,
+        "status": "active",
+        "owner": "aw-swe",
+        "superseded_by": null,
+        "logical_role": "native",
+        "verifier": "check:ruff/pin",
+        "language": "python",
+        "state": "undetermined",
+        "blocking": false,
+        "reasons": ["insufficient facts; emptiness is not proven"],
+        "locator": "rules/CFG-002.toml",
+        "next_step": "Resolve the missing binding, then rerun `aw-swe preview`"
+      }
+    ],
+    "inventory": [
+      {
+        "rule_id": "BOGUS-001",
+        "version": 1.5,
+        "status": "active",
+        "owner": "aw-swe",
+        "superseded_by": null,
+        "logical_role": "native",
+        "verifier": "check:ruff/pin",
+        "language": "python",
+        "state": "gap",
+        "blocking": true,
+        "reasons": ["later duplicate inventory is invalid"],
+        "locator": "rules/BOGUS-001.toml",
+        "next_step": "Stale step"
+      }
+    ],
+    "planned_axes": [],
+    "mixed_packages": [],
+    "undetermined": [],
+    "conflicts": [],
+    "rejected_proposals": [],
+    "limits": []
+  }
+}

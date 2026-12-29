@@ -238,6 +238,7 @@ fn matches_pattern(value: &str, pattern: &str) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         }
+        "\\S" => value.chars().any(|char| !char.is_whitespace()),
         other => panic!("unhandled schema pattern `{other}`"),
     }
 }

@@ -159,6 +159,13 @@ impl<'a> RawScanner<'a> {
         self.bytes.get(self.pos).copied()
     }
 
+    fn peek_non_ws(&self) -> Option<u8> {
+        self.bytes[self.pos..]
+            .iter()
+            .find(|b| !b.is_ascii_whitespace())
+            .copied()
+    }
+
     fn skip_ws(&mut self) {
         while self.peek().is_some_and(|b| b.is_ascii_whitespace()) {
             self.pos += 1;
@@ -290,52 +297,63 @@ impl<'a> RawScanner<'a> {
 
 /// Collect one raw version lexeme slot per inventory row, bound to the
 /// exact path `/explanation/inventory/<index>/version`. Duplicate
-/// `"version"` keys in one row follow serde_json's last-wins semantics;
-/// every other `"version"` key (including root `extensions` and
-/// row-level nested objects) is skipped. JSON escapes in keys are
-/// decoded before comparison.
+/// `"explanation"`, `"inventory"`, and `"version"` keys follow
+/// serde_json's last-wins semantics; every other `"version"` key
+/// (including root `extensions` and row-level nested objects) is
+/// skipped. JSON escapes in keys are decoded before comparison.
 fn version_lexemes(input: &str) -> Vec<Option<&str>> {
     let mut versions = Vec::new();
     let mut scanner = RawScanner::new(input);
     scanner.scan_object(|scanner, key| {
         if key == "explanation" {
-            scanner.scan_object(|scanner, key| {
-                if key == "inventory" && scanner.expect(b'[') {
-                    loop {
-                        scanner.skip_ws();
-                        if scanner.peek() == Some(b']') {
-                            scanner.pos += 1;
-                            break;
-                        }
-                        if scanner.peek() != Some(b'{') {
-                            break;
-                        }
-                        versions.push(None);
-                        scanner.scan_object(|scanner, key| {
-                            if key == "version"
-                                && let Some(lexeme) = scanner.read_number_lexeme()
-                            {
-                                if let Some(slot) = versions.last_mut() {
-                                    *slot = Some(lexeme);
+            versions.clear();
+            if scanner.peek_non_ws() == Some(b'{') {
+                scanner.scan_object(|scanner, key| {
+                    if key == "inventory" {
+                        versions.clear();
+                        if scanner.expect(b'[') {
+                            loop {
+                                scanner.skip_ws();
+                                if scanner.peek() == Some(b']') {
+                                    scanner.pos += 1;
+                                    break;
                                 }
-                            } else {
-                                scanner.skip_value();
+                                if scanner.peek() == Some(b'{') {
+                                    versions.push(None);
+                                    scanner.scan_object(|scanner, key| {
+                                        if key == "version"
+                                            && let Some(lexeme) = scanner.read_number_lexeme()
+                                        {
+                                            if let Some(slot) = versions.last_mut() {
+                                                *slot = Some(lexeme);
+                                            }
+                                        } else {
+                                            scanner.skip_value();
+                                        }
+                                    });
+                                } else {
+                                    scanner.skip_value();
+                                }
+                                scanner.skip_ws();
+                                if scanner.peek() == Some(b',') {
+                                    scanner.pos += 1;
+                                    continue;
+                                }
+                                if scanner.peek() == Some(b']') {
+                                    scanner.pos += 1;
+                                }
+                                break;
                             }
-                        });
-                        scanner.skip_ws();
-                        if scanner.peek() == Some(b',') {
-                            scanner.pos += 1;
-                            continue;
+                        } else {
+                            scanner.skip_value();
                         }
-                        if scanner.peek() == Some(b']') {
-                            scanner.pos += 1;
-                        }
-                        break;
+                    } else {
+                        scanner.skip_value();
                     }
-                } else {
-                    scanner.skip_value();
-                }
-            });
+                });
+            } else {
+                scanner.skip_value();
+            }
         } else {
             scanner.skip_value();
         }
@@ -747,5 +765,30 @@ mod tests {
             version_lexemes(input),
             vec![Some("3"), Some("9007199254740993.0")]
         );
+    }
+
+    #[test]
+    fn duplicate_container_keys_follow_last_wins() {
+        let input = r#"{
+          "explanation": {"inventory": [{"version": 1.5}, {"version": 2.5}]},
+          "expl\u0061nation": {
+            "inventory": [{"version": 3.5}],
+            "inventor\u0079": [{"version": 9007199254740993.0}]
+          }
+        }"#;
+        assert_eq!(version_lexemes(input), vec![Some("9007199254740993.0")]);
+    }
+
+    #[test]
+    fn non_object_duplicate_containers_do_not_stop_the_scan() {
+        let input = r#"{
+          "explanation": null,
+          "explanation": {"inventory": [null, "stale"]},
+          "expl\u0061nation": {
+            "inventory": [42],
+            "inventor\u0079": [{"version": 9007199254740993.0}]
+          }
+        }"#;
+        assert_eq!(version_lexemes(input), vec![Some("9007199254740993.0")]);
     }
 }

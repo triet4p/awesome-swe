@@ -47,6 +47,51 @@ fn positive_and_malformed_examples_follow_schema_and_version_contract() {
         ("positive-suggested-profile.json", None, true),
         ("positive-declared-profile.json", None, true),
         ("positive-invalid-profile.json", None, true),
+        (
+            "positive-duplicate-explanation-later-valid.json",
+            Some(3),
+            true,
+        ),
+        (
+            "positive-duplicate-explanation-earlier-valid.json",
+            Some(7),
+            true,
+        ),
+        ("positive-duplicate-escaped-explanation.json", Some(9), true),
+        ("positive-duplicate-inventory.json", Some(4), true),
+        ("positive-duplicate-escaped-inventory.json", Some(5), true),
+        ("positive-whitespace-padded-next-step.json", None, true),
+        ("positive-selected-whitespace-next-step.json", None, true),
+        (
+            "positive-duplicate-inventory-earlier-non-object-row.json",
+            Some(6),
+            true,
+        ),
+        (
+            "positive-duplicate-escaped-inventory-earlier-non-object-row.json",
+            Some(8),
+            true,
+        ),
+        (
+            "positive-duplicate-explanation-earlier-non-object-row.json",
+            Some(10),
+            true,
+        ),
+        (
+            "positive-duplicate-escaped-explanation-earlier-non-object-row.json",
+            Some(11),
+            true,
+        ),
+        (
+            "positive-duplicate-explanation-earlier-null.json",
+            Some(12),
+            true,
+        ),
+        (
+            "positive-duplicate-escaped-explanation-earlier-null.json",
+            Some(13),
+            true,
+        ),
     ];
     for (name, version, draft7_accepts) in positives {
         let (text, value) = example(name);
@@ -105,6 +150,32 @@ fn positive_and_malformed_examples_follow_schema_and_version_contract() {
         ("malformed-bad-suggested-profile.json", None, false),
         ("malformed-bad-profile-state.json", None, false),
         ("malformed-bad-profile-declared.json", None, false),
+        (
+            "malformed-duplicate-explanation-later-bogus.json",
+            None,
+            false,
+        ),
+        (
+            "malformed-duplicate-inventory-later-bogus.json",
+            None,
+            false,
+        ),
+        ("malformed-whitespace-next-step-gap.json", None, false),
+        (
+            "malformed-whitespace-next-step-undetermined.json",
+            None,
+            false,
+        ),
+        (
+            "malformed-duplicate-inventory-later-non-object-row.json",
+            None,
+            false,
+        ),
+        (
+            "malformed-duplicate-escaped-inventory-later-non-object-row.json",
+            None,
+            false,
+        ),
     ];
     for (name, expected_major, draft7_accepts) in malformed {
         let (text, value) = example(name);
@@ -144,7 +215,7 @@ fn every_preview_example_is_cross_checked_against_draft7_and_validator() {
     names.sort();
     assert_eq!(
         names.len(),
-        44,
+        63,
         "expected all positive and malformed examples"
     );
     for name in names {
@@ -178,6 +249,51 @@ fn every_preview_example_is_cross_checked_against_draft7_and_validator() {
                 validator
             },
             "Draft7 cross-check disagreed for {name}"
+        );
+    }
+}
+
+#[test]
+fn duplicate_container_examples_normalize_to_last_wins_parsed_values() {
+    for name in [
+        "positive-duplicate-explanation-later-valid.json",
+        "positive-duplicate-explanation-earlier-valid.json",
+        "positive-duplicate-escaped-explanation.json",
+        "positive-duplicate-inventory.json",
+        "positive-duplicate-escaped-inventory.json",
+        "positive-duplicate-inventory-earlier-non-object-row.json",
+        "positive-duplicate-escaped-inventory-earlier-non-object-row.json",
+        "positive-duplicate-explanation-earlier-non-object-row.json",
+        "positive-duplicate-escaped-explanation-earlier-non-object-row.json",
+        "positive-duplicate-explanation-earlier-null.json",
+        "positive-duplicate-escaped-explanation-earlier-null.json",
+    ] {
+        let (text, parsed) = example(name);
+        let report = preview::validate_v1(&text).expect(name);
+        let parsed_inventory = parsed["explanation"]["inventory"]
+            .as_array()
+            .expect("inventory array");
+        let normalized = serde_json::to_value(&report).expect("serializable report");
+        assert_eq!(
+            normalized["explanation"]["inventory"],
+            serde_json::Value::Array(
+                parsed_inventory
+                    .iter()
+                    .map(|row| {
+                        let mut normalized_row = row.clone();
+                        normalized_row["version"] = serde_json::Value::from(
+                            row["version"].as_u64().expect("integer version"),
+                        );
+                        normalized_row
+                            .as_object_mut()
+                            .expect("row object")
+                            .entry("next_step")
+                            .or_insert_with(|| serde_json::Value::from(""));
+                        normalized_row
+                    })
+                    .collect()
+            ),
+            "{name} normalized rows differ from last-wins parsed inventory"
         );
     }
 }
