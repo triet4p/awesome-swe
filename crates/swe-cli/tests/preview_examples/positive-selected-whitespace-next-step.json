@@ -1,0 +1,37 @@
+{
+  "schema": "aw-swe-preview/1",
+  "explanation": {
+    "mode": "local",
+    "base_oid": null,
+    "head_oid": null,
+    "grounding": "real_empty",
+    "changed_paths": [],
+    "python_targets": [],
+    "protected_proposals": [],
+    "profile_proposals": [],
+    "grants_protected_gate": false,
+    "inventory": [
+      {
+        "rule_id": "SUP-001",
+        "version": 1,
+        "status": "active",
+        "owner": "aw-swe",
+        "superseded_by": null,
+        "logical_role": "deterministic",
+        "verifier": "check:suppression/bare",
+        "language": "python",
+        "state": "selected",
+        "blocking": true,
+        "reasons": ["changed Python target activates the suppression predicate"],
+        "locator": "rules/SUP-001.toml",
+        "next_step": " \t "
+      }
+    ],
+    "planned_axes": [],
+    "mixed_packages": [],
+    "undetermined": [],
+    "conflicts": [],
+    "rejected_proposals": [],
+    "limits": []
+  }
+}

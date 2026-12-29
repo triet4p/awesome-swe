@@ -193,6 +193,7 @@ pub(crate) const CLI_HELP_PATHS: &[&[&str]] = &[
     &["scope", "seam", "derive"],
     &["doctor"],
     &["audit"],
+    &["preview"],
     &["catalog"],
     &["catalog", "init"],
     &["plugin"],
@@ -333,6 +334,7 @@ generated reference below:
 | Derive a seam draft from a range (a draft, never an approval) | `scope seam derive` |
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; this lane never gates | `audit` |
+| Preview a repository read-only without running gates or writing | `preview` |
 | Vendor the rule catalog embedded in this binary into a repository | `catalog init` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle into the home directory | `skills install` |
@@ -475,6 +477,6 @@ mod tests {
             "Usage: aw-swe\n\nExit codes:\n  check: 0 pass\n".to_string(),
         )];
         assert!(render_cli_with_captures(help, &no_heading).is_err());
-        assert_eq!(CLI_HELP_PATHS.len(), 17);
+        assert_eq!(CLI_HELP_PATHS.len(), 18);
     }
 }

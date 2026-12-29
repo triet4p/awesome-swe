@@ -12,6 +12,7 @@
 //! that cannot be resolved yields a report carrying the reason and
 //! no runs at all, never a pass and never a fabricated run.
 
+pub mod applicability;
 pub mod audit;
 pub mod base_bindings;
 pub mod catalog_init;
@@ -25,6 +26,7 @@ pub mod gates;
 pub mod java_floor;
 pub mod observer;
 pub mod observer_endpoint;
+pub mod preview;
 pub mod protected_inputs;
 pub mod protected_review;
 pub mod python_coverage;

@@ -35,25 +35,25 @@ const CYCLES_TOOL: &str = "dep-001:import-cycles";
 const STAGE_TOOL: &str = "pytest";
 /// Tool name stamped on the shared lint run.
 const LINT_TOOL: &str = "ruff";
-const CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const CYCLES_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Python,
     path: "rules/DEP-001.toml",
     id: python_floor::CYCLE_RULE_ID,
     verifier: VERIFIER_IMPORT_CYCLES,
 };
-const STAGE_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const STAGE_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Python,
     path: "rules/TST-006.toml",
     id: python_floor::STAGE_RULE_ID,
     verifier: VERIFIER_STAGE_MAPPING,
 };
-const STALE_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const STALE_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Python,
     path: "rules/SUP-003.toml",
     id: python_floor::STALE_RULE_ID,
     verifier: VERIFIER_STALE_NOQA,
 };
-const SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
+pub(crate) const SUPPRESSION_AXIS: ExpectedAxis = ExpectedAxis {
     language: CoverageLanguage::Python,
     path: "rules/SUP-001.toml",
     id: SUPPRESSION_RULE_ID,

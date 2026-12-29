@@ -193,14 +193,13 @@ fn load_applicable(
 pub(crate) fn load_bindings(
     dir: &Path,
     base_oid: &str,
-    python_targets: bool,
-    scope_requested: bool,
+    applicable: crate::applicability::BindingsApplicability,
 ) -> Result<BaseBindings, BaseBindingsError> {
     Ok(BaseBindings {
-        suppression: load_applicable(dir, base_oid, &SUPPRESSION, python_targets)?,
-        pin: load_applicable(dir, base_oid, &PIN, python_targets)?,
-        budget: load_applicable(dir, base_oid, &BUDGET, python_targets)?,
-        scope: load_applicable(dir, base_oid, &SCOPE, scope_requested)?,
+        suppression: load_applicable(dir, base_oid, &SUPPRESSION, applicable.suppression())?,
+        pin: load_applicable(dir, base_oid, &PIN, applicable.pin())?,
+        budget: load_applicable(dir, base_oid, &BUDGET, applicable.budget())?,
+        scope: load_applicable(dir, base_oid, &SCOPE, applicable.scope())?,
     })
 }
 
@@ -502,9 +501,9 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    use crate::applicability::BindingsApplicability;
     use swe_adapter::ruff::{RUFF_VERSION, RuffRun, RuffRunStatus};
     use swe_registry::VERIFIER_SUPPRESSION;
-
     static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
 
     struct TestRepo {
@@ -693,7 +692,8 @@ mod tests {
         repo.write("rules/SUP-001.toml", &sup_text(1, "error"));
         repo.write("tools/ruff.lock", "ruff = \"7.7.7\"\n");
 
-        let loaded = load_bindings(&repo.root, &base, true, true).expect("base bindings load");
+        let loaded = load_bindings(&repo.root, &base, BindingsApplicability::new(true, true))
+            .expect("base bindings load");
         let suppression = loaded.suppression.as_ref().expect("suppression binding");
         assert_eq!(suppression.rule_id, "SUP-001");
         assert_eq!(suppression.severity, "warning");
@@ -727,7 +727,7 @@ mod tests {
         base_files.push(("sample.py", "VALUE = 0\n"));
         let (repo, base, _head) = repo_with(&base_files, &owned(&head_files));
 
-        let err = load_bindings(&repo.root, &base, true, true)
+        let err = load_bindings(&repo.root, &base, BindingsApplicability::new(true, true))
             .expect_err("missing SUP at base must fail");
         assert_eq!(err.path, "rules/SUP-001.toml");
         assert!(err.message.contains("missing"), "{err}");
@@ -762,7 +762,7 @@ mod tests {
         repo.write("rules/SUP-001.toml", &sup_text(1, "error"));
         let _head = repo.commit("head with regular rule");
 
-        let err = load_bindings(&repo.root, &base, true, true)
+        let err = load_bindings(&repo.root, &base, BindingsApplicability::new(true, true))
             .expect_err("symlink rule at base must fail");
         assert_eq!(err.path, "rules/SUP-001.toml");
         assert!(err.message.contains("not a regular file"), "{err}");
@@ -801,7 +801,7 @@ mod tests {
                     ("rules/SUP-001.toml", good_head_sup.as_str()),
                 ],
             );
-            let err = load_bindings(&repo.root, &base, true, true)
+            let err = load_bindings(&repo.root, &base, BindingsApplicability::new(true, true))
                 .expect_err("broken suppression record at base must fail");
             assert_eq!(err.path, "rules/SUP-001.toml");
             assert!(err.to_string().contains(needle), "{err} lacks {needle:?}");
@@ -832,7 +832,7 @@ mod tests {
         let head_files = full_files("error", 1, "8.8.8");
         let (repo, base, _head) = repo_with(&owned(&base_files), &owned(&head_files));
         for not_oid in ["HEAD", &base[..7]] {
-            let err = load_bindings(&repo.root, not_oid, true, true)
+            let err = load_bindings(&repo.root, not_oid, BindingsApplicability::new(true, true))
                 .expect_err("non-OID base must not resolve HEAD");
             assert!(err.to_string().contains("full commit OID"), "{err}");
             let err = load_expected_ruff_version(&repo.root, not_oid)
@@ -840,8 +840,8 @@ mod tests {
             assert!(err.to_string().contains("full commit OID"), "{err}");
         }
         let unknown = "0".repeat(40);
-        let err =
-            load_bindings(&repo.root, &unknown, true, true).expect_err("unknown OID must fail");
+        let err = load_bindings(&repo.root, &unknown, BindingsApplicability::new(true, true))
+            .expect_err("unknown OID must fail");
         assert!(err.to_string().contains("cannot resolve"), "{err}");
     }
 

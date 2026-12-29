@@ -461,6 +461,7 @@ fn help_is_a_command() {
     assert!(usage.contains("--scope-ref"));
     assert!(usage.contains("--plan <path>"));
     assert!(usage.contains("observer batch --root <trusted-root>"));
+    assert!(usage.contains("aw-swe preview --root <dir>"));
     assert!(usage.contains("Exit codes"));
 }
 
@@ -601,6 +602,13 @@ fn lane_help_prints_only_its_own_section() {
             exit_marker: "0 fresh Git observation emitted",
         },
         Case {
+            path: &["preview"],
+            section: usage::Section::Preview,
+            headings: &["preview:"],
+            flag: "--root <dir>",
+            exit_marker: "0 read-only preview report emitted",
+        },
+        Case {
             path: &["catalog"],
             section: usage::Section::CatalogInit,
             headings: &["catalog init:"],
@@ -623,6 +631,7 @@ fn lane_help_prints_only_its_own_section() {
         "doctor:",
         "audit:",
         "observer batch:",
+        "preview:",
         "plugin test:",
         "skills install:",
         "skills status:",

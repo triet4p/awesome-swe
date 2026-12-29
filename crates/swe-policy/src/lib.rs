@@ -5,6 +5,7 @@ pub mod cpp_floor;
 pub mod edge_policy;
 pub mod exceptions;
 pub mod java_floor;
+pub mod profile;
 pub mod protected_inputs;
 pub mod python_floor;
 pub mod rust_floor;

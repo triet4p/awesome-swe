@@ -673,6 +673,7 @@ dependencies = [
  "swe-model",
  "swe-policy",
  "swe-registry",
+ "swe-report",
  "swe-verifier",
  "toml",
 ]
@@ -739,6 +740,8 @@ dependencies = [
 name = "swe-report"
 version = "1.0.4"
 dependencies = [
+ "serde",
+ "serde_json",
  "swe-model",
 ]
 

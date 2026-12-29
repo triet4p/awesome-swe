@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Added
+- `aw-swe preview` now states a discovery-derived suggested profile with its reason, distinguishes it from the default profile in use and any declared or invalid local `.swe/config.toml` state, includes an explicit `next_step` for every rule row (actionable for gap/undetermined/conflict states), and reports mixed package inventory in local mode as well as base/head mode; exit `0` still means only that a read-only preview was emitted.
+- Added a read-only `aw-swe preview --root <dir> [--base <B> --head <H>] [--json]` command with a separate versioned `aw-swe-preview/1` JSON report (`schema/preview-v1.schema.json`), text/JSON agreement, and strict major/unknown-field rules. It explains effective sources, the full rule inventory, planned axes, packages, proposals, gaps, and limits without running gates or writing anything; a complete pair of full commit OIDs is required for base/head mode, and exit `0` never claims a `check` pass.
 - `batch_result` status from the opt-in OMP observer now includes filtered primary worktree view evidence (`head_oid`, `index_oid`, `view`, `entry_count`, `entries_sha256`) from the observer batch output; missing view metadata degrades to absent fields, and no file contents or raw engine diagnostics are exposed.
 - Added an opt-in Windows x64 `2.0.0-alpha.3` OMP reference-package route with an inventoried source-built binary, OMP and Git adapters, and pre-load digest/trust guidance; it does not publish, install globally, or change the stable or alpha.1 package routes.
 - Added a packaged, strict external-root file caller source for explicit OMP pilots; it accepts only caller records whose caller and target identities are independently observed by OMP and fails closed on malformed records or a source root inside the observed checkout.
@@ -13,6 +15,10 @@
 - Added the opt-in `cargo xtask release-package --reference` command for a separately named, checksummed baseline ZIP; it does not publish the package or include the stable installer.
 - Documented the opt-in reference-package baseline workflow, including checksum verification, replay, and sandbox cleanup.
 - Added a PowerShell baseline replay runner that uses an explicitly selected `aw-swe` binary and disposable scratch repositories to record local fixture outcomes.
+
+### Changed
+- The `aw-swe-preview/1` validator now follows last-wins JSON semantics for duplicate `explanation` and `inventory` container keys when extracting raw row version lexemes, so externally supplied reports whose final duplicate container is valid are accepted consistently with the Draft 7 schema and serde JSON parsing; non-object rows in the effective inventory remain invalid.
+- The `aw-swe-preview/1` Draft 7 schema and validator now use the same explicit ASCII-whitespace definition (space, tab, LF, VT, FF, CR) for the actionable `next_step` check on `gap` and `undetermined` rows: a step must contain at least one character outside those six characters, so Unicode whitespace such as U+0085 or U+FEFF counts as actionable while ASCII-whitespace-only steps are rejected by both surfaces; `selected` and `skipped_not_applicable` rows keep their existing laxness.
 
 ## [1.0.4] - 2026-12-25
 

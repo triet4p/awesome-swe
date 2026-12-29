@@ -26,6 +26,7 @@ its worked example shape instead of guessing field names.
 | Policy TOML (`.swe/policy.toml`) | `references/policy.md` |
 | Exception grants (`.swe/exceptions.toml`) | `references/exceptions.md` |
 | Doctor counters input and doctor/coverage reports | `references/doctor-counters.md` |
+| Preview report JSON (`preview --json`) | `references/preview-report.md` |
 | Check report JSON (`check --json`) | `references/check-report.md` |
 | Audit report JSON (`audit --json`) | `references/audit-report.md` |
 | Catalog init report (`catalog init --json`) | `references/catalog-report.md` |
