@@ -31,6 +31,7 @@ Mỗi mốc có đúng một bản phát hành dự kiến. Bảng xếp theo **
 - [M1.S1 — Core quan sát Git và giao thức observer](plan/M1.S1.md) · `2.0.0-alpha.2` — **đã hoàn thành**. Bắt đầu với identity repo/linked worktree chỉ đọc, sau đó snapshot theo view, giao thức và batch reconcile.
 - [M1.S2 — Adapter OMP/Git opt-in và nghiệm thu observer](plan/M1.S2.md) · `2.0.0-alpha.3` — **đã hoàn thành, đã phát hành prerelease opt-in** ([hồ sơ publish](artifacts/sprint-M1.S2/publish/publication-record.md)). Nối capability/handoff, tín hiệu Git và thử trên gói opt-in; phụ thuộc core S1 và consent pilot. Không thay gate hay phát guidance.
 - [M2.S1 — Khám phá repo và preview policy chỉ đọc](plan/M2.S1.md) · `2.0.0-alpha.4` — **đã hoàn thành, đã phát hành prerelease opt-in** (gói khóa v4 sau correction + deep-fix; [hồ sơ publish](artifacts/sprint-M2.S1/publish/publication-record.md)). Nghiệm thu repo mới, repo có lock và repo nhiều ngôn ngữ; không chuyển quyền khỏi gate v1.
+- [M3.S1 — Planner và thực thi đúng phạm vi](plan/M3.S1.md) · `2.0.0-alpha.5` — **đã lập kế hoạch, chưa triển khai**; đối chứng không cache trên cùng đầu vào, không chuyển quyền khỏi gate v1.
 
 ### Triển khai, tương thích và ngừng đường cũ
 
