@@ -21,7 +21,7 @@ use swe_check::suppression::{self, SuppressionBinding};
 use swe_registry::VERIFIER_IMPORT_CYCLES;
 
 use super::obligations::{
-    Applicability, LedgerIdentity, Obligation, ObligationClass, ObligationLedger, ObligationScope,
+    Applicability, LedgerIdentity, Obligation, ObligationClass, ObligationScope,
 };
 use crate::suppression_run::{SUPPRESSION_RULE_ID, suppression_run};
 
@@ -127,7 +127,10 @@ fn is_required_applicable(obligation: &Obligation) -> bool {
         && obligation.applicability != Applicability::NotApplicable
 }
 
-fn check_ledger_identity(identity: &LedgerIdentity, bound: &BoundCandidate) -> Result<(), String> {
+pub(crate) fn check_ledger_identity(
+    identity: &LedgerIdentity,
+    bound: &BoundCandidate,
+) -> Result<(), String> {
     match (
         identity.base.as_ref().map(|p| &p.value),
         identity.head.as_ref().map(|p| &p.value),
@@ -150,7 +153,7 @@ fn check_ledger_identity(identity: &LedgerIdentity, bound: &BoundCandidate) -> R
     }
 }
 
-fn check_obligation_identity(
+pub(crate) fn check_obligation_identity(
     obligation: &Obligation,
     bound: &BoundCandidate,
 ) -> Result<(), String> {

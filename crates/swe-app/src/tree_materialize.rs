@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use swe_context::git::{self, SnapshotBlobKind};
+use swe_context::git_command;
 
 fn git_bytes(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let mut command = Command::new("git");
@@ -42,6 +43,53 @@ pub(crate) fn materialize_tree_at_oid(
     oid: &str,
     dest_root: &Path,
 ) -> Result<(), String> {
+    materialize_tree_at_oid_counted(cwd, oid, dest_root).map(|_| ())
+}
+
+/// Observed materialization counts: written regular files and git subprocesses
+/// (one `ls-tree` plus every git call inside blob reads).
+pub(crate) struct MaterializeStats {
+    pub files: usize,
+    pub git_processes: u32,
+}
+
+pub(crate) fn materialize_tree_at_oid_counted(
+    cwd: &Path,
+    oid: &str,
+    dest_root: &Path,
+) -> Result<MaterializeStats, String> {
+    let before = git_command::observed_git_processes();
+    materialize_tree_at_oid_impl(cwd, oid, dest_root)?;
+    let after = git_command::observed_git_processes();
+    // `git_bytes` starts one `ls-tree` process directly, outside `swe_context`.
+    let git_processes = 1 + (after - before) as u32;
+    let files = count_regular_files(dest_root)?;
+    Ok(MaterializeStats {
+        files,
+        git_processes,
+    })
+}
+
+pub(crate) fn count_regular_files(root: &Path) -> Result<usize, String> {
+    let mut count = 0;
+    for entry in
+        std::fs::read_dir(root).map_err(|err| format!("cannot read {}: {err}", root.display()))?
+    {
+        let entry =
+            entry.map_err(|err| format!("cannot read entry in {}: {err}", root.display()))?;
+        let kind = entry
+            .file_type()
+            .map_err(|err| format!("cannot stat {}: {err}", entry.path().display()))?;
+        if kind.is_dir() {
+            count += count_regular_files(&entry.path())?;
+        } else if kind.is_file() {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn materialize_tree_at_oid_impl(cwd: &Path, oid: &str, dest_root: &Path) -> Result<(), String> {
     let root = git::repo_root(cwd).map_err(|err| err.to_string())?;
     let raw = git_bytes(&root, &["ls-tree", "-r", "-z", "--name-only", oid])?;
     let mut paths: Vec<String> = Vec::new();

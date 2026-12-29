@@ -9,9 +9,13 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use super::git_command as git_proc;
+pub(crate) use git_proc::git_command;
 
 static SCRATCH_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -164,36 +168,8 @@ impl Changeset {
     }
 }
 
-pub(crate) fn git_command(dir: &Path) -> Command {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(dir);
-    for name in [
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_INDEX_FILE",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        "GIT_COMMON_DIR",
-        "GIT_CONFIG",
-        "GIT_CONFIG_COUNT",
-    ] {
-        cmd.env_remove(name);
-    }
-    for (key, _) in env::vars_os() {
-        let key = key.to_string_lossy();
-        if key.starts_with("GIT_CONFIG_KEY_") || key.starts_with("GIT_CONFIG_VALUE_") {
-            cmd.env_remove(key.as_ref());
-        }
-    }
-    cmd.env("GIT_CONFIG_NOSYSTEM", "1");
-    cmd.env("GIT_NO_REPLACE_OBJECTS", "1");
-    cmd.env("GIT_TERMINAL_PROMPT", "0");
-    cmd.stdin(Stdio::null());
-    cmd
-}
-
 pub(crate) fn run_git(dir: &Path, operation: &str, args: &[&str]) -> Result<Vec<u8>> {
-    let output = git_command(dir).args(args).output()?;
+    let output = git_proc::spawn(dir, args)?;
     if !output.status.success() {
         return Err(GitError::Git {
             operation: operation.to_string(),
@@ -212,9 +188,7 @@ pub fn resolve_commit(dir: &Path, rev: &str) -> Result<String> {
         });
     }
     let target = format!("{rev}^{{commit}}");
-    let output = git_command(dir)
-        .args(["rev-parse", "--verify", "--end-of-options", &target])
-        .output()?;
+    let output = git_proc::spawn(dir, &["rev-parse", "--verify", "--end-of-options", &target])?;
     if !output.status.success() {
         return Err(GitError::InvalidRef {
             rev: rev.to_string(),

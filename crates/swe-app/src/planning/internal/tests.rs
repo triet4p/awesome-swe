@@ -1,7 +1,8 @@
 use super::*;
 use crate::planning::obligations::{
-    Consumer, ContextSource, Deadline, KnowledgeDomain, LedgerChangedSet, LedgerPhase,
-    ObligationSource, Provenanced, RepositoryId, RevisionId, SourceKind, ViewId, WorktreeId,
+    Consumer, ContextSource, Deadline, KnowledgeDomain, LedgerChangedSet, LedgerPhase, Obligation,
+    ObligationLedger, ObligationSource, Provenanced, RepositoryId, RevisionId, SourceKind, ViewId,
+    WorktreeId,
 };
 use swe_check::import_cycles::ImportEdge;
 use swe_check::suppression::ChangedLineRange;

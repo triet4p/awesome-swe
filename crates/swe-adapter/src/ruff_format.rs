@@ -85,16 +85,17 @@ pub(crate) fn failed_format_run(
 /// `targets` (relative to `snapshot_root`). The argv carries the
 /// absolute snapshot paths directly; `--check` keeps the run
 /// read-only.
-pub(crate) fn execute_format_check(
+/// The one trusted read-only Ruff format argv: `--check`, `--isolated`,
+/// `--no-cache`, and absolute snapshot paths after `--`.
+pub(crate) fn format_command(
     executable: &Path,
-    version: String,
     snapshot_root: &Path,
     targets: &[PathBuf],
-    target_strings: Vec<String>,
-) -> RuffFormatRun {
+) -> Command {
     let root = absolutize(snapshot_root);
     let argv_paths: Vec<PathBuf> = targets.iter().map(|target| root.join(target)).collect();
-    let spawned = Command::new(executable)
+    let mut command = Command::new(executable);
+    command
         .args([
             "format",
             "--check",
@@ -105,8 +106,19 @@ pub(crate) fn execute_format_check(
             "--",
         ])
         .args(&argv_paths)
-        .stdin(Stdio::null())
-        .output();
+        .stdin(Stdio::null());
+    command
+}
+
+pub(crate) fn execute_format_check(
+    executable: &Path,
+    version: String,
+    snapshot_root: &Path,
+    targets: &[PathBuf],
+    target_strings: Vec<String>,
+) -> RuffFormatRun {
+    let root = absolutize(snapshot_root);
+    let spawned = format_command(executable, &root, targets).output();
     match spawned {
         Ok(output) => evaluate_format_output(
             output.status.code(),
@@ -129,7 +141,7 @@ pub(crate) fn execute_format_check(
 
 /// Decide a format run's status from one finished process. Pure, so
 /// exit/payload agreement is testable without spawning anything.
-pub(crate) fn evaluate_format_output(
+pub fn evaluate_format_output(
     exit_code: Option<i32>,
     stdout: &[u8],
     stderr: &[u8],

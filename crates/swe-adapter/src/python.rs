@@ -33,6 +33,9 @@ pub use pyright::{PYRIGHT_VERSION, PyrightDiagnostic, PyrightRun};
 #[path = "pytest.rs"]
 pub mod pytest;
 
+#[path = "python_bounded.rs"]
+pub mod bounded;
+
 pub use pytest::{PYTEST_VERSION, PytestRun};
 
 use std::env;
