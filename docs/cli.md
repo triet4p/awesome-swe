@@ -18,6 +18,7 @@ generated reference below:
 | Derive a seam draft from a range (a draft, never an approval) | `scope seam derive` |
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; this lane never gates | `audit` |
+| Preview a repository read-only without running gates or writing | `preview` |
 | Vendor the rule catalog embedded in this binary into a repository | `catalog init` |
 | Test a plugin locally as trusted code (not a sandbox) | `plugin test` |
 | Install a skills bundle into the home directory | `skills install` |
@@ -50,6 +51,7 @@ Commands:
   aw-swe audit --metrics --changed <base> [--head <head>]
              [--scope-task <task> --scope-ref <approved-oid>] [--json]
   aw-swe observer batch --root <trusted-root> < request.jsonl
+  aw-swe preview --root <dir> [--base <B> --head <H>] [--json]
   aw-swe plugin test <dir>
   aw-swe skills install [--source <dir>]
   aw-swe skills status
@@ -220,6 +222,23 @@ observer batch:
   completion are never inferred.
   Input is limited to 4 MiB and 128 events (each event is limited by its v1 contract).
   Output is bounded by the event cap and fixed-size metadata; diagnostics use stderr only.
+
+
+preview:
+  Read-only discovery preview over the exact root authorized by --root: intended profile, effective
+  catalog/policy/pin sources, full rule inventory (including skipped, gap, and undetermined rows),
+  planned floor axes, mixed packages, proposals, conflicts, and limits. No gate, native tool,
+  plugin, consumer, network fetch, or write is performed; nothing is staged, committed, or approved.
+  Text and JSON describe the same explanation. JSON uses its own versioned schema
+  (schema/preview-v1.schema.json, `aw-swe-preview/1`), never the plugin, check, or observer schemas.
+  A preview report is never a check pass, blocked/incomplete verdict, coverage claim, or grant.
+  Example: aw-swe preview --root <dir> --base <full-base-oid> --head <full-head-oid> --json
+  --root <dir>      Required existing directory to read; no parent repository is discovered.
+  --base <B>        Base full commit OID (40 or 64 hex digits). Must be given together with --head;
+                    refs, short forms, and an implicit base derived from head are rejected (exit 2).
+  --head <H>        Head full commit OID (40 or 64 hex digits); a proposal only, never an approval.
+  --json            Print the versioned preview report as one JSON object to stdout; plain text otherwise.
+                    Diagnostics always go to stderr, never to stdout.
 
 
 catalog init:
@@ -400,6 +419,10 @@ Exit codes:
                         2 usage error or unresolvable repository, base, head, or approved scope input.
   observer batch:       0 fresh Git observation emitted (history gaps remain explicit), 2 invalid batch, oversized input,
                         unreadable input, unavailable Git snapshot, or usage error.
+  preview:               0 read-only preview report emitted (never a `check` pass, verdict, coverage
+                        claim, or approval); 2 usage error, missing or unreadable --root, incomplete
+                        --base/--head pair, ref or short OID, unresolvable full OID pair, or output
+                        formatting failure (no preview report emitted).
   catalog init:         0 vendored (files written or unchanged, no conflicts; aw-swe.lock written), 1 conflicts reported and left
                         untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
                         missing or unwritable root, or an unreadable or unwritable destination).
@@ -707,6 +730,36 @@ audit:
 Exit codes:
   audit:            0 metrics reported (observed or undefined; metric values never decide this code),
                         2 usage error or unresolvable repository, base, head, or approved scope input.
+
+```
+<!-- END GENERATED -->
+
+### `aw-swe preview --help`
+
+<!-- BEGIN GENERATED: stdout of `aw-swe preview --help`; do not edit by hand -- regenerate with `cargo xtask docs cli` -->
+```text
+preview:
+  Read-only discovery preview over the exact root authorized by --root: intended profile, effective
+  catalog/policy/pin sources, full rule inventory (including skipped, gap, and undetermined rows),
+  planned floor axes, mixed packages, proposals, conflicts, and limits. No gate, native tool,
+  plugin, consumer, network fetch, or write is performed; nothing is staged, committed, or approved.
+  Text and JSON describe the same explanation. JSON uses its own versioned schema
+  (schema/preview-v1.schema.json, `aw-swe-preview/1`), never the plugin, check, or observer schemas.
+  A preview report is never a check pass, blocked/incomplete verdict, coverage claim, or grant.
+  Example: aw-swe preview --root <dir> --base <full-base-oid> --head <full-head-oid> --json
+  --root <dir>      Required existing directory to read; no parent repository is discovered.
+  --base <B>        Base full commit OID (40 or 64 hex digits). Must be given together with --head;
+                    refs, short forms, and an implicit base derived from head are rejected (exit 2).
+  --head <H>        Head full commit OID (40 or 64 hex digits); a proposal only, never an approval.
+  --json            Print the versioned preview report as one JSON object to stdout; plain text otherwise.
+                    Diagnostics always go to stderr, never to stdout.
+
+
+Exit codes:
+  preview:               0 read-only preview report emitted (never a `check` pass, verdict, coverage
+                        claim, or approval); 2 usage error, missing or unreadable --root, incomplete
+                        --base/--head pair, ref or short OID, unresolvable full OID pair, or output
+                        formatting failure (no preview report emitted).
 
 ```
 <!-- END GENERATED -->

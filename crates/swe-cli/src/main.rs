@@ -7,6 +7,7 @@ mod catalog;
 mod coverage;
 mod observer;
 mod plugin;
+mod preview;
 mod receipt;
 mod seam_derive;
 mod skills;
@@ -21,6 +22,7 @@ enum Command {
     Doctor(DoctorArgs),
     Audit(audit::Args),
     ObserverBatch(observer::Args),
+    Preview(preview::Args),
     PluginTest(plugin::Args),
     Skills(skills::Args),
     Receipt(receipt::Args),
@@ -110,12 +112,13 @@ fn parse(args: &[OsString]) -> Result<Command, String> {
         Some("doctor") => parse_doctor(&args[1..]),
         Some("audit") => audit::parse(&args[1..]),
         Some("observer") => observer::parse(&args[1..]),
+        Some("preview") => preview::parse(&args[1..]),
         Some("plugin") => plugin::parse(&args[1..]),
         Some("skills") => skills::parse(&args[1..]),
         Some("receipt") => receipt::parse(&args[1..]),
         Some("catalog") => catalog::parse(&args[1..]),
         _ => Err(format!(
-            "unknown command `{}`; expected `check`, `scope`, `doctor`, `audit`, `observer`, `plugin`, `skills`, `receipt`, or `catalog`",
+            "unknown command `{}`; expected `check`, `scope`, `doctor`, `audit`, `observer`, `preview`, `plugin`, `skills`, `receipt`, or `catalog`",
             command.to_string_lossy()
         )),
     }
@@ -619,6 +622,7 @@ fn main() -> ExitCode {
         Command::Doctor(args) => run_doctor(&args),
         Command::Audit(args) => audit::run(&args),
         Command::ObserverBatch(args) => observer::run(&args),
+        Command::Preview(args) => preview::run(&args),
         Command::PluginTest(args) => plugin::run(&args),
         Command::Skills(args) => skills::run(&args),
         Command::Receipt(args) => receipt::run(&args),

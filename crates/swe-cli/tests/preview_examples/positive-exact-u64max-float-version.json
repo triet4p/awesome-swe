@@ -1,0 +1,75 @@
+{
+  "schema": "aw-swe-preview/1",
+  "explanation": {
+    "mode": "base_head",
+    "base_oid": "1602e579d6141ce2819e0711c92ec671a4342f7f",
+    "head_oid": "94437e84b135357995d952c79e50ea72162177d5",
+    "grounding": "real_empty",
+    "changed_paths": ["src/app.py"],
+    "python_targets": ["src/app.py"],
+    "protected_proposals": [],
+    "profile_proposals": [],
+    "grants_protected_gate": false,
+    "inventory": [
+      {
+        "rule_id": "SUP-001",
+        "version": 18446744073709551615.0,
+        "status": "active",
+        "owner": "aw-swe",
+        "superseded_by": null,
+        "logical_role": "deterministic",
+        "verifier": "check:suppression/bare",
+        "language": "python",
+        "state": "selected",
+        "blocking": true,
+        "reasons": ["changed Python target activates the suppression predicate"],
+        "locator": "rules/SUP-001.toml"
+      },
+      {
+        "rule_id": "DOC-005",
+        "version": 1,
+        "status": "active",
+        "owner": "aw-swe",
+        "superseded_by": null,
+        "logical_role": "protocol",
+        "verifier": "check:documentation/gate",
+        "language": "all",
+        "state": "skipped_not_applicable",
+        "blocking": false,
+        "reasons": ["no documentation target in the changed set"],
+        "locator": "rules/DOC-005.toml"
+      },
+      {
+        "rule_id": "CFG-002",
+        "version": 1,
+        "status": "deprecated",
+        "owner": "aw-swe",
+        "superseded_by": "CFG-003",
+        "logical_role": "native",
+        "verifier": "check:ruff/pin",
+        "language": "python",
+        "state": "undetermined",
+        "blocking": false,
+        "reasons": ["deprecated record is not selected"],
+        "locator": "rules/CFG-002.toml"
+      }
+    ],
+    "planned_axes": [
+      {
+        "language": "python",
+        "rule_id": "SUP-001",
+        "verifier": "check:suppression/bare",
+        "requested": ["src/app.py"],
+        "gaps": [],
+        "state": "selected"
+      }
+    ],
+    "mixed_packages": ["services/api (Python)"],
+    "undetermined": ["deprecated record is not selected"],
+    "conflicts": [],
+    "rejected_proposals": [],
+    "limits": [
+      "preview lists planned targets and gaps from base facts only; it runs no gate, tool, or consumer and yields no verdict"
+    ]
+  }
+}

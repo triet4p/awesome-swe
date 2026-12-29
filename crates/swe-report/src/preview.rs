@@ -7,10 +7,19 @@
 //! tool, and never derives a pass, blocked, covered, or pull-request
 //! verdict from the listed targets.
 
-use serde::Serialize;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+mod validation;
+pub use validation::{ValidationError, validate_v1};
+
+/// Exact preview schema identifier and its major version (1).
+pub const SCHEMA: &str = "aw-swe-preview/1";
 
 /// Selection state of one catalog rule or planned axis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExplanationState {
     Selected,
@@ -31,7 +40,7 @@ impl ExplanationState {
 }
 
 /// Whether an observed empty set is real or the result of missing data.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FactGrounding {
     RealEmpty,
@@ -48,7 +57,8 @@ impl FactGrounding {
 }
 
 /// One rule in the complete preview inventory.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RowView {
     pub rule_id: String,
     pub version: u64,
@@ -66,7 +76,8 @@ pub struct RowView {
 
 /// One planned floor axis using the coverage axis names and the
 /// `requested`/`gaps` meanings without claiming covered evidence.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AxisView {
     pub language: String,
     pub rule_id: String,
@@ -77,7 +88,8 @@ pub struct AxisView {
 }
 
 /// Complete caller-mapped preview explanation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExplanationView {
     pub mode: String,
     pub base_oid: Option<String>,
@@ -100,6 +112,35 @@ pub struct ExplanationView {
 /// Serialize a preview explanation as one JSON object.
 pub fn to_json(view: &ExplanationView) -> Result<String, String> {
     serde_json::to_string(view).map_err(|err| err.to_string())
+}
+
+/// Versioned read-only preview report. The schema field carries the
+/// major version; an unknown major is rejected before fields are
+/// interpreted. Forward-compatible additive data belongs only in
+/// `extensions`, whose keys v1 consumers ignore. Unknown fields
+/// anywhere else are rejected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewReport {
+    pub schema: String,
+    pub explanation: ExplanationView,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extensions: BTreeMap<String, Value>,
+}
+
+/// Serialize a versioned preview report as one JSON object.
+pub fn to_report_json(report: &PreviewReport) -> Result<String, String> {
+    serde_json::to_string(report).map_err(|err| err.to_string())
+}
+
+/// Render the same explanation as plain text, prefixed by its schema
+/// version and listing every rule including skipped and undetermined rows.
+pub fn to_report_text(report: &PreviewReport) -> String {
+    format!(
+        "schema: {}\n{}",
+        report.schema,
+        to_text(&report.explanation)
+    )
 }
 
 /// Render the same explanation as plain text, listing every rule in
@@ -133,14 +174,16 @@ pub fn to_text(view: &ExplanationView) -> String {
         out.push_str("inventory:\n");
         for row in &view.inventory {
             out.push_str(&format!(
-                "  {} v{} status={} role={} language={} state={} blocking={}",
+                "  {} v{} status={} role={} language={} state={} blocking={} owner={} verifier={}",
                 row.rule_id,
                 row.version,
                 row.status,
                 row.logical_role,
                 row.language,
                 row.state.as_str(),
-                row.blocking
+                row.blocking,
+                row.owner,
+                row.verifier
             ));
             if let Some(superseded_by) = &row.superseded_by {
                 out.push_str(&format!(" superseded_by={superseded_by}"));
@@ -161,12 +204,13 @@ pub fn to_text(view: &ExplanationView) -> String {
         out.push_str("planned_axes:\n");
         for axis in &view.planned_axes {
             out.push_str(&format!(
-                "  {}:{} state={} requested={} gaps={}\n",
+                "  {}:{} state={} requested={} gaps={} verifier={}\n",
                 axis.language,
                 axis.rule_id,
                 axis.state.as_str(),
                 join_or_none(&axis.requested),
-                join_or_none(&axis.gaps)
+                join_or_none(&axis.gaps),
+                axis.verifier
             ));
         }
     }
@@ -291,5 +335,295 @@ mod tests {
         assert_eq!(inventory[2]["state"], "undetermined");
         assert!(!json.contains("covered"), "{json}");
         assert!(!json.contains("\"pr\""), "{json}");
+    }
+
+    fn report_json() -> String {
+        to_report_json(&PreviewReport {
+            schema: SCHEMA.to_string(),
+            explanation: view(),
+            extensions: BTreeMap::new(),
+        })
+        .expect("serialize report")
+    }
+
+    #[test]
+    fn report_validation_accepts_v1_and_ignores_unknown_extension_keys() {
+        let parsed = validate_v1(&report_json()).expect("valid v1 report");
+        assert_eq!(parsed.schema, SCHEMA);
+        assert_eq!(parsed.explanation.inventory.len(), 3);
+
+        let mut value: Value = serde_json::from_str(&report_json()).expect("parse report");
+        value["extensions"] = serde_json::json!({"future.consumer_hint": "ignored"});
+        let parsed = validate_v1(&value.to_string()).expect("optional extension ignored");
+        assert_eq!(parsed.explanation.grounding, FactGrounding::RealEmpty);
+    }
+
+    #[test]
+    fn report_validation_rejects_unknown_major_and_unknown_fields() {
+        let mut value: Value = serde_json::from_str(&report_json()).expect("parse report");
+        value["schema"] = Value::from("aw-swe-preview/2");
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::UnknownMajor(
+                "aw-swe-preview/2".to_string()
+            ))
+        );
+
+        let mut value: Value = serde_json::from_str(&report_json()).expect("parse report");
+        value["extra"] = Value::from("unexpected");
+        assert!(matches!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::UnknownField(_))
+        ));
+
+        let mut value: Value = serde_json::from_str(&report_json()).expect("parse report");
+        value["explanation"]["inventory"][0]["extra"] = Value::from("unexpected");
+        assert!(matches!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::UnknownField(_))
+        ));
+
+        let mut value: Value = serde_json::from_str(&report_json()).expect("parse report");
+        value.as_object_mut().expect("object").remove("explanation");
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::MissingField("explanation"))
+        );
+    }
+
+    #[test]
+    fn report_text_starts_with_schema_and_keeps_explanation() {
+        let text = to_report_text(&validate_v1(&report_json()).expect("valid v1 report"));
+        assert!(text.starts_with("schema: aw-swe-preview/1\n"), "{text}");
+        assert!(text.contains("state=skipped-not-applicable"), "{text}");
+        assert!(!text.contains("verdict:"), "{text}");
+    }
+
+    #[test]
+    fn text_carries_row_owner_and_verifier_and_axis_verifier() {
+        let mut sample = view();
+        sample.inventory[0].owner = "rule-owners".to_string();
+        sample.inventory[0].verifier = "check:suppression/bare".to_string();
+        sample.planned_axes[0].verifier = "check:suppression/bare".to_string();
+        let text = to_text(&sample);
+        assert!(
+            text.contains("owner=rule-owners verifier=check:suppression/bare"),
+            "{text}"
+        );
+        assert!(
+            text.contains("gaps=no changed Python target verifier=check:suppression/bare"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn validation_rejects_noncanonical_schema_enums_and_extension_bounds() {
+        let base: Value = serde_json::from_str(&report_json()).expect("parse report");
+        let mut value = base.clone();
+        value["schema"] = Value::from("aw-swe-preview/01");
+        assert!(matches!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::UnknownMajor(_))
+        ));
+
+        let mut value = base.clone();
+        value["explanation"]["mode"] = Value::from("custom");
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::InvalidValue("mode"))
+        );
+
+        let mut value = base.clone();
+        value["explanation"]["grants_protected_gate"] = Value::Bool(true);
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::InvalidValue("grants_protected_gate"))
+        );
+
+        let mut value = base.clone();
+        value["explanation"]["base_oid"] = Value::from("HEAD");
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::InvalidValue("base_oid"))
+        );
+
+        let mut value = base.clone();
+        value["explanation"]["inventory"][0]["status"] = Value::from("unknown");
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::InvalidValue("status"))
+        );
+
+        let mut value = base.clone();
+        value["explanation"]["inventory"][0]["logical_role"] = Value::from("unknown");
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::InvalidValue("logical_role"))
+        );
+
+        let mut value = base.clone();
+        value["explanation"]["inventory"][0]
+            .as_object_mut()
+            .expect("row object")
+            .remove("locator");
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::MissingField("locator"))
+        );
+
+        let mut value = base.clone();
+        value["extensions"] = serde_json::json!({});
+        let extensions = value["extensions"]
+            .as_object_mut()
+            .expect("extensions object");
+        for index in 0..17 {
+            extensions.insert(format!("ext{index}"), Value::from(index));
+        }
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::InvalidValue("extensions"))
+        );
+
+        let mut value = base;
+        value["extensions"] = serde_json::json!({".leading_punctuation": 1});
+        assert_eq!(
+            validate_v1(&value.to_string()),
+            Err(ValidationError::InvalidValue("extensions"))
+        );
+    }
+
+    fn raw_version_json(literal: &str) -> String {
+        let base = report_json();
+        assert!(base.contains("\"version\":1,"), "{base}");
+        base.replacen("\"version\":1,", &format!("\"version\":{literal},"), 1)
+    }
+
+    #[test]
+    fn validation_uses_exact_u64_version_bounds_from_raw_input() {
+        for (literal, expected) in [
+            ("0", 0_u64),
+            ("9223372036854775808", 9223372036854775808_u64),
+            ("18446744073709551615", u64::MAX),
+        ] {
+            let parsed = validate_v1(&raw_version_json(literal)).expect("u64 version");
+            assert_eq!(
+                parsed.explanation.inventory[0].version, expected,
+                "{literal}"
+            );
+        }
+        for literal in ["18446744073709551616", "-1"] {
+            assert_eq!(
+                validate_v1(&raw_version_json(literal)),
+                Err(ValidationError::InvalidValue("version")),
+                "{literal}"
+            );
+        }
+    }
+
+    #[test]
+    fn validation_uses_exact_raw_lexemes_for_integral_float_versions() {
+        for (literal, expected) in [
+            ("1.0", 1_u64),
+            ("9007199254740992.0", 9007199254740992_u64),
+            ("9007199254740993.0", 9007199254740993_u64),
+            ("9007199254740994.0", 9007199254740994_u64),
+            ("18446744073709551615.0", u64::MAX),
+            ("1e2", 100_u64),
+            ("-0", 0_u64),
+            ("-0.0", 0_u64),
+            ("0e21", 0_u64),
+            ("0.0e-5", 0_u64),
+        ] {
+            let parsed = validate_v1(&raw_version_json(literal)).expect("exact integral version");
+            assert_eq!(
+                parsed.explanation.inventory[0].version, expected,
+                "{literal}"
+            );
+        }
+        for literal in [
+            "1.00000000000000001",
+            "1.5",
+            "1e20",
+            "18446744073709551616.0",
+            "-1.0",
+            "-0.5",
+            "1e-1",
+        ] {
+            assert_eq!(
+                validate_v1(&raw_version_json(literal)),
+                Err(ValidationError::InvalidValue("version")),
+                "{literal}"
+            );
+        }
+    }
+
+    #[test]
+    fn validation_normalizes_duplicate_row_versions_with_last_wins() {
+        let base = report_json();
+        let key = "\"version\":1,";
+
+        let first = base.replacen(key, "\"version\":1,\"version\":2,", 1);
+        let parsed = validate_v1(&first).expect("duplicate first-row version");
+        assert_eq!(parsed.explanation.inventory[0].version, 2);
+        assert_eq!(parsed.explanation.inventory[1].version, 1);
+        assert_eq!(parsed.explanation.inventory[2].version, 1);
+
+        let split = base.find(key).expect("first version key") + key.len();
+        let (head, tail) = base.split_at(split);
+        let later = format!(
+            "{head}{}",
+            tail.replacen(key, "\"version\":1,\"version\":9007199254740993.0,", 1)
+        );
+        let parsed = validate_v1(&later).expect("duplicate later-row version");
+        assert_eq!(parsed.explanation.inventory[0].version, 1);
+        assert_eq!(parsed.explanation.inventory[1].version, 9007199254740993);
+        assert_eq!(parsed.explanation.inventory[2].version, 1);
+
+        let escaped = base.replacen(key, "\"version\":2,\"vers\\u0069on\":3,", 1);
+        let parsed = validate_v1(&escaped).expect("escaped duplicate row version");
+        assert_eq!(parsed.explanation.inventory[0].version, 3);
+        assert_eq!(parsed.explanation.inventory[1].version, 1);
+    }
+
+    #[test]
+    fn validation_binds_version_lexemes_structurally() {
+        let base = raw_version_json("9007199254740993.0");
+        let with_extensions = base.replacen(
+            "{\"schema\"",
+            "{\"extensions\":{\"version\":999},\"schema\"",
+            1,
+        );
+        assert_eq!(
+            validate_v1(&with_extensions)
+                .expect("root extensions do not substitute row version")
+                .explanation
+                .inventory[0]
+                .version,
+            9007199254740993
+        );
+
+        let escaped = base.replacen(
+            "\"version\":9007199254740993.0,",
+            "\"vers\\u0069on\":9007199254740993.0,",
+            1,
+        );
+        assert_eq!(
+            validate_v1(&escaped)
+                .expect("escaped row key is recognized")
+                .explanation
+                .inventory[0]
+                .version,
+            9007199254740993
+        );
+
+        let nested = base.replacen(
+            "\"rule_id\":\"SUP-001\",",
+            "\"rule_id\":\"SUP-001\",\"extensions\":{\"version\":999},",
+            1,
+        );
+        assert_eq!(
+            validate_v1(&nested),
+            Err(ValidationError::UnknownField("extensions".to_string()))
+        );
     }
 }

@@ -1084,6 +1084,40 @@ that declares no boundary or use case therefore reports
 stay green — audit is never a dependency of `check`, `doctor`,
 or any required aggregate.
 
+### Read-only discovery preview: `aw-swe preview --root <dir>`
+
+Preview answers "what is in this repo, which sources govern, and
+which rules are selected, skipped, undetermined, or missing facts"
+without changing the repo, home, hooks, CI, or the gate that is
+already running. It reads only the exact `--root` authorized by
+the caller; no parent repository is discovered.
+
+```powershell
+aw-swe preview --root <dir> --json
+aw-swe preview --root <dir> --base <full-base-oid> --head <full-head-oid>
+```
+
+`--base` and `--head` must be a complete pair of full commit OIDs
+(40 or 64 hex digits). A ref, short form, or `--head` alone is
+rejected with exit `2`; no implicit base is derived from head,
+and head is only a proposal, never an approval. Local mode (no
+pair) reads the selected directory as a reference inventory and
+cannot grant a protected gate.
+
+Text and JSON describe the same explanation. `--json` prints one
+versioned report object (`aw-swe-preview/1`, specified in
+`schema/preview-v1.schema.json`) to stdout; diagnostics go to
+stderr. Exit `0` means a preview report was emitted — never a
+`check` pass, blocked/incomplete verdict, covered evidence, or
+approval. Exit `2` means required input was missing or invalid
+and no report was emitted. The report carries only filtered
+metadata (paths, OIDs, provenance locators, states, reasons,
+limits), never file contents or raw tool diagnostics.
+
+Field tables and the version/unknown-field contract for the
+preview report live in
+[preview-report.md](../skills/aw-swe-schema/references/preview-report.md).
+
 ## Command-line binary (`aw-swe doctor`)
 
 The counters input, exception grants, and policy fields are

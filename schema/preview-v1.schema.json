@@ -1,0 +1,183 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Discovery Preview Report v1",
+  "description": "Read-only discovery preview emitted by `aw-swe preview --json`. Major version is 1 (`aw-swe-preview/1`); consumers must reject an unrecognized major before interpreting any field. Unknown properties are rejected everywhere; optional forward-compatible additions belong only in `extensions` and are ignored by v1 consumers. A preview describes planned targets, authority and gaps; it is never a check pass, blocked/incomplete verdict, coverage claim, or approval.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "explanation"],
+  "properties": {
+    "schema": {
+      "const": "aw-swe-preview/1",
+      "description": "Exact schema identifier encoding major version 1."
+    },
+    "explanation": {
+      "$ref": "#/definitions/Explanation"
+    },
+    "extensions": {
+      "$ref": "#/definitions/Extensions"
+    }
+  },
+  "definitions": {
+    "Extensions": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+      },
+      "additionalProperties": {},
+      "description": "Optional forward-compatible additions. Unknown keys are ignored by v1 consumers."
+    },
+    "Explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "base_oid",
+        "head_oid",
+        "grounding",
+        "changed_paths",
+        "python_targets",
+        "protected_proposals",
+        "profile_proposals",
+        "grants_protected_gate",
+        "inventory",
+        "planned_axes",
+        "mixed_packages",
+        "undetermined",
+        "conflicts",
+        "rejected_proposals",
+        "limits"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["local", "base_head"],
+          "description": "Caller-selected authority mode; local never grants protected obligations."
+        },
+        "base_oid": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/definitions/FullOid" }
+          ]
+        },
+        "head_oid": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/definitions/FullOid" }
+          ]
+        },
+        "grounding": {
+          "type": "string",
+          "enum": ["real_empty", "missing_data"],
+          "description": "Whether an observed empty fact set is real or the result of missing data."
+        },
+        "changed_paths": { "$ref": "#/definitions/StringList" },
+        "python_targets": { "$ref": "#/definitions/StringList" },
+        "protected_proposals": { "$ref": "#/definitions/StringList" },
+        "profile_proposals": { "$ref": "#/definitions/StringList" },
+        "grants_protected_gate": {
+          "const": false,
+          "description": "Preview is always read-only; it never grants or lifts a protected gate."
+        },
+        "inventory": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Row" }
+        },
+        "planned_axes": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/Axis" }
+        },
+        "mixed_packages": { "$ref": "#/definitions/StringList" },
+        "undetermined": { "$ref": "#/definitions/StringList" },
+        "conflicts": { "$ref": "#/definitions/StringList" },
+        "rejected_proposals": { "$ref": "#/definitions/StringList" },
+        "limits": { "$ref": "#/definitions/StringList" }
+      }
+    },
+    "Row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "version",
+        "status",
+        "owner",
+        "superseded_by",
+        "logical_role",
+        "verifier",
+        "language",
+        "state",
+        "blocking",
+        "reasons",
+        "locator"
+      ],
+      "properties": {
+        "rule_id": { "type": "string", "minLength": 1 },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615,
+          "description": "Integer-valued JSON number in 0..=18446744073709551615 (integer lexemes are exact across u64). The v1 validator checks the raw number lexeme so integer-valued float forms keep exact decimal precision above 2^53 and lossy forms are rejected; binary floating-point parsing alone cannot enforce this."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "active", "deprecated", "dead"]
+        },
+        "owner": { "type": "string" },
+        "superseded_by": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string" }
+          ]
+        },
+        "logical_role": {
+          "type": "string",
+          "enum": [
+            "deterministic",
+            "native",
+            "heuristic",
+            "semantic",
+            "procedural_skill",
+            "protocol"
+          ]
+        },
+        "verifier": { "type": "string" },
+        "language": { "type": "string" },
+        "state": { "$ref": "#/definitions/State" },
+        "blocking": { "type": "boolean" },
+        "reasons": { "$ref": "#/definitions/StringList" },
+        "locator": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string" }
+          ]
+        }
+      }
+    },
+    "Axis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language", "rule_id", "verifier", "requested", "gaps", "state"],
+      "properties": {
+        "language": { "type": "string" },
+        "rule_id": { "type": "string" },
+        "verifier": { "type": "string" },
+        "requested": { "$ref": "#/definitions/StringList" },
+        "gaps": { "$ref": "#/definitions/StringList" },
+        "state": { "$ref": "#/definitions/State" }
+      }
+    },
+    "State": {
+      "type": "string",
+      "enum": ["selected", "skipped_not_applicable", "gap", "undetermined"]
+    },
+    "StringList": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "FullOid": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+    }
+  }
+}
