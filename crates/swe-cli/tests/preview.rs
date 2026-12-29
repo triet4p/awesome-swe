@@ -238,7 +238,9 @@ fn matches_pattern(value: &str, pattern: &str) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         }
-        "\\S" => value.chars().any(|char| !char.is_whitespace()),
+        "[^ \t\n\u{0B}\u{0C}\r]" => value
+            .chars()
+            .any(|char| !matches!(char, ' ' | '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r')),
         other => panic!("unhandled schema pattern `{other}`"),
     }
 }

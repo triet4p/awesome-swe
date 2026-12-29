@@ -18,7 +18,7 @@
 
 ### Changed
 - The `aw-swe-preview/1` validator now follows last-wins JSON semantics for duplicate `explanation` and `inventory` container keys when extracting raw row version lexemes, so externally supplied reports whose final duplicate container is valid are accepted consistently with the Draft 7 schema and serde JSON parsing; non-object rows in the effective inventory remain invalid.
-- The `aw-swe-preview/1` Draft 7 schema now requires a non-whitespace character in `next_step` for `gap` and `undetermined` rows, matching the validator's actionable-step check; whitespace-only steps are rejected by both surfaces, while `selected` and `skipped_not_applicable` rows keep their existing laxness.
+- The `aw-swe-preview/1` Draft 7 schema and validator now use the same explicit ASCII-whitespace definition (space, tab, LF, VT, FF, CR) for the actionable `next_step` check on `gap` and `undetermined` rows: a step must contain at least one character outside those six characters, so Unicode whitespace such as U+0085 or U+FEFF counts as actionable while ASCII-whitespace-only steps are rejected by both surfaces; `selected` and `skipped_not_applicable` rows keep their existing laxness.
 
 ## [1.0.4] - 2026-12-25
 

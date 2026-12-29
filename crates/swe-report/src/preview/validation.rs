@@ -84,6 +84,11 @@ fn is_full_oid(text: &str) -> bool {
         && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// ASCII whitespace excluded from the `next_step` check; matches Draft 7 `[^ \t\n\u000B\u000C\r]`.
+fn is_ascii_whitespace(ch: char) -> bool {
+    matches!(ch, ' ' | '\t' | '\n' | '\x0B' | '\x0C' | '\r')
+}
+
 fn is_extension_key(key: &str) -> bool {
     let bytes = key.as_bytes();
     !bytes.is_empty()
@@ -561,7 +566,8 @@ pub fn validate_v1(input: &str) -> Result<PreviewReport, ValidationError> {
             let step = row
                 .get("next_step")
                 .ok_or(ValidationError::MissingField("next_step"))?;
-            if !step.as_str().is_some_and(|text| !text.trim().is_empty()) {
+            let actionable = |s: &str| s.chars().any(|ch| !is_ascii_whitespace(ch));
+            if !step.as_str().is_some_and(actionable) {
                 return Err(ValidationError::InvalidValue("next_step"));
             }
         } else if row.contains_key("next_step") {

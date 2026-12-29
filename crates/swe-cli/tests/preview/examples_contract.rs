@@ -92,6 +92,10 @@ fn positive_and_malformed_examples_follow_schema_and_version_contract() {
             Some(13),
             true,
         ),
+        ("positive-next-step-u0085-gap.json", None, true),
+        ("positive-next-step-u0085-undetermined.json", None, true),
+        ("positive-next-step-ufeff-gap.json", None, true),
+        ("positive-next-step-ufeff-undetermined.json", None, true),
     ];
     for (name, version, draft7_accepts) in positives {
         let (text, value) = example(name);
@@ -176,6 +180,11 @@ fn positive_and_malformed_examples_follow_schema_and_version_contract() {
             None,
             false,
         ),
+        (
+            "malformed-ascii-whitespace-next-step-undetermined.json",
+            None,
+            false,
+        ),
     ];
     for (name, expected_major, draft7_accepts) in malformed {
         let (text, value) = example(name);
@@ -215,7 +224,7 @@ fn every_preview_example_is_cross_checked_against_draft7_and_validator() {
     names.sort();
     assert_eq!(
         names.len(),
-        63,
+        68,
         "expected all positive and malformed examples"
     );
     for name in names {
