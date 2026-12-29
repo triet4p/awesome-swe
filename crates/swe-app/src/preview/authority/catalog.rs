@@ -83,6 +83,16 @@ pub(super) fn provenance(locator: &str, record: &RuleRecord) -> RecordProvenance
         precedence: record.precedence.as_str().to_string(),
         version: record.version,
         severity: record.binding.severity.clone(),
+        contract: super::RuleContract {
+            kind: record.kind.as_str().to_string(),
+            status: record.status.as_str().to_string(),
+            trigger: record.trigger.clone(),
+            applies_include: record.applies.include.clone(),
+            applies_exclude: record.applies.exclude.clone(),
+            gate: record.binding.gate.clone(),
+            required: record.binding.required,
+            consumer: record.consumer.clone(),
+        },
     }
 }
 

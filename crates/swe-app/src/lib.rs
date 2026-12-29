@@ -26,6 +26,7 @@ pub mod gates;
 pub mod java_floor;
 pub mod observer;
 pub mod observer_endpoint;
+pub mod planning;
 pub mod preview;
 pub mod protected_inputs;
 pub mod protected_review;
