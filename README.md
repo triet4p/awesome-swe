@@ -54,6 +54,7 @@ intent.
 | Lint a catalog snapshot and replay its fixtures | `doctor` |
 | Report metrics only; never gates | `audit` |
 | Preview a repository read-only; no gates, writes, or approvals | `preview` |
+| Form a headless shadow plan at a boundary, with opt-in caller-granted execution | `plan` |
 | Reconcile bounded observer events against a fresh Git snapshot | `observer batch` |
 | Passively batch OMP tool results; attach caller work/attempt only when exact runtime identities are observed | [Opt-in OMP extension and alpha.3 package guide](integrations/omp/README.md) |
 | Capture commit-time Git metadata and reconcile at an explicit caller-owned boundary | [Opt-in Git post-commit signal](integrations/git/README.md) |
@@ -100,6 +101,7 @@ loading the explicitly selected OMP extension; see the
 - [Opt-in Git post-commit signal](integrations/git/README.md) — caller-owned hook setup, immutable commit-time OIDs, and read-only reconciliation boundaries.
 - [Rules reference](docs/rules.md) — generated rule catalog.
 - [Preview report schema reference](skills/aw-swe-schema/references/preview-report.md) — versioned `preview --json` fields and unknown-field policy.
+- [Plan report schema reference](skills/aw-swe-schema/references/plan-report.md) — versioned `plan --json` pre-run plan, optional execution shadow, and caller runner spec.
 - [CHANGELOG](CHANGELOG.md) — release history and upgrade notes.
 - [Sprint plan](https://github.com/triet4p/awesome-swe/blob/main/docs/plan/R9.S1.md) — current packaging plan (not in the release zip).
 

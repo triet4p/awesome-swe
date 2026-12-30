@@ -52,6 +52,8 @@ Commands:
              [--scope-task <task> --scope-ref <approved-oid>] [--json]
   aw-swe observer batch --root <trusted-root> < request.jsonl
   aw-swe preview --root <dir> [--base <B> --head <H>] [--json]
+  aw-swe plan --root <dir> [--base <B> --head <H>] --boundary <name> [--json]
+             [--execute [--runner-spec <caller-spec.json>]]
   aw-swe plugin test <dir>
   aw-swe skills install [--source <dir>]
   aw-swe skills status
@@ -243,6 +245,30 @@ preview:
                     Diagnostics always go to stderr, never to stdout.
 
 
+plan:
+  aw-swe plan --root <dir> [--base <B> --head <H>] --boundary <name> [--json]
+             [--execute [--runner-spec <caller-spec.json>]]
+  Form a headless shadow plan over the caller-authorized --root at one
+  --boundary <name> (read_only|trigger|deadline|handoff). --base and --head, when
+  given, must be a complete pair of full lowercase commit OIDs (40 or 64 hex
+  digits); they bind the candidate to real Git commits and never grant
+  approval. Default plan consumes typed authority/selection facts only: it
+  runs no verifier, tool probe, plugin, or model, and exit 0 means a plan was
+  formed or read, never a code pass. JSON uses its own versioned schema
+  (schema/plan-v1.schema.json, aw-swe-plan/1), separates the pre-run plan
+  from an optional execution shadow, and ignores only unknown keys inside
+  extensions; text and JSON carry the same meaning.
+  --execute is a request only, never a grant: it requires a bound --base/--head
+  pair and a caller-owned --runner-spec JSON file outside --root declaring
+  aw-swe-plan-runner/1, exact boundary/base/head, an absolute runner executable
+  and optional digest, explicit native/external permissions (model: false), and
+  optional absolute scratch. The runner never uses candidate PATH or cwd; its
+  stdout is validated as aw-swe-plan-actual/1 and reflected only as filtered
+  metadata. Execution status distinguishes pass, blocked, and incomplete on
+  the exact boundary with authority execution_shadow_only, never review,
+  integration, or merge authority. Stop by omitting --execute; return to the
+  v1 check/preview lanes without changing policy, pins, gates, or receipts.
+
 catalog init:
   Use when vendoring the rule catalog embedded in this binary into a repository before running
   `aw-swe check --protected-inputs` there: a repository that has never committed rules/ cannot
@@ -425,6 +451,10 @@ Exit codes:
                         claim, or approval); 2 usage error, missing or unreadable --root, incomplete
                         --base/--head pair, ref or short OID, unresolvable full OID pair, or output
                         formatting failure (no preview report emitted).
+  plan:                  0 plan formed/read (never a code pass), or execution shadow pass on the exact
+                        boundary (execution_shadow_only, never review/merge authority); 1 execution shadow
+                        blocked; 2 incomplete (including --execute without a caller grant, required gap,
+                        or missing execution permission) or usage error (no report emitted).
   catalog init:         0 vendored (files written or unchanged, no conflicts; aw-swe.lock written), 1 conflicts reported and left
                         untouched (a differing file without --force), 2 usage error or incomplete (unknown id or trigger,
                         missing or unwritable root, or an unreadable or unwritable destination).
@@ -764,6 +794,43 @@ Exit codes:
                         claim, or approval); 2 usage error, missing or unreadable --root, incomplete
                         --base/--head pair, ref or short OID, unresolvable full OID pair, or output
                         formatting failure (no preview report emitted).
+
+```
+<!-- END GENERATED -->
+
+### `aw-swe plan --help`
+
+<!-- BEGIN GENERATED: stdout of `aw-swe plan --help`; do not edit by hand -- regenerate with `cargo xtask docs cli` -->
+```text
+plan:
+  aw-swe plan --root <dir> [--base <B> --head <H>] --boundary <name> [--json]
+             [--execute [--runner-spec <caller-spec.json>]]
+  Form a headless shadow plan over the caller-authorized --root at one
+  --boundary <name> (read_only|trigger|deadline|handoff). --base and --head, when
+  given, must be a complete pair of full lowercase commit OIDs (40 or 64 hex
+  digits); they bind the candidate to real Git commits and never grant
+  approval. Default plan consumes typed authority/selection facts only: it
+  runs no verifier, tool probe, plugin, or model, and exit 0 means a plan was
+  formed or read, never a code pass. JSON uses its own versioned schema
+  (schema/plan-v1.schema.json, aw-swe-plan/1), separates the pre-run plan
+  from an optional execution shadow, and ignores only unknown keys inside
+  extensions; text and JSON carry the same meaning.
+  --execute is a request only, never a grant: it requires a bound --base/--head
+  pair and a caller-owned --runner-spec JSON file outside --root declaring
+  aw-swe-plan-runner/1, exact boundary/base/head, an absolute runner executable
+  and optional digest, explicit native/external permissions (model: false), and
+  optional absolute scratch. The runner never uses candidate PATH or cwd; its
+  stdout is validated as aw-swe-plan-actual/1 and reflected only as filtered
+  metadata. Execution status distinguishes pass, blocked, and incomplete on
+  the exact boundary with authority execution_shadow_only, never review,
+  integration, or merge authority. Stop by omitting --execute; return to the
+  v1 check/preview lanes without changing policy, pins, gates, or receipts.
+
+Exit codes:
+  plan:                  0 plan formed/read (never a code pass), or execution shadow pass on the exact
+                        boundary (execution_shadow_only, never review/merge authority); 1 execution shadow
+                        blocked; 2 incomplete (including --execute without a caller grant, required gap,
+                        or missing execution permission) or usage error (no report emitted).
 
 ```
 <!-- END GENERATED -->

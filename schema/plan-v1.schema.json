@@ -1,0 +1,245 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Shadow Plan Report v1",
+  "description": "Versioned pre-run plan and optional execution shadow emitted by `aw-swe plan --json`. Major version is 1 (`aw-swe-plan/1`); consumers must reject an unrecognized major before interpreting any field. Unknown properties are rejected everywhere; optional forward-compatible additions belong only in `extensions` and are ignored by v1 consumers. Forming or reading a plan never claims a code pass; an execution pass on the exact boundary is `execution_shadow_only`, never review, integration, or merge authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "plan_id", "boundary", "candidate", "plan"],
+  "properties": {
+    "schema": {
+      "const": "aw-swe-plan/1",
+      "description": "Exact schema identifier encoding major version 1."
+    },
+    "plan_id": { "type": "string", "minLength": 1 },
+    "boundary": { "$ref": "#/definitions/Boundary" },
+    "candidate": { "$ref": "#/definitions/Candidate" },
+    "plan": { "$ref": "#/definitions/Plan" },
+    "actual": { "$ref": "#/definitions/Actual" },
+    "extensions": { "$ref": "#/definitions/Extensions" }
+  },
+  "definitions": {
+    "Extensions": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+      "additionalProperties": {},
+      "description": "Optional forward-compatible additions. Unknown keys are ignored by v1 consumers."
+    },
+    "Boundary": {
+      "type": "string",
+      "enum": ["read_only", "trigger", "deadline", "handoff"]
+    },
+    "Action": {
+      "type": "string",
+      "enum": ["run", "skip", "defer", "report_gap", "guide", "request_review"]
+    },
+    "ActionLane": {
+      "type": "string",
+      "enum": ["internal", "native", "external", "delegated", "unadapted"]
+    },
+    "ObligationClass": {
+      "type": "string",
+      "enum": ["required", "advisory"]
+    },
+    "ObligationState": {
+      "type": "string",
+      "enum": ["selected", "skipped_not_applicable", "gap", "undetermined"]
+    },
+    "Coverage": {
+      "type": "string",
+      "enum": ["discharged", "not_discharged"]
+    },
+    "ExecutionStatus": {
+      "type": "string",
+      "enum": ["pass", "blocked", "incomplete"]
+    },
+    "FullOid": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "NullableFullOid": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/definitions/FullOid" }
+      ]
+    },
+    "StringList": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "Candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["view", "base_oid", "head_oid"],
+      "properties": {
+        "view": { "type": "string", "enum": ["local", "base_head"] },
+        "base_oid": { "$ref": "#/definitions/NullableFullOid" },
+        "head_oid": { "$ref": "#/definitions/NullableFullOid" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "view": { "const": "base_head" } }, "required": ["view"] },
+          "then": {
+            "properties": {
+              "base_oid": { "$ref": "#/definitions/FullOid" },
+              "head_oid": { "$ref": "#/definitions/FullOid" }
+            }
+          }
+        }
+      ]
+    },
+    "Obligation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "obligation_id", "rule_id", "version", "source", "class",
+        "consumer", "deadline", "state", "reasons"
+      ],
+      "properties": {
+        "obligation_id": { "type": "string", "minLength": 1 },
+        "rule_id": { "type": "string", "minLength": 1 },
+        "version": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615 },
+        "source": { "type": "string" },
+        "class": { "$ref": "#/definitions/ObligationClass" },
+        "consumer": { "type": "string" },
+        "deadline": { "type": "string" },
+        "state": { "$ref": "#/definitions/ObligationState" },
+        "reasons": { "$ref": "#/definitions/StringList" }
+      }
+    },
+    "ActionRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id", "obligation_ids", "action", "lane", "required", "boundary",
+        "tool", "tool_version", "selection", "stage", "targets",
+        "scope", "reason", "prerequisites"
+      ],
+      "properties": {
+        "action_id": { "type": "string", "minLength": 1 },
+        "obligation_ids": { "$ref": "#/definitions/StringList" },
+        "action": { "$ref": "#/definitions/Action" },
+        "lane": { "$ref": "#/definitions/ActionLane" },
+        "required": { "type": "boolean" },
+        "boundary": { "$ref": "#/definitions/Boundary" },
+        "tool": { "type": "string" },
+        "tool_version": { "type": "string" },
+        "selection": { "type": "string" },
+        "stage": { "type": "string" },
+        "targets": { "$ref": "#/definitions/StringList" },
+        "scope": { "$ref": "#/definitions/StringList" },
+        "reason": { "type": "string" },
+        "prerequisites": { "$ref": "#/definitions/StringList" }
+      }
+    },
+    "Gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason_code", "scope", "next_step"],
+      "properties": {
+        "reason_code": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string" },
+        "next_step": { "type": "string" }
+      }
+    },
+    "Plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["obligations", "actions", "gaps", "required_complete"],
+      "properties": {
+        "obligations": { "type": "array", "items": { "$ref": "#/definitions/Obligation" } },
+        "actions": { "type": "array", "items": { "$ref": "#/definitions/ActionRow" } },
+        "gaps": { "type": "array", "items": { "$ref": "#/definitions/Gap" } },
+        "required_complete": { "type": "boolean" }
+      }
+    },
+    "Runner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "digest", "process_count", "materialized_count"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string", "minLength": 1 },
+        "digest": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          ]
+        },
+        "process_count": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "materialized_count": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+      }
+    },
+    "Executed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_id", "status", "coverage", "tool", "tool_version",
+        "selection", "stage", "targets", "reason"
+      ],
+      "properties": {
+        "action_id": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/definitions/ExecutionStatus" },
+        "coverage": { "$ref": "#/definitions/Coverage" },
+        "tool": { "type": "string" },
+        "tool_version": { "type": "string" },
+        "selection": { "type": "string" },
+        "stage": { "type": "string" },
+        "targets": { "$ref": "#/definitions/StringList" },
+        "reason": { "type": "string" }
+      }
+    },
+    "Finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule_id", "severity", "path", "reason_code"],
+      "properties": {
+        "rule_id": { "type": "string" },
+        "severity": { "type": "string" },
+        "path": { "type": "string" },
+        "reason_code": { "type": "string" }
+      }
+    },
+    "Actual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema", "grant_id", "status", "boundary", "base_oid", "head_oid", "authority",
+        "runner", "executed", "findings", "required_incomplete", "reasons"
+      ],
+      "properties": {
+        "schema": { "const": "aw-swe-plan-actual/1" },
+        "grant_id": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/definitions/ExecutionStatus" },
+        "boundary": { "$ref": "#/definitions/Boundary" },
+        "base_oid": { "$ref": "#/definitions/NullableFullOid" },
+        "head_oid": { "$ref": "#/definitions/NullableFullOid" },
+        "authority": { "const": "execution_shadow_only" },
+        "runner": { "$ref": "#/definitions/Runner" },
+        "executed": { "type": "array", "items": { "$ref": "#/definitions/Executed" } },
+        "findings": { "type": "array", "items": { "$ref": "#/definitions/Finding" } },
+        "required_incomplete": { "$ref": "#/definitions/StringList" },
+        "reasons": { "$ref": "#/definitions/StringList" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "pass" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "required_incomplete": { "maxItems": 0 },
+              "findings": { "maxItems": 0 },
+              "executed": {
+                "items": {
+                  "properties": {
+                    "status": { "const": "pass" },
+                    "coverage": { "const": "discharged" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

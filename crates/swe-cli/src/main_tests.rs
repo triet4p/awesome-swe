@@ -609,6 +609,13 @@ fn lane_help_prints_only_its_own_section() {
             exit_marker: "0 read-only preview report emitted",
         },
         Case {
+            path: &["plan"],
+            section: usage::Section::Plan,
+            headings: &["plan:"],
+            flag: "--boundary <name>",
+            exit_marker: "0 plan formed/read (never a code pass)",
+        },
+        Case {
             path: &["catalog"],
             section: usage::Section::CatalogInit,
             headings: &["catalog init:"],
@@ -632,6 +639,7 @@ fn lane_help_prints_only_its_own_section() {
         "audit:",
         "observer batch:",
         "preview:",
+        "plan:",
         "plugin test:",
         "skills install:",
         "skills status:",

@@ -8,6 +8,7 @@
 //! rendering takes caller-mapped [`rules_markdown::RuleDocView`]s
 //! and no counter snapshot, so absent counters stay absent.
 
+pub mod plan;
 pub mod preview;
 pub mod rules_markdown;
 

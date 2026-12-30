@@ -1144,6 +1144,108 @@ changed at head stays a non-effective proposal in `profile_proposals`;
 it never replaces the local state or lowers obligations for the checked
 pair.
 
+### Headless shadow plan: `aw-swe plan --root <dir> --boundary <name>`
+
+`plan` forms the pre-execution obligation and action ledger at one
+caller-owned `--boundary` (`read_only`, `trigger`, `deadline`, or
+`handoff`) over the exact `--root` authorized by the caller. It consumes
+typed authority and selection facts from the bound base revision; head
+is a proposal, never approval. A complete pair of full lowercase commit
+OIDs binds `--base` and `--head` to real Git commits; a ref, short form,
+uppercase OID, or unpaired value is rejected with exit `2`.
+
+```powershell
+aw-swe plan --root <dir> --boundary handoff --json
+aw-swe plan --root <dir> --base <full-base-oid> --head <full-head-oid> --boundary deadline
+```
+
+Default plan formation spawns no verifier, tool probe, plugin, or model
+(read-only Git plumbing is used to resolve the bound commits). Text and
+JSON describe the same `aw-swe-plan/1` report
+(`schema/plan-v1.schema.json`): `plan` always holds the pre-run
+obligations, actions, gaps, and `required_complete`, while `actual` is
+absent. Unknown fields are rejected everywhere except inside
+`extensions`, whose keys v1 consumers ignore; an unrecognized major
+version is rejected before any field is interpreted. Exit `0` means a
+plan was formed or read — never a code pass, coverage claim, or
+approval.
+
+`--execute` is opt-in and is a **request only, never a grant**. It
+requires a bound `--base`/`--head` pair plus a caller-owned
+`--runner-spec <file>` stored outside `--root`:
+
+```powershell
+aw-swe plan --root <dir> --base <full-base-oid> --head <full-head-oid> `
+  --boundary handoff --execute --runner-spec <caller-runner.json> --json
+```
+
+The spec declares `aw-swe-plan-runner/1`, the exact boundary/base/head,
+an absolute caller-owned tool executable and optional SHA-256 digest,
+distinct `native` and `external` permissions (`model: false`), optional
+caller `scopes` (each keyed by `rule_id` or `obligation_index` with
+verifier, tool version, granularity, and exact targets), an optional
+`batch` of `dirty_paths` for a `handoff` boundary, and optional absolute
+scratch. The spec path, executable, tool root, and scratch must all
+resolve outside `--root`; candidate `PATH` and cwd are never used. A
+spec or executable inside the candidate head, a mismatched binding, a
+digest mismatch, or a required plan gap refuses execution with zero
+verifier spawns. Native discovery must resolve to the exact absolute
+`runner.executable` (or its declared digest); another `ruff` in the
+same directory is refused with `digest_mismatch`.
+
+An optional caller-owned `external` grant in the spec carries trusted
+contract bytes (`contracts[].contract_path` and SHA-256 `digest`) and a
+permitted invocation list (`permitted[].executable`, `executable_digest`,
+and `base_oid`) outside `--root`; it requires
+`permissions.external: true`. Rules named in `declared_rules` bind to
+the `external` lane and reach `external::admit`/`run` only when the
+contract and executable digests match; without that grant the lane
+refuses with `permission_not_granted` and zero spawns.
+
+Each required action's lane is checked against the
+matching permission at admission before any spawn: a native-only grant
+never executes external work. Execution invokes the internal predicate
+measurements, native admission and bounded native tool runs, and
+external admission and bounded external runs over the bound candidate;
+`actual` rows and discharge come only from those measured observations,
+never from caller-echoed rows. A `handoff` boundary requires the caller
+batch to satisfy its snapshot identity; without it the plan reports a
+handoff gap and never runs. Only allowlisted filtered metadata enters
+`actual`; runner stderr and free-form strings are never reflected into
+the report or diagnostics.
+
+Execution status distinguishes `pass`, `blocked`, and `incomplete` on
+the exact boundary, with `authority: execution_shadow_only` — never
+review, integration, or merge authority. A `blocked` status reports a
+measured finding on a complete observation; an `incomplete` status
+reports required actions that lack a discharged observation, including
+a clean-but-undischarged required row (T04 native coverage is never
+claimed by an internal predicate alone). Internal suppression
+measurements use the actual changed hunks between the bound base and
+head, not the whole head file; a Git content or diff extraction failure
+populates unchecked `missing_targets` and reports a fixed
+`bound_content_extraction_gap` reason with `incomplete` status, while a
+genuine deletion-only hunk is not an extraction failure.
+
+Exit `0` is a shadow pass,
+`1` is blocked, and `2` is incomplete or a usage error. With
+`--execute` alone (no caller spec), the plan is still emitted with
+`actual.status: incomplete` and zero spawns.
+
+**Fixtures and permissions:** use small synthetic Git fixtures with
+full OIDs and a trusted runner outside the candidate head. Keep the
+runner spec, scratch, tool paths, and permissions caller-owned; never
+grant `model` or rely on the candidate's `PATH`, cwd, hooks, or local
+config to authorize execution.
+
+**Stop and return to the old lane:** omit `--execute` to stop the
+execution shadow and keep read-only plan formation. `preview`,
+`observer`, `plugin`, `check`, and `receipt` v1 keep their existing
+flags, schemas, exit codes, pins, and authority; no configuration,
+policy, lock, gate, or receipt needs to be changed to return to them.
+Field tables and the version/unknown-field contract live in
+[plan-report.md](../skills/aw-swe-schema/references/plan-report.md).
+
 ## Command-line binary (`aw-swe doctor`)
 
 The counters input, exception grants, and policy fields are
