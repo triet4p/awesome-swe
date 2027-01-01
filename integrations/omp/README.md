@@ -546,3 +546,117 @@ the unique profile, caller-source directory, extracted package/output, hook
 copy, and signal spool created for this pilot. Do not delete pre-existing data,
 an existing OMP profile, a user's hook directory, or unrelated Git config. No
 stable installer, `PATH`, global profile, or CI change is involved.
+
+## Opt-in install lifecycle
+
+`integrations/omp/install-extension.ps1` is the separate, opt-in installer for
+the extension. It does not touch the stable `install.ps1`, OMP config files,
+environment variables, `PATH`, Git config, or Git hooks. It relies on the
+confirmed OMP native discovery roots: `<agent-dir>/extensions/` for the user
+profile (default `~/.omp/agent/extensions`, overridden by
+`PI_CODING_AGENT_DIR` or an explicit `-AgentDir`) and
+`<project-root>/.omp/extensions` for a project. A subdirectory with `index.ts`
+is a native extension entry, so the installer's only loader-visible write is
+`<root>/aw-swe/index.ts` plus the relative modules that `index.ts` imports.
+
+Preview first, then consent-gated writes:
+
+```powershell
+$AgentDir = (Resolve-Path '.tmp/my-omp-profile').Path
+pwsh -NoProfile -File integrations/omp/install-extension.ps1 `
+  -Action Preview -Scope User -AgentDir $AgentDir
+pwsh -NoProfile -File integrations/omp/install-extension.ps1 `
+  -Action Install -Consent -Scope User -AgentDir $AgentDir
+```
+
+`Preview` (the default) prints `target`, `profile`, the content-addressed
+`version` (`payload_sha256` over the module hashes), the planned file changes,
+user/project duplicate state, and any conflicts without writing anything. Every
+write action (`Install`, `Uninstall`, `Rollback`, `Disable`, `Enable`) requires
+`-Consent`; without it the report says `consent_required` and nothing is
+written. `-Json` emits one `aw-swe-omp-install-report/1` object. A managed destination
+that exists as a regular file instead of a directory is reported as a
+`destination_not_directory` conflict by both `Preview` and `Install`. Exit codes are
+`0` success (including idempotent `already_installed` and uninstall with
+preserved files), `1` error, `2` consent required, `3` conflict (modified,
+foreign, duplicate, inventory-invalid, out-of-scope, or reparse-point), and `4`
+rollback prerequisite missing (`not_installed`/`no_backup`).
+
+The installer records ownership in `<install-dir>/aw-swe-inventory.json`
+(schema `aw-swe-omp-install-inventory/1`): extension/scope/destination, version,
+`disabled`, the one-level rollback `backup_slot`, and every owned payload file
+with its relative path, SHA-256, and byte length. On every read the
+`version`/`payload_sha256` digest is recomputed from the recorded file list and
+managed-state paths are reserved case-insensitively, so a tampered inventory is
+reported as `inventory_invalid` instead of being trusted. Managed state (previous
+version backup, the disabled entry, staging, and the transaction journal) lives
+in `<install-dir>/.aw-swe-state/`. Nothing outside `<install-dir>` is written.
+Git hooks and user config such as `config.yml`/`settings.json` are never
+opened for writing.
+
+Lifecycle rules:
+
+- **Idempotent reinstall:** a second `Install` with the same payload reports
+  `already_installed` and writes nothing. Changed source payloads upgrade in
+  place, stage all bytes first, and keep exactly one previous version for
+  `Rollback`.
+- **Modified files:** if any installed payload file's bytes no longer match the
+  inventory hash, `Install`/`Rollback`/`Disable`/`Enable` refuse with a
+  `modified_files` conflict and do not overwrite it; an owned file deleted from
+  its installed path is reported as `missing_files` rather than silently
+  recreated. `Uninstall` removes only inventory-owned files whose hashes still
+  match and reports the rest under `preserved_modified`; files outside the
+  inventory are reported under `preserved_unowned` and left in place.
+- **Both loader placements:** if the root `index.ts` entry and the managed
+  `.aw-swe-state/disabled-index.ts` entry both exist, the state is classified
+  as `entry_conflict`: `Preview`, `Install`, `Rollback`, `Disable`, and `Enable`
+  report the conflict and write nothing. `Uninstall` removes only hash-matched
+  owned copies (reporting `removed_root_entry_copy`/`removed_disabled_entry_copy`)
+  so a clean remove is load-safe; a user-modified root copy is preserved and
+  reported under `preserved_modified` with `loader_entry_remains`, and the
+  status is `uninstalled_with_preserved` rather than a clean `uninstalled`.
+  Transaction recovery preserves a restored secondary entry copy and reports
+  `recovery_conflict:index.ts` instead of deleting it unless the journal proves
+  the transaction created that copy.
+- **Duplicates:** when the other scope's root is supplied (`-ProjectRoot` for a
+  user install, `-AgentDir`/`PI_CODING_AGENT_DIR` for a project install), an
+  existing user or project copy is reported as `duplicate_destination` and the
+  install is refused unless `-AllowDuplicate` is explicit. Existing foreign
+  files at payload paths, `package.json`/`index.js` in the managed directory,
+  or an `aw-swe.ts`/`aw-swe.js` sibling entry are also conflicts.
+- **Disable/Enable:** `Disable` moves only the hash-matched `index.ts` loader
+  entry into managed state and marks the inventory `disabled`, so OMP no longer
+  discovers the extension while payload files stay; `Enable` restores the entry
+  after hash verification. `Disable` pre-checks the disabled destination before
+  writing a journal, so a foreign file there is a clean `entry_conflict` refusal
+  with no stranded transaction.
+- **Rollback:** restores the previous installed payload and inventory from the
+  recorded backup slot, after hash-checking both the current files and the
+  backup; the backup is consumed and reported. It never resurrects files into
+  collisions with foreign files.
+- **Transactions and crashes:** every write is staged and journaled before it
+  is applied. A later consented write action detects a pending journal and
+  either restores the pre-transaction state (`install`, `upgrade`, `rollback`,
+  `disable`, `enable`) or completes the uninstall (`uninstall`), then proceeds.
+  Recovery preserves an unexpected secondary loader entry copy, modified files,
+  and unknown bytes, and reports `recovery_conflict` rather than deleting them.
+  `Preview` reports the pending transaction without writing and never mutates
+  state to recover. `-SimulateInterrupt <point>` is a test-only fault injection
+  used to exercise these paths.
+- **Containment:** every target path is validated as a relative path inside the
+  install directory and each existing component is checked for reparse points
+  (symlinks/junctions) before read, write, or delete. A junction or escaping
+  inventory path is refused, never followed; deletion is always one exact
+  inventory path at a time and directories are removed only when empty.
+
+Installation state is not load state: an inventory entry proves only that
+files were installed. OMP reports whether the extension loaded and whether the
+observer batch path is ready; `skills status` and the inventory do not prove
+runtime loading.
+
+The scratch lifecycle check creates temp profile/project fixtures under
+`.tmp/` and removes them:
+
+```powershell
+pwsh -NoProfile -File integrations/omp/tests/install-lifecycle.ps1
+```
