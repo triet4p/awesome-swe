@@ -559,7 +559,7 @@ fn output_missing_target_creates_no_coverage_and_keeps_other_findings() {
         &fixture.omit_coverage,
         &legs,
         RunnerIsolation::HostBounded,
-        &[external.clone()],
+        std::slice::from_ref(&external),
     );
     assert_eq!(
         plan.decisions[0].decision,

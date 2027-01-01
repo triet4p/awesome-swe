@@ -153,6 +153,7 @@ fn failed_python_run(reason: String, targets: Vec<String>) -> PythonRun {
 }
 
 /// Invoke Ruff lint and format with the probed executable; no output decoding.
+#[allow(clippy::result_large_err)]
 pub fn execute_ruff_probed_raw(
     probed: &ProbedRuff,
     snapshot_root: &Path,
@@ -270,6 +271,7 @@ pub fn probe_pyright(
 }
 
 /// Build the host Pyright config and invoke Pyright; no output decoding.
+#[allow(clippy::result_large_err)]
 pub fn execute_typed_probed_raw(
     probed: &ProbedPyright,
     snapshot_root: &Path,
@@ -370,14 +372,14 @@ pub fn probe_collection(
         });
     }
     let staging = pytest::staging_paths(staging_root);
-    if let Some(parent) = staging.launcher.parent() {
-        if let Err(err) = fs::create_dir_all(parent) {
-            return Err(ProbeFailure {
-                status: RuffRunStatus::Failed,
-                observed_version: None,
-                reason: format!("could not create pytest launcher directory: {err}"),
-            });
-        }
+    if let Some(parent) = staging.launcher.parent()
+        && let Err(err) = fs::create_dir_all(parent)
+    {
+        return Err(ProbeFailure {
+            status: RuffRunStatus::Failed,
+            observed_version: None,
+            reason: format!("could not create pytest launcher directory: {err}"),
+        });
     }
     if let Err(err) = fs::write(&staging.launcher, pytest::LAUNCHER_SOURCE) {
         return Err(ProbeFailure {
@@ -403,6 +405,7 @@ pub fn probe_collection(
 
 /// Classify scope and stage allowed `.txt` files, then invoke the launcher.
 /// No candidate `.py` is staged, imported, or executed.
+#[allow(clippy::result_large_err)]
 pub fn execute_collection_probed_raw(
     interpreter: &Path,
     version: &str,

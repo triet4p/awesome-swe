@@ -347,7 +347,9 @@ pub fn derive(request: ScheduleRequest<'_>) -> SchedulePlan {
                 consumer_owner,
             )
         } else if !due {
-            let timing = timing.expect("checked above");
+            let Some(timing) = timing else {
+                unreachable!("timing checked above");
+            };
             let owner = timing
                 .owner
                 .as_deref()

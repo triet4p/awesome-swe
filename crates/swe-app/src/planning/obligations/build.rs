@@ -366,6 +366,7 @@ fn changed_set_state(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn record_obligation(
     record: &RecordProvenance,
     authority: &AuthorityResolution,

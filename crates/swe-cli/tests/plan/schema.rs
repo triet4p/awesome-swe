@@ -20,66 +20,64 @@ pub(crate) fn valid(value: &Value, node: &Value, root: &Value) -> bool {
         };
         return valid(value, target, root);
     }
-    if let Some(branches) = node.get("oneOf").and_then(Value::as_array) {
-        if branches
+    if let Some(branches) = node.get("oneOf").and_then(Value::as_array)
+        && branches
             .iter()
             .filter(|branch| valid(value, branch, root))
             .count()
             != 1
-        {
-            return false;
-        }
+    {
+        return false;
     }
-    if let Some(branches) = node.get("allOf").and_then(Value::as_array) {
-        if !branches.iter().all(|branch| valid(value, branch, root)) {
-            return false;
-        }
+    if let Some(branches) = node.get("allOf").and_then(Value::as_array)
+        && !branches.iter().all(|branch| valid(value, branch, root))
+    {
+        return false;
     }
-    if let (Some(condition), Some(then)) = (node.get("if"), node.get("then")) {
-        if valid(value, condition, root) && !valid(value, then, root) {
-            return false;
-        }
+    if let (Some(condition), Some(then)) = (node.get("if"), node.get("then"))
+        && valid(value, condition, root)
+        && !valid(value, then, root)
+    {
+        return false;
     }
-    if let Some(expected) = node.get("const") {
-        if value != expected {
-            return false;
-        }
+    if let Some(expected) = node.get("const")
+        && value != expected
+    {
+        return false;
     }
-    if let Some(allowed) = node.get("enum").and_then(Value::as_array) {
-        if !allowed.contains(value) {
-            return false;
-        }
+    if let Some(allowed) = node.get("enum").and_then(Value::as_array)
+        && !allowed.contains(value)
+    {
+        return false;
     }
-    if let Some(expected) = node.get("type").and_then(Value::as_str) {
-        if !matches_type(value, expected) {
-            return false;
-        }
+    if let Some(expected) = node.get("type").and_then(Value::as_str)
+        && !matches_type(value, expected)
+    {
+        return false;
     }
-    if let Some(minimum) = node.get("minimum").and_then(Value::as_u64) {
-        if !value.as_u64().is_some_and(|v| v >= minimum) {
-            return false;
-        }
+    if let Some(minimum) = node.get("minimum").and_then(Value::as_u64)
+        && !value.as_u64().is_some_and(|v| v >= minimum)
+    {
+        return false;
     }
-    if let Some(maximum) = node.get("maximum").and_then(Value::as_u64) {
-        if !value.as_u64().is_some_and(|v| v <= maximum) {
-            return false;
-        }
+    if let Some(maximum) = node.get("maximum").and_then(Value::as_u64)
+        && !value.as_u64().is_some_and(|v| v <= maximum)
+    {
+        return false;
     }
-    if let Some(min_length) = node.get("minLength").and_then(Value::as_u64) {
-        if !value
+    if let Some(min_length) = node.get("minLength").and_then(Value::as_u64)
+        && !value
             .as_str()
             .is_some_and(|s| s.chars().count() >= min_length as usize)
-        {
-            return false;
-        }
+    {
+        return false;
     }
-    if let Some(max_items) = node.get("maxItems").and_then(Value::as_u64) {
-        if !value
+    if let Some(max_items) = node.get("maxItems").and_then(Value::as_u64)
+        && !value
             .as_array()
             .is_some_and(|a| a.len() <= max_items as usize)
-        {
-            return false;
-        }
+    {
+        return false;
     }
     if let Some(pattern) = node.get("pattern").and_then(Value::as_str) {
         let Some(text) = value.as_str() else {
@@ -124,10 +122,10 @@ pub(crate) fn valid(value: &Value, node: &Value, root: &Value) -> bool {
                 }
             }
         }
-        if let Some(max_properties) = node.get("maxProperties").and_then(Value::as_u64) {
-            if object.len() > max_properties as usize {
-                return false;
-            }
+        if let Some(max_properties) = node.get("maxProperties").and_then(Value::as_u64)
+            && object.len() > max_properties as usize
+        {
+            return false;
         }
         if let Some(property_names) = node.get("propertyNames") {
             for key in object.keys() {
@@ -138,27 +136,27 @@ pub(crate) fn valid(value: &Value, node: &Value, root: &Value) -> bool {
         }
         if let Some(properties) = node.get("properties").and_then(Value::as_object) {
             for (key, child) in properties {
-                if let Some(value) = object.get(key) {
-                    if !valid(value, child, root) {
-                        return false;
-                    }
+                if let Some(value) = object.get(key)
+                    && !valid(value, child, root)
+                {
+                    return false;
                 }
             }
         }
-        if node.get("additionalProperties") == Some(&Value::Bool(false)) {
-            if let Some(properties) = node.get("properties").and_then(Value::as_object) {
-                for key in object.keys() {
-                    if !properties.contains_key(key) {
-                        return false;
-                    }
+        if node.get("additionalProperties") == Some(&Value::Bool(false))
+            && let Some(properties) = node.get("properties").and_then(Value::as_object)
+        {
+            for key in object.keys() {
+                if !properties.contains_key(key) {
+                    return false;
                 }
             }
         }
     }
-    if let (Some(items), Some(array)) = (node.get("items"), value.as_array()) {
-        if !array.iter().all(|item| valid(item, items, root)) {
-            return false;
-        }
+    if let (Some(items), Some(array)) = (node.get("items"), value.as_array())
+        && !array.iter().all(|item| valid(item, items, root))
+    {
+        return false;
     }
     true
 }

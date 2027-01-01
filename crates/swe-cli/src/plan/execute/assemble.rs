@@ -11,6 +11,7 @@ use swe_report::plan::{
 
 use super::ExecuteInputs;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn assemble(
     inputs: &ExecuteInputs<'_>,
     indices: &BTreeMap<String, usize>,
@@ -95,20 +96,20 @@ pub(super) fn assemble(
                 action.targets.clone(),
                 "observed_clean",
             ))
-        } else if let Some(entry) = internal_entry {
-            Some((
-                status_of(
-                    entry.status == internal::ActualStatus::ObservedClean,
-                    entry.status == internal::ActualStatus::ObservedFinding,
-                ),
-                false,
-                "internal-predicate".to_string(),
-                action.tool_version.clone(),
-                action.targets.clone(),
-                "coverage_not_discharged",
-            ))
         } else {
-            None
+            internal_entry.map(|entry| {
+                (
+                    status_of(
+                        entry.status == internal::ActualStatus::ObservedClean,
+                        entry.status == internal::ActualStatus::ObservedFinding,
+                    ),
+                    false,
+                    "internal-predicate".to_string(),
+                    action.tool_version.clone(),
+                    action.targets.clone(),
+                    "coverage_not_discharged",
+                )
+            })
         };
         if let Some((status, discharged, tool, version, targets, reason)) = measured {
             executed.push(ActualActionRow {
@@ -225,6 +226,7 @@ pub(super) struct FinalizeContext<'a> {
     pub(super) bound_content_extraction_gap: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn finalize(
     ctx: FinalizeContext<'_>,
     executed: Vec<ActualActionRow>,
@@ -356,11 +358,11 @@ fn safe_tool(text: &str) -> String {
 }
 
 trait HasAdmittedLegs {
-    fn is_none_and_has_legs(self, admitted: usize) -> bool;
+    fn is_none_and_has_legs(&self, admitted: usize) -> bool;
 }
 
 impl HasAdmittedLegs for Option<&native::NativeResult> {
-    fn is_none_and_has_legs(self, admitted: usize) -> bool {
+    fn is_none_and_has_legs(&self, admitted: usize) -> bool {
         self.is_none() && admitted > 0
     }
 }

@@ -295,7 +295,7 @@ pub fn run(request: ExternalRunRequest<'_>) -> ExternalResult {
         request.other_findings,
         0,
         plan.input_git_processes,
-        total_materialize_calls as u32,
+        total_materialize_calls,
         total_materialize_processes,
         total_invoke_processes,
     )

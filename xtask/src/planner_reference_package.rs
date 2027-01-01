@@ -149,10 +149,7 @@ fn planner_reference_source_files(root: &Path) -> Result<Vec<(String, PathBuf)>,
     Ok(files)
 }
 
-fn retain_tracked_source_files(
-    root: &Path,
-    files: &mut Vec<(String, PathBuf)>,
-) -> Result<(), String> {
+fn retain_tracked_source_files(root: &Path, files: &mut [(String, PathBuf)]) -> Result<(), String> {
     let tracked = release_package::git_text(root, &["ls-files", "--cached", "-z"])?;
     let tracked_paths: HashSet<&str> = tracked
         .split(char::from(0))
@@ -432,7 +429,7 @@ mod tests {
 
         run_git(&root, &["init"]);
         let mut add_args = vec!["add", "--", ".gitignore"];
-        let add_refs: Vec<&str> = PLANNER_SOURCE_FILES.iter().map(|path| *path).collect();
+        let add_refs: Vec<&str> = PLANNER_SOURCE_FILES.to_vec();
         add_args.extend(add_refs);
         run_git(&root, &add_args);
         run_git(

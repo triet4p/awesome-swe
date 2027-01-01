@@ -553,12 +553,12 @@ fn scope_diff_matches_ledger(ledger: &ObligationLedger, diff: &ScopeDiff) -> Res
             .identity
             .base
             .as_ref()
-            .map_or(true, |identity| identity.value.0 != diff.base_oid())
+            .is_none_or(|identity| identity.value.0 != diff.base_oid())
         || ledger
             .identity
             .head
             .as_ref()
-            .map_or(true, |identity| identity.value.0 != diff.head_oid())
+            .is_none_or(|identity| identity.value.0 != diff.head_oid())
     {
         return Err(GapReason::ScopeDiffMismatch);
     }

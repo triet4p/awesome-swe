@@ -453,10 +453,10 @@ fn oid(repo: &Path) -> String {
     String::from_utf8(output.stdout).unwrap().trim().to_string()
 }
 
-pub(super) fn observation<'a>(
-    result: &'a NativeResult,
+pub(super) fn observation(
+    result: &NativeResult,
     tool: NativeTool,
-) -> &'a swe_app::planning::native::NativeObservation {
+) -> &swe_app::planning::native::NativeObservation {
     result
         .observations
         .iter()

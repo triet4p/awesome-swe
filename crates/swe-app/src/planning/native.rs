@@ -367,15 +367,14 @@ fn validate_binding(
             ));
         }
     }
-    if let Some(boundary) = &grant.boundary {
-        if execution.policy_revision != boundary.policy_revision
-            || execution.toolchain_revision != boundary.toolchain_revision
-        {
-            return Some((
-                AdmissionGapReason::StaleExecutionGrant,
-                "execution grant revisions differ from its bound boundary".into(),
-            ));
-        }
+    if let Some(boundary) = &grant.boundary
+        && (execution.policy_revision != boundary.policy_revision
+            || execution.toolchain_revision != boundary.toolchain_revision)
+    {
+        return Some((
+            AdmissionGapReason::StaleExecutionGrant,
+            "execution grant revisions differ from its bound boundary".into(),
+        ));
     }
     None
 }
@@ -429,13 +428,13 @@ fn prepare_snapshot(
         .iter()
         .any(|(seen, path)| seen == oid && path == dest_root)
     {
-        if let Err(err) = std::fs::remove_dir_all(dest_root) {
-            if err.kind() != std::io::ErrorKind::NotFound {
-                return Err((
-                    FailurePhase::Materialize,
-                    format!("cannot clear {}: {err}", dest_root.display()),
-                ));
-            }
+        if let Err(err) = std::fs::remove_dir_all(dest_root)
+            && err.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err((
+                FailurePhase::Materialize,
+                format!("cannot clear {}: {err}", dest_root.display()),
+            ));
         }
         let stats = materialize_tree_at_oid_counted(cwd, oid, dest_root)
             .map_err(|err| (FailurePhase::Materialize, err))?;

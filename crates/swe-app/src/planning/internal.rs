@@ -81,7 +81,7 @@ pub fn derive(request: InternalRequest<'_>) -> ActualLedger {
                 index,
                 leg,
                 &bound,
-                ledger_binding.as_ref().err().map(|detail| detail.clone()),
+                ledger_binding.as_ref().err().cloned(),
             ),
             _ => unsupported_entry(
                 index,
@@ -157,29 +157,29 @@ pub(crate) fn check_obligation_identity(
     obligation: &Obligation,
     bound: &BoundCandidate,
 ) -> Result<(), String> {
-    if let Some(candidate) = &obligation.candidate {
-        if candidate != &bound.head {
-            return Err(format!(
-                "obligation candidate {} does not bind head {}",
-                candidate.0, bound.head.0
-            ));
-        }
+    if let Some(candidate) = &obligation.candidate
+        && candidate != &bound.head
+    {
+        return Err(format!(
+            "obligation candidate {} does not bind head {}",
+            candidate.0, bound.head.0
+        ));
     }
-    if let Some(view) = &obligation.view {
-        if view != &bound.view {
-            return Err(format!(
-                "obligation view {} does not bind view {}",
-                view.0, bound.view.0
-            ));
-        }
+    if let Some(view) = &obligation.view
+        && view != &bound.view
+    {
+        return Err(format!(
+            "obligation view {} does not bind view {}",
+            view.0, bound.view.0
+        ));
     }
-    if let Some(revision) = &obligation.source.revision {
-        if revision != &bound.base {
-            return Err(format!(
-                "obligation source revision {} does not bind base {}",
-                revision.0, bound.base.0
-            ));
-        }
+    if let Some(revision) = &obligation.source.revision
+        && revision != &bound.base
+    {
+        return Err(format!(
+            "obligation source revision {} does not bind base {}",
+            revision.0, bound.base.0
+        ));
     }
     Ok(())
 }

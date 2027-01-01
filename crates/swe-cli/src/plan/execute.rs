@@ -117,18 +117,19 @@ pub(super) fn execute(inputs: ExecuteInputs<'_>) -> ActualView {
         legs: &native_legs,
         other_incomplete: &[],
     });
-    if permissions.native && !native_plan.admitted.is_empty() {
-        if let Some(selected) = swe_adapter::ruff::resolve_in(std::slice::from_ref(&tool_root)) {
-            let selected = std::fs::canonicalize(&selected).unwrap_or(selected);
-            let expected = std::fs::canonicalize(&grant.executable)
-                .unwrap_or_else(|_| grant.executable.clone());
-            if selected != expected
-                || grant.digest.as_ref().is_some_and(|digest| {
-                    file_digest(&selected).ok().as_deref() != Some(digest.as_str())
-                })
-            {
-                return incomplete(&inputs, "digest_mismatch", Vec::new(), 0, 0);
-            }
+    if permissions.native
+        && !native_plan.admitted.is_empty()
+        && let Some(selected) = swe_adapter::ruff::resolve_in(std::slice::from_ref(&tool_root))
+    {
+        let selected = std::fs::canonicalize(&selected).unwrap_or(selected);
+        let expected =
+            std::fs::canonicalize(&grant.executable).unwrap_or_else(|_| grant.executable.clone());
+        if selected != expected
+            || grant.digest.as_ref().is_some_and(|digest| {
+                file_digest(&selected).ok().as_deref() != Some(digest.as_str())
+            })
+        {
+            return incomplete(&inputs, "digest_mismatch", Vec::new(), 0, 0);
         }
     }
     let native_result = if permissions.native && !native_plan.admitted.is_empty() {

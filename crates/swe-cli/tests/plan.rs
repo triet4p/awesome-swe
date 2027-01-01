@@ -82,7 +82,7 @@ fn bound_plan_text_and_json_carry_the_same_meaning() {
     let _guard = Fixture::guard();
     let fixture = Fixture::shared();
     let bound = fixture.bound_args();
-    let json_output = run_bound(&fixture, &["--json"]);
+    let json_output = run_bound(fixture, &["--json"]);
     assert_eq!(
         json_output.status.code(),
         Some(0),
@@ -146,7 +146,7 @@ fn bound_plan_text_and_json_carry_the_same_meaning() {
 fn plan_only_spawns_no_verifier_tool_plugin_or_model() {
     let _guard = Fixture::guard();
     let fixture = Fixture::shared();
-    let output = run_bound(&fixture, &["--json"]);
+    let output = run_bound(fixture, &["--json"]);
     assert_eq!(output.status.code(), Some(0));
     assert!(
         !fixture.marker.exists(),
@@ -207,7 +207,7 @@ fn runner_spec_inside_head_never_grants_execution() {
 fn caller_granted_real_native_tool_is_measured() {
     let _guard = Fixture::guard();
     let fixture = Fixture::shared();
-    let output = run_with_spec(&fixture, fixture.spec_json("deadline"), "deadline");
+    let output = run_with_spec(fixture, fixture.spec_json("deadline"), "deadline");
     assert_eq!(output.status.code(), Some(2), "{}", stderr_text(&output));
     assert!(!fixture.marker.exists(), "canary verifier spawned");
     assert_no_canary(&output, None);
@@ -265,7 +265,7 @@ fn caller_granted_external_contract_is_admitted_and_measured() {
     let _guard = Fixture::guard();
     let fixture = Fixture::shared();
     let spec = fixture.external_spec_json("deadline", true);
-    let output = run_with_spec(&fixture, spec, "deadline");
+    let output = run_with_spec(fixture, spec, "deadline");
     assert_eq!(output.status.code(), Some(2), "{}", stderr_text(&output));
     assert!(!fixture.marker.exists(), "canary verifier spawned");
     assert_no_canary(&output, None);
@@ -372,7 +372,7 @@ fn external_contract_digest_tamper_never_spawns() {
     let fixture = Fixture::shared();
     let mut spec = fixture.external_spec_json("deadline", true);
     spec["external"]["contracts"][0]["digest"] = json!("0".repeat(64));
-    let output = run_with_spec(&fixture, spec, "deadline");
+    let output = run_with_spec(fixture, spec, "deadline");
     assert_eq!(output.status.code(), Some(2));
     assert!(!fixture.marker.exists());
     assert_no_canary(&output, None);
@@ -404,7 +404,7 @@ fn other_ruff_in_runner_directory_is_refused() {
     let mut spec = fixture.spec_json("deadline");
     spec["runner"]["executable"] = json!(granted.to_string_lossy());
     spec["runner"]["digest"] = json!(digest);
-    let output = run_with_spec(&fixture, spec, "deadline");
+    let output = run_with_spec(fixture, spec, "deadline");
     assert_eq!(output.status.code(), Some(2));
     assert!(!fixture.marker.exists());
     assert_no_canary(&output, None);
@@ -427,7 +427,7 @@ fn external_contract_without_permission_never_spawns() {
     let _guard = Fixture::guard();
     let fixture = Fixture::shared();
     let spec = fixture.external_spec_json("deadline", false);
-    let output = run_with_spec(&fixture, spec, "deadline");
+    let output = run_with_spec(fixture, spec, "deadline");
     assert_eq!(output.status.code(), Some(2));
     assert!(!fixture.marker.exists());
     assert_no_canary(&output, None);
@@ -444,7 +444,7 @@ fn permission_denied_lane_has_zero_spawn_at_admission() {
     let fixture = Fixture::shared();
     let mut spec = fixture.spec_json("deadline");
     spec["permissions"] = json!({ "native": false, "external": true, "model": false });
-    let output = run_with_spec(&fixture, spec, "deadline");
+    let output = run_with_spec(fixture, spec, "deadline");
     assert_eq!(output.status.code(), Some(2));
     assert!(!fixture.marker.exists());
     assert_no_canary(&output, None);
@@ -479,7 +479,7 @@ fn echoed_actual_rows_never_discharge_required_actions() {
     .expect("echo runner");
     let mut spec = fixture.spec_json("deadline");
     spec["runner"]["executable"] = json!(echo.to_string_lossy());
-    let output = run_with_spec(&fixture, spec, "deadline");
+    let output = run_with_spec(fixture, spec, "deadline");
     assert_eq!(output.status.code(), Some(2));
     assert!(!fixture.marker.exists());
     assert_no_canary(&output, None);
@@ -500,7 +500,7 @@ fn handoff_requires_caller_batch_and_batch_reaches_measurement() {
     let fixture = Fixture::shared();
     let mut without = fixture.spec_json_for("handoff");
     without["batch"] = json!({ "dirty_paths": [] });
-    let blocked = run_with_spec(&fixture, without, "handoff");
+    let blocked = run_with_spec(fixture, without, "handoff");
     assert_eq!(blocked.status.code(), Some(2), "{}", stderr_text(&blocked));
     assert!(!fixture.marker.exists());
     assert_no_canary(&blocked, None);
@@ -521,7 +521,7 @@ fn handoff_requires_caller_batch_and_batch_reaches_measurement() {
     assert_eq!(value["actual"]["runner"]["process_count"], 0);
     assert_schema_and_validator(&value);
 
-    let granted = run_with_spec(&fixture, fixture.spec_json("handoff"), "handoff");
+    let granted = run_with_spec(fixture, fixture.spec_json("handoff"), "handoff");
     assert_eq!(granted.status.code(), Some(2), "{}", stderr_text(&granted));
     assert!(!fixture.marker.exists());
     assert_no_canary(&granted, None);
@@ -580,7 +580,7 @@ fn malformed_oid_version_and_required_action_never_pass() {
 
     let mut bad_batch = fixture.spec_json("handoff");
     bad_batch["batch"] = json!({ "dirty_paths": ["../escape.py"] });
-    let output = run_with_spec(&fixture, bad_batch, "handoff");
+    let output = run_with_spec(fixture, bad_batch, "handoff");
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         stderr_text(&output).trim(),
@@ -604,7 +604,7 @@ fn malformed_oid_version_and_required_action_never_pass() {
 fn valid_optional_extension_follows_version_and_unknown_field_contract() {
     let _guard = Fixture::guard();
     let fixture = Fixture::shared();
-    let output = run_bound(&fixture, &["--json"]);
+    let output = run_bound(fixture, &["--json"]);
     let mut value = report_json(&output);
     value["extensions"] = json!({ "note.v1": { "kept": true } });
     assert_schema_and_validator(&value);
@@ -693,7 +693,7 @@ fn local_mode_forms_a_plan_but_rejects_execute() {
 fn reports_have_no_required_actual_pass_invariant_violations() {
     let _guard = Fixture::guard();
     let fixture = Fixture::shared();
-    let output = run_bound(&fixture, &["--json"]);
+    let output = run_bound(fixture, &["--json"]);
     let mut value = report_json(&output);
     let root = schema_contract::schema();
     let action_id = value["plan"]["actions"][0]["action_id"]

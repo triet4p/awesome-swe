@@ -65,8 +65,9 @@ pub enum ChangeHintSource {
 /// A complete set can only be used when its base/head/view match the
 /// authority and selection provenance. Hints remain explicit and never
 /// become a complete changed set.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum ChangedSetEvidence {
+    #[default]
     Missing,
     Complete {
         paths: Vec<String>,
@@ -94,12 +95,6 @@ pub struct GitContext {
     pub head: Option<Provenanced<RevisionId>>,
     pub scope_ref: Option<Provenanced<ScopeRefId>>,
     pub changed_set: ChangedSetEvidence,
-}
-
-impl Default for ChangedSetEvidence {
-    fn default() -> Self {
-        Self::Missing
-    }
 }
 
 /// Provenance binding the M2 selection facts to one view and commit pair.

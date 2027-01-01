@@ -182,7 +182,11 @@ pub(super) fn execute_gate(
     );
     phases.invoke_micros = elapsed_micros(started);
     phases.invoke_processes = 1;
-    let digest = output_digest(&spawned.stdout, &spawned.stderr, &[head_view.root.clone()]);
+    let digest = output_digest(
+        &spawned.stdout,
+        &spawned.stderr,
+        std::slice::from_ref(&head_view.root),
+    );
 
     let (status, reason_code, reason) = if let Some(spawn_failure) = &spawned.spawn_failure {
         (

@@ -669,8 +669,7 @@ fn selection_facts(
     explanation: &ExplanationView,
     diff_available: bool,
 ) -> swe_app::preview::selection::SelectionFacts {
-    let mut facts = swe_app::preview::selection::SelectionFacts::default();
-    facts.grounding = if diff_available {
+    let grounding = if diff_available {
         match explanation.grounding {
             swe_report::preview::FactGrounding::RealEmpty => {
                 swe_app::preview::selection::FactGrounding::RealEmpty
@@ -681,6 +680,10 @@ fn selection_facts(
         }
     } else {
         swe_app::preview::selection::FactGrounding::MissingData
+    };
+    let mut facts = swe_app::preview::selection::SelectionFacts {
+        grounding,
+        ..Default::default()
     };
     facts.changed_paths = explanation.changed_paths.clone();
     facts.python_targets = explanation.python_targets.clone();
