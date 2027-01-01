@@ -33,6 +33,7 @@ Mỗi mốc có đúng một bản phát hành dự kiến. Bảng xếp theo **
 - [M2.S1 — Khám phá repo và preview policy chỉ đọc](plan/M2.S1.md) · `2.0.0-alpha.4` — **đã hoàn thành, đã phát hành prerelease opt-in** (gói khóa v4 sau correction + deep-fix; [hồ sơ publish](artifacts/sprint-M2.S1/publish/publication-record.md)). Nghiệm thu repo mới, repo có lock và repo nhiều ngôn ngữ; không chuyển quyền khỏi gate v1.
 - [M3.S1 — Planner và thực thi đúng phạm vi](plan/M3.S1.md) · `2.0.0-alpha.5` — **đã hoàn thành, đã phát hành prerelease opt-in** (merge `f51ebcb` qua PR #26; source khóa gói `7220615`; [nghiệm thu từ ZIP đã khóa](artifacts/sprint-M3.S1/M3.S1.T11-summary.md)). Đối chứng không cache trên cùng đầu vào, không chuyển quyền khỏi gate v1.
 - [M4.S1 — Tái dùng và ghép lượt xác minh có đối chứng](plan/M4.S1.md) · `2.0.0-alpha.6` — **đã hoàn thành, đã phát hành prerelease opt-in** (source khóa gói `ed29a22`; [khóa gói T09](artifacts/sprint-M4.S1/M4.S1.T09-summary.md), [nghiệm thu từ ZIP đã khóa T10](artifacts/sprint-M4.S1/M4.S1.T10-summary.md)). Tái dùng/ghép lượt đo có đối chứng lạnh; state local bỏ được, tách khỏi receipt bền vững; không chuyển quyền khỏi gate v1..
+- [M5.S1 — Tích hợp OMP opt-in và phản hồi đúng người](plan/M5.S1.md) · `2.0.0-beta.1` — **đã lập kế hoạch, chưa triển khai**.
 
 ### Triển khai, tương thích và ngừng đường cũ
 
