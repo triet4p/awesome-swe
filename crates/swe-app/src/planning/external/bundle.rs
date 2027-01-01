@@ -358,17 +358,22 @@ fn same_executable(left: &Path, right: &Path) -> bool {
 }
 
 fn resolve_bare_permitted(name: &str, dir: &Path, permitted: &Path) -> Option<PathBuf> {
-    let mut candidates = vec![name.to_string()];
     #[cfg(windows)]
-    if !name.contains('.') {
-        let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
-        for ext in pathext.split(';') {
-            let ext = ext.trim();
-            if !ext.is_empty() {
-                candidates.push(format!("{name}{ext}"));
+    let candidates = {
+        let mut candidates = vec![name.to_string()];
+        if !name.contains('.') {
+            let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+            for ext in pathext.split(';') {
+                let ext = ext.trim();
+                if !ext.is_empty() {
+                    candidates.push(format!("{name}{ext}"));
+                }
             }
         }
-    }
+        candidates
+    };
+    #[cfg(not(windows))]
+    let candidates = vec![name.to_string()];
     candidates
         .into_iter()
         .map(|candidate| dir.join(candidate))
