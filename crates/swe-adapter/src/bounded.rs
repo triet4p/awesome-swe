@@ -20,27 +20,80 @@ pub(crate) fn ruff_check_command(
     snapshot_root: &Path,
     targets: &[PathBuf],
 ) -> Command {
-    use crate::ruff::{SELECT_ARG, TARGET_VERSION_ARG, absolutize};
+    use crate::ruff::absolutize;
     let root = absolutize(snapshot_root);
     let argv_paths: Vec<PathBuf> = targets.iter().map(|target| root.join(target)).collect();
     let mut command = Command::new(executable);
     command
-        .args([
-            "check",
-            "--isolated",
-            "--no-cache",
-            "--target-version",
-            TARGET_VERSION_ARG,
-            "--select",
-            SELECT_ARG,
-            "--output-format",
-            "json",
-            "--",
-        ])
+        .args(RUFF_TRUSTED_ARGV_FLAGS)
         .args(&argv_paths)
         .stdin(Stdio::null());
     command
 }
+
+/// Exact host environment key allowlist copied after `env_clear` for bounded
+/// native probes and invokes; values are never published.
+pub use crate::python::bounded::SCRUBBED_ENV_KEYS;
+
+/// Exact `--select` argument shared by the trusted check argv and the
+/// run-identity config contract digest. Compile-time checked against
+/// [`crate::ruff::RUFF_RULES`] and [`crate::ruff::SELECT_ARG`] so neither
+/// the rules nor the base select literal can drift.
+pub const RUFF_SELECT_ARG: &str = "F401,RUF100";
+
+const _: () = {
+    let base = crate::ruff::SELECT_ARG.as_bytes();
+    let joined = RUFF_SELECT_ARG.as_bytes();
+    assert!(base.len() == joined.len());
+    let mut k = 0;
+    while k < joined.len() {
+        assert!(base[k] == joined[k]);
+        k += 1;
+    }
+    let first = crate::ruff::RUFF_RULES[0].as_bytes();
+    let second = crate::ruff::RUFF_RULES[1].as_bytes();
+    assert!(joined.len() == first.len() + 1 + second.len());
+    let mut i = 0;
+    while i < first.len() {
+        assert!(joined[i] == first[i]);
+        i += 1;
+    }
+    assert!(joined[first.len()] == b',');
+    let mut j = 0;
+    while j < second.len() {
+        assert!(joined[first.len() + 1 + j] == second[j]);
+        j += 1;
+    }
+};
+
+/// Exact trusted check argv flags selected before `--`, shared by the v1 and
+/// bounded Ruff paths and by the run-identity config contract digest.
+/// Target version and rule selection come from the same consts used by the
+/// format argv and rule set, so executed argv and digest cannot drift.
+pub const RUFF_TRUSTED_ARGV_FLAGS: &[&str] = &[
+    "check",
+    "--isolated",
+    "--no-cache",
+    "--target-version",
+    crate::ruff::TARGET_VERSION_ARG,
+    "--select",
+    RUFF_SELECT_ARG,
+    "--output-format",
+    "json",
+    "--",
+];
+
+/// Exact trusted read-only format argv flags selected before `--`, shared by
+/// `format_command` and the run-identity config contract digest.
+pub const RUFF_FORMAT_TRUSTED_ARGV_FLAGS: &[&str] = &[
+    "format",
+    "--check",
+    "--isolated",
+    "--no-cache",
+    "--target-version",
+    crate::ruff::TARGET_VERSION_ARG,
+    "--",
+];
 
 /// Caller/trusted bound for one bounded probe or invoke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

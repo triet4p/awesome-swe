@@ -1232,6 +1232,30 @@ Exit `0` is a shadow pass,
 `--execute` alone (no caller spec), the plan is still emitted with
 `actual.status: incomplete` and zero spawns.
 
+#### Opt-in local verification state
+
+`--verification-state <dir>` is an explicit opt-in for reusing or joining
+equivalent native measurements from a caller-owned local state directory:
+
+```powershell
+aw-swe plan --root <dir> --base <full-base-oid> --head <full-head-oid> `
+  --boundary deadline --execute --runner-spec <caller-runner.json> `
+  --verification-state <caller-state-dir> --json
+```
+
+The flag requires `--execute` and an explicit `--runner-spec` grant (it never
+substitutes for one); with plan-only it is a usage error (exit `2`). When
+omitted, no state is read or written and the M3 `aw-swe-plan/1` report is
+unchanged. When present, output uses the separate versioned
+`aw-swe-plan-verification/1` report (`schema/plan-verification-v1.schema.json`)
+so a v1 consumer never mistakes a reused or joined row for a fresh execution.
+Its `provenance` entries distinguish `ran`, `reused`, `joined`, and
+`miss_gap` per action, link the original run for hits and joins, and report
+true invocation counts; findings, coverage, and `execution_shadow_only`
+authority are preserved. A missing or changed caller grant, a mismatched
+contract, or a blocked store never produces a false pass, and `preview`,
+`check`, and `receipt` lanes never read this state.
+
 **Fixtures and permissions:** use small synthetic Git fixtures with
 full OIDs and a trusted runner outside the candidate head. Keep the
 runner spec, scratch, tool paths, and permissions caller-owned; never
@@ -1248,12 +1272,16 @@ each Git fixture inside `-Scratch`, derives per-case runner grants from
 the frozen matrix, runs `plan` and an independent cold reference in
 separate cwds, and writes a per-row mismatch ledger. It needs no build
 tree, `cargo`, or `PATH` lookup; see `fixtures/planner/README.md`. From an
-extracted planner reference ZIP, pass the absolute path of its extracted
-`aw-swe.exe` as `-Binary` and a caller-owned `-RunnerSpec` profile as the
-test runner supply. All Git fixtures and evidence stay in `-Scratch`; the
-launcher never modifies a user repository, persists configuration, or
-changes `PATH`. Rollback is deleting `-Scratch` and the extraction
-directory, and omitting `--execute` to stop the execution shadow.
+extracted planner or verification reference ZIP, use only the extracted
+`aw-swe.exe` as `-Binary` and supply a caller-owned `-RunnerSpec` profile
+outside the candidate head; the ZIP carries no runner, installer, or host
+configuration. Optimization is off by default: without `-VerificationState`
+the launcher runs the cold matrix with zero state IO, and with it the only
+state directory is `<Scratch>/verification-state`. All Git fixtures, state,
+and evidence stay in `-Scratch`; the launcher never modifies a user
+repository, persists configuration, or changes `PATH`. Cleanup is scoped
+to deleting the state directory (or `-Scratch`) and the extraction
+directory, and omitting `--execute` stops the execution shadow.
 
 **Stop and return to the old lane:** omit `--execute` to stop the
 execution shadow and keep read-only plan formation. `preview`,

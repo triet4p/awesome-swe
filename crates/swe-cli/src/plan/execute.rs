@@ -3,6 +3,7 @@
 
 mod assemble;
 mod legs;
+mod verification;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -18,6 +19,7 @@ use swe_app::planning::obligations::{RevisionId, ViewId};
 use swe_app::planning::schedule::ExecutionGrant;
 use swe_report::plan::{
     self, ActionKind, ActionLane, ActualView, BoundaryName, ExecutionStatus, RunnerIdentity,
+    VerificationReport,
 };
 
 use super::Grant;
@@ -37,9 +39,36 @@ pub(super) struct ExecuteInputs<'a> {
     pub(super) grant: &'a Grant,
     pub(super) report: &'a plan::PlanReport,
     pub(super) core: PlannerCore,
+    pub(super) verification_state: Option<&'a Path>,
 }
 
-pub(super) fn execute(inputs: ExecuteInputs<'_>) -> ActualView {
+pub(super) enum ExecuteOutcome {
+    V1(Box<ActualView>),
+    Verification(Box<VerificationReport>),
+}
+
+pub(super) fn execute(inputs: ExecuteInputs<'_>) -> ExecuteOutcome {
+    let state_root = inputs.verification_state.map(Path::to_path_buf);
+    let report = inputs.report;
+    let (actual, join) = execute_inner(inputs);
+    match state_root.as_deref() {
+        Some(root) => ExecuteOutcome::Verification(Box::new(verification::wrap_report(
+            report,
+            &actual,
+            join.as_ref(),
+            &obligation_indices(report),
+            root,
+        ))),
+        None => ExecuteOutcome::V1(Box::new(actual)),
+    }
+}
+
+fn execute_inner(
+    inputs: ExecuteInputs<'_>,
+) -> (
+    ActualView,
+    Option<swe_app::planning::run_join::JoinRunResult>,
+) {
     let grant = inputs.grant;
     let permissions = &grant.spec.permissions;
     let required_runs: Vec<&plan::ActionRow> = inputs
@@ -62,16 +91,19 @@ pub(super) fn execute(inputs: ExecuteInputs<'_>) -> ActualView {
             .iter()
             .any(|gap| gap.reason_code == "permission_not_granted")
     {
-        return incomplete(
-            &inputs,
-            "permission_not_granted",
-            denied.iter().map(|id| (*id).to_string()).collect(),
-            0,
-            0,
+        return (
+            incomplete(
+                &inputs,
+                "permission_not_granted",
+                denied.iter().map(|id| (*id).to_string()).collect(),
+                0,
+                0,
+            ),
+            None,
         );
     }
     if !inputs.report.plan.required_complete {
-        return incomplete(&inputs, "required_gap", Vec::new(), 0, 0);
+        return (incomplete(&inputs, "required_gap", Vec::new(), 0, 0), None);
     }
 
     let action_indices = obligation_indices(inputs.report);
@@ -129,19 +161,30 @@ pub(super) fn execute(inputs: ExecuteInputs<'_>) -> ActualView {
                 file_digest(&selected).ok().as_deref() != Some(digest.as_str())
             })
         {
-            return incomplete(&inputs, "digest_mismatch", Vec::new(), 0, 0);
+            return (
+                incomplete(&inputs, "digest_mismatch", Vec::new(), 0, 0),
+                None,
+            );
         }
     }
-    let native_result = if permissions.native && !native_plan.admitted.is_empty() {
-        Some(native::run(native::NativeRunRequest {
-            plan: &native_plan,
-            ledger: &inputs.core.ledger,
-            grant: &native_grant,
-            schedule: Some(&inputs.core.schedule),
-        }))
-    } else {
-        None
-    };
+    let join = inputs
+        .verification_state
+        .map(|root| verification::run_verified(&inputs, &native_grant, &native_plan, root));
+    let cold_native_result =
+        if join.is_none() && permissions.native && !native_plan.admitted.is_empty() {
+            Some(native::run(native::NativeRunRequest {
+                plan: &native_plan,
+                ledger: &inputs.core.ledger,
+                grant: &native_grant,
+                schedule: Some(&inputs.core.schedule),
+            }))
+        } else {
+            None
+        };
+    let native_result = join
+        .as_ref()
+        .map(|result| &result.result)
+        .or(cold_native_result.as_ref());
 
     // External admission and measurement for caller-granted external legs.
     let contracts = caller_external_contracts(&grant.spec);
@@ -188,27 +231,41 @@ pub(super) fn execute(inputs: ExecuteInputs<'_>) -> ActualView {
             if let Some(selected) = observation.tool_executable.as_deref() {
                 let selected = Path::new(selected);
                 let digest = file_digest(selected).unwrap_or_default();
-                if !selected.starts_with(&tool_root)
+                // Cold observations carry `std::fs::canonicalize`'s `\\?\`
+                // prefix while mapped reuse records carry the normalized fact;
+                // compare containment in the same lexical representation.
+                let tool_root_text = tool_root.to_string_lossy();
+                let selected_text = selected.to_string_lossy();
+                let normalized_root = strip_extended_prefix(&tool_root_text);
+                let normalized_selected = strip_extended_prefix(&selected_text);
+                if !Path::new(normalized_selected.as_ref())
+                    .starts_with(Path::new(normalized_root.as_ref()))
                     || grant
                         .digest
                         .as_ref()
                         .is_some_and(|expected| expected.as_str() != digest)
                 {
-                    return incomplete(&inputs, "digest_mismatch", Vec::new(), 0, 0);
+                    return (
+                        incomplete(&inputs, "digest_mismatch", Vec::new(), 0, 0),
+                        None,
+                    );
                 }
             }
         }
     }
 
-    assemble(
-        &inputs,
-        &action_indices,
-        &internal_ledger,
-        &native_plan,
-        native_result.as_ref(),
-        &external_plan,
-        &external_result,
-        !bound_internal.missing_targets.is_empty(),
+    (
+        assemble(
+            &inputs,
+            &action_indices,
+            &internal_ledger,
+            &native_plan,
+            native_result,
+            &external_plan,
+            &external_result,
+            !bound_internal.missing_targets.is_empty(),
+        ),
+        join,
     )
 }
 
@@ -273,6 +330,16 @@ fn bound_candidate(core: &PlannerCore, base: &str, head: &str) -> BoundCandidate
         base: RevisionId::from(base),
         head: RevisionId::from(head),
         view: ViewId::from(view),
+    }
+}
+
+fn strip_extended_prefix(path: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        return std::borrow::Cow::Owned(format!(r"\\{rest}"));
+    }
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) => std::borrow::Cow::Borrowed(rest),
+        None => std::borrow::Cow::Borrowed(path),
     }
 }
 

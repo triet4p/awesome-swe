@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Shadow Plan Verification Report v1",
+  "description": "Separate versioned opt-in report emitted by `aw-swe plan --execute --runner-spec <grant> --verification-state <dir>`. Major version is 1 (`aw-swe-plan-verification/1`); consumers must reject an unrecognized major before interpreting any field. Unknown properties are rejected everywhere. Cold `aw-swe-plan/1` output is unchanged when `--verification-state` is absent, and authority stays `execution_shadow_only`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "plan_id", "boundary", "candidate", "plan", "actual"],
+  "properties": {
+    "schema": { "const": "aw-swe-plan-verification/1" },
+    "plan_id": { "type": "string", "minLength": 1 },
+    "boundary": { "$ref": "#/definitions/Boundary" },
+    "candidate": { "$ref": "#/definitions/Candidate" },
+    "plan": { "$ref": "#/definitions/Plan" },
+    "actual": { "$ref": "#/definitions/VerificationActual" }
+  },
+  "definitions": {
+    "Boundary": { "type": "string", "enum": ["read_only", "trigger", "deadline", "handoff"] },
+    "Candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["view", "base_oid", "head_oid"],
+      "properties": {
+        "view": { "type": "string" },
+        "base_oid": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "head_oid": { "oneOf": [{ "type": "string" }, { "type": "null" }] }
+      }
+    },
+    "Plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["obligations", "actions", "gaps", "required_complete"],
+      "properties": {
+        "obligations": { "type": "array", "items": { "type": "object" } },
+        "actions": { "type": "array", "items": { "type": "object" } },
+        "gaps": { "type": "array", "items": { "type": "object" } },
+        "required_complete": { "type": "boolean" }
+      }
+    },
+    "Runner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "digest", "process_count", "materialized_count"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "digest": { "oneOf": [{ "type": "string", "pattern": "^[0-9a-f]{64}$" }, { "type": "null" }] },
+        "process_count": { "type": "integer", "minimum": 0 },
+        "materialized_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "Executed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action_id", "status", "coverage", "tool", "tool_version", "selection", "stage", "targets", "reason"],
+      "properties": {
+        "action_id": { "type": "string", "minLength": 1 },
+        "status": { "type": "string", "enum": ["pass", "blocked", "incomplete"] },
+        "coverage": { "type": "string", "enum": ["discharged", "not_discharged"] },
+        "tool": { "type": "string" },
+        "tool_version": { "type": "string" },
+        "selection": { "type": "string" },
+        "stage": { "type": "string" },
+        "targets": { "type": "array", "items": { "type": "string" } },
+        "reason": { "type": "string" }
+      }
+    },
+    "State": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "state_root", "identity_version", "record_schema_version"],
+      "properties": {
+        "enabled": { "const": true },
+        "state_root": { "type": "string", "minLength": 1 },
+        "identity_version": { "type": "integer", "minimum": 1 },
+        "record_schema_version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "Provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action_id", "tool", "origin", "original_run_ref", "identity_hash", "record_digest", "invoked_processes", "detail"],
+      "properties": {
+        "action_id": { "type": "string", "minLength": 1 },
+        "tool": { "type": "string" },
+        "origin": { "type": "string", "enum": ["ran", "reused", "joined", "miss_gap"] },
+        "original_run_ref": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "identity_hash": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "record_digest": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "invoked_processes": { "type": "integer", "minimum": 0 },
+        "detail": { "type": "string" }
+      }
+    },
+    "VerificationActual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "grant_id", "status", "boundary", "base_oid", "head_oid", "authority", "runner", "executed", "findings", "required_incomplete", "reasons", "verification_state", "provenance"],
+      "properties": {
+        "schema": { "const": "aw-swe-plan-actual-verification/1" },
+        "grant_id": { "type": "string", "minLength": 1 },
+        "status": { "type": "string", "enum": ["pass", "blocked", "incomplete"] },
+        "boundary": { "$ref": "#/definitions/Boundary" },
+        "base_oid": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "head_oid": { "oneOf": [{ "type": "string" }, { "type": "null" }] },
+        "authority": { "const": "execution_shadow_only" },
+        "runner": { "$ref": "#/definitions/Runner" },
+        "executed": { "type": "array", "items": { "$ref": "#/definitions/Executed" } },
+        "findings": { "type": "array", "items": { "type": "object" } },
+        "required_incomplete": { "type": "array", "items": { "type": "string" } },
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "verification_state": { "$ref": "#/definitions/State" },
+        "provenance": { "type": "array", "items": { "$ref": "#/definitions/Provenance" } }
+      }
+    }
+  }
+}

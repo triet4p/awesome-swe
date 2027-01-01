@@ -1,10 +1,14 @@
-# Cold planner replay fixtures
+# Planner replay fixtures (cold and opt-in verification state)
 
 Self-contained fixture family and launcher for replaying the headless
-`aw-swe plan` shadow against an independent cold reference. Use the same
-directory and launcher from a source checkout or from an extracted release
-ZIP; no build tree, `cargo`, `PATH` lookup, or candidate configuration is
-required.
+`aw-swe plan` shadow against an independent cold reference. Without
+`-VerificationState` the launcher runs the canonical M3 cold matrix with zero
+state IO. With `-VerificationState` it adds the reuse/join matrix against a
+caller-chosen state directory under `-Scratch`, while keeping the M3 cases,
+`Invoke-ColdReference`, and the independent expected oracle unchanged. Use the
+same directory and launcher from a source checkout or from an extracted
+release ZIP; no build tree, `cargo`, `PATH` lookup, or candidate configuration
+is required.
 
 ## Inputs (all caller-owned, outside the candidate head)
 
@@ -27,6 +31,25 @@ required.
   -Scratch .tmp/planner-reference `
   -RunnerSpec <caller-runner-profile.json>
 ```
+
+For the opt-in reuse/join matrix (same inputs plus `-VerificationState`):
+
+```powershell
+& ./fixtures/planner/replay.ps1 `
+  -Binary <aw-swe-executable> `
+  -Scratch .tmp/verification-reference `
+  -RunnerSpec <caller-runner-profile.json> `
+  -VerificationState
+```
+
+The state root is always `<Scratch>/verification-state` with one subdirectory
+per verification case; nothing outside `-Scratch` is read or written. The
+`verification_cases` and `verification_profiles` sections of `matrix.json`
+define cold/seed/warm, disabled, reset, base/runner/dependency/permission
+drift, forged/corrupt record faults, concurrent pair, and late/stale publish
+cases. `tools/verification-fault.ps1` provides bounded lease handshakes and
+scoped state fault injection; explicit timeout failures are setup errors,
+never passes.
 
 ## What the launcher does
 
@@ -60,9 +83,18 @@ required.
 
 Exit `0` means every matrix row matched with no unexplained mismatch;
 `1` means one or more case oracles failed; `2` indicates a harness setup
-error. An expected-red case is an oracle result, not an arbitrary failure;
-the launcher fails on missing required inputs outside intentional gap
-variants, unexpected plan/reference outcomes, or unexplained mismatches.
+error (`verdict: setup_error`, distinct setup-error output; setup failures are
+never counted as a pass). An expected-red case is an oracle result, not an
+arbitrary failure; the launcher fails on missing required inputs outside
+intentional gap variants, unexpected plan/reference outcomes, or unexplained
+mismatches.
+
+With `-VerificationState`, the launcher additionally writes
+`<Scratch>/verification-summary.json`: one allowlisted metadata summary
+(case IDs, committed OIDs, tool digests, step origins/counts, reference
+counts, mismatch row IDs, and explained invocation deltas). Scratch ledgers,
+raw argv/stdout/stderr, absolute paths, and M3 evidence are not included in
+that summary.
 
 `tools/gate-probe.ps1` and `tools/sentinel-child.ps1` are copied into
 caller scratch on each run; they write durable marker files there to prove
@@ -72,18 +104,25 @@ whether a declared gate or an unapproved head proposal was spawned.
 
 The ZIP carries no test runner, release installer, or host configuration.
 Supply `-Binary` as the absolute path of `aw-swe.exe` extracted from the
-owner-authorized planner reference ZIP (or from this checkout when working
-in source); never resolve it from `PATH` or rebuild it. Supply
-`-RunnerSpec` as a caller-owned profile declaring absolute `ruff`,
+owner-authorized planner or verification reference ZIP (or from this
+checkout when working in source); never resolve it from `PATH` or rebuild
+it. The verification reference ZIP carries only the extracted `aw-swe.exe`
+and these cold/verification fixtures; it ships no pre-existing state.
+Supply `-RunnerSpec` as a caller-owned profile declaring absolute `ruff`,
 `pyright`, and `powershell` executables outside the candidate head; the
 launcher derives bounded per-case grants from that profile and the frozen
 `matrix.json`.
 
 Every Git fixture, grant, canary marker, and ledger is created under
 `-Scratch`, which must be outside this launcher directory and outside any
-user repository. The launcher does not install anything, change `PATH`,
+user repository. Optimization is off by default: omitting
+`-VerificationState` runs the cold matrix with zero state IO, while
+`-VerificationState` writes only `<Scratch>/verification-state`. Cleanup
+is scoped to deleting that state directory (or all of `-Scratch`) and the
+ZIP extraction directory, never a user repository, receipt, or other
+caller work. The launcher does not install anything, change `PATH`,
 edit a shell profile, write daily `.swe/` configuration, or modify a user
-repository. To roll back, delete `-Scratch` and the ZIP extraction
-directory; omit `--execute` to stop the execution shadow and keep the
-read-only `plan` lane. `preview`, `observer`, `plugin`, `check`, and
-`receipt` v1 keep their existing flags and authority.
+repository. To roll back, delete the scoped state or `-Scratch` directory
+and the ZIP extraction directory; omit `--execute` to stop the execution
+shadow and keep the read-only `plan` lane. `preview`, `observer`, `plugin`,
+`check`, and `receipt` v1 keep their existing flags and authority.

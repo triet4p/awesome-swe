@@ -133,6 +133,25 @@ launcher. It does not include `install.ps1`, change the stable or earlier
 reference packages, or publish anything. Reference packaging requires a
 clean tracked tree and does not accept `--allow-dirty`.
 
+The separate verification opt-in path is:
+
+```powershell
+cargo xtask release-package --verification-reference --output <dir>
+```
+
+It writes `aw-swe-reference-2.0.0-alpha.6-windows-x64.zip` and its
+`.sha256` sidecar to the output directory (default
+`target/release-package`). The ZIP carries the source-built `aw-swe.exe`,
+generated catalog lock, `schema/plan-v1.schema.json` and
+`schema/plan-verification-v1.schema.json`, the plan report reference,
+guide and CLI docs, and the canonical `fixtures/planner/` replay inputs and
+launcher including the opt-in verification-state harness. It does not
+include `install.ps1`, daily `.swe/` configuration, caches or state
+databases, `artifacts/`, ignored or untracked files, or `target/`
+leftovers, and it does not change the stable or earlier reference packages
+or publish anything. Reference packaging requires a clean tracked tree and
+does not accept `--allow-dirty`.
+
 `cargo xtask release-check pilot` runs the pilot suite. It builds
 `aw-swe` from this checkout, creates real commits in a scratch
 repository from the tracked `fixtures/SUP-001/` cases, runs

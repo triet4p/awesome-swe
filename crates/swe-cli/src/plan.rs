@@ -14,6 +14,7 @@ use std::process::ExitCode;
 
 mod execute;
 mod ledger;
+mod snapshot_digest;
 
 use sha2::{Digest as _, Sha256};
 use swe_app::preview::authority::{AuthorityMode, AuthorityRequest};
@@ -30,6 +31,7 @@ pub(crate) struct Args {
     json: bool,
     execute: bool,
     runner_spec: Option<PathBuf>,
+    verification_state: Option<PathBuf>,
 }
 
 fn is_full_oid(text: &str) -> bool {
@@ -48,6 +50,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
     let mut json = false;
     let mut execute = false;
     let mut runner_spec: Option<String> = None;
+    let mut verification_state: Option<String> = None;
 
     let mut index = 0;
     while index < args.len() {
@@ -92,6 +95,12 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
                 runner_spec = Some(crate::value_at(args, index + 1, "--runner-spec")?);
                 index += 1;
             }
+            "--verification-state" => {
+                crate::take_once(&mut verification_state, "--verification-state")?;
+                verification_state =
+                    Some(crate::value_at(args, index + 1, "--verification-state")?);
+                index += 1;
+            }
             _ => return Err(format!("unknown `plan` option: {arg}")),
         }
         index += 1;
@@ -104,6 +113,9 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
     if !execute && runner_spec.is_some() {
         return Err("`--runner-spec` requires --execute".to_string());
     }
+    if !execute && verification_state.is_some() {
+        return Err("`--verification-state` requires --execute".to_string());
+    }
     Ok(crate::Command::Plan(Args {
         root: PathBuf::from(root),
         base,
@@ -112,6 +124,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<crate::Command, String> {
         json,
         execute,
         runner_spec: runner_spec.map(PathBuf::from),
+        verification_state: verification_state.map(PathBuf::from),
     }))
 }
 
@@ -141,6 +154,16 @@ pub(crate) fn run(args: &Args) -> ExitCode {
         eprintln!("error: plan missing_base_head_binding");
         return ExitCode::from(2);
     }
+    let verification_state = match args.verification_state.as_deref() {
+        Some(dir) => match std::fs::canonicalize(dir) {
+            Ok(path) if path.is_dir() => Some(path),
+            _ => {
+                eprintln!("error: plan invalid_verification_state");
+                return ExitCode::from(2);
+            }
+        },
+        None => None,
+    };
 
     let mode = match pair {
         Some((base, head)) => AuthorityMode::BaseHead {
@@ -208,10 +231,18 @@ pub(crate) fn run(args: &Args) -> ExitCode {
         external_rules: &external_rules,
     });
 
+    let state_view = verification_state
+        .as_ref()
+        .map(|root| plan::VerificationStateView {
+            enabled: true,
+            state_root: root.to_string_lossy().to_string(),
+            identity_version: swe_app::planning::run_identity::RUN_IDENTITY_VERSION,
+            record_schema_version: swe_app::planning::run_store::RUN_STORE_SCHEMA_VERSION,
+        });
     let mut exit_code = ExitCode::from(0);
     if let Some(grant_result) = grant_result {
         let (base, head) = pair.expect("checked above");
-        let actual = match grant_result {
+        let outcome = match grant_result {
             Ok(grant) => execute::execute(execute::ExecuteInputs {
                 boundary: args.boundary,
                 base,
@@ -219,10 +250,11 @@ pub(crate) fn run(args: &Args) -> ExitCode {
                 grant: &grant,
                 report: &report,
                 core,
+                verification_state: verification_state.as_deref(),
             }),
             Err(reason) => {
                 eprintln!("error: plan {reason}");
-                plan::ActualView {
+                let cold = plan::ActualView {
                     schema: plan::ACTUAL_SCHEMA.to_string(),
                     grant_id: "0".repeat(64),
                     status: ExecutionStatus::Incomplete,
@@ -241,15 +273,52 @@ pub(crate) fn run(args: &Args) -> ExitCode {
                     findings: Vec::new(),
                     required_incomplete: Vec::new(),
                     reasons: vec![reason.to_string(), "required_incomplete".to_string()],
+                };
+                match state_view.clone() {
+                    Some(state) => execute::ExecuteOutcome::Verification(Box::new(
+                        plan::miss_gap_report(&report, &cold, state),
+                    )),
+                    None => execute::ExecuteOutcome::V1(Box::new(cold)),
                 }
             }
         };
-        exit_code = match actual.status {
-            ExecutionStatus::Pass => ExitCode::from(0),
-            ExecutionStatus::Blocked => ExitCode::from(1),
-            ExecutionStatus::Incomplete => ExitCode::from(2),
-        };
-        report.actual = Some(actual);
+        match outcome {
+            execute::ExecuteOutcome::V1(actual) => {
+                exit_code = match actual.status {
+                    ExecutionStatus::Pass => ExitCode::from(0),
+                    ExecutionStatus::Blocked => ExitCode::from(1),
+                    ExecutionStatus::Incomplete => ExitCode::from(2),
+                };
+                report.actual = Some(*actual);
+            }
+            execute::ExecuteOutcome::Verification(mut verification) => {
+                exit_code = match verification.actual.status {
+                    ExecutionStatus::Pass => ExitCode::from(0),
+                    ExecutionStatus::Blocked => ExitCode::from(1),
+                    ExecutionStatus::Incomplete => ExitCode::from(2),
+                };
+                if let Some(state) = state_view.clone() {
+                    verification.actual.verification_state = state;
+                }
+                let json = match plan::to_verification_json(&verification) {
+                    Ok(json) => json,
+                    Err(_) => {
+                        eprintln!("error: plan output_format_failure");
+                        return ExitCode::from(2);
+                    }
+                };
+                if plan::validate_verification_v1(&json).as_ref() != Ok(&verification) {
+                    eprintln!("error: plan invalid_plan_report");
+                    return ExitCode::from(2);
+                }
+                if args.json {
+                    println!("{json}");
+                } else {
+                    print!("{}", plan::to_verification_text(&verification));
+                }
+                return exit_code;
+            }
+        }
     }
 
     let json = match plan::to_report_json(&report) {

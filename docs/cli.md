@@ -247,7 +247,8 @@ preview:
 
 plan:
   aw-swe plan --root <dir> [--base <B> --head <H>] --boundary <name> [--json]
-             [--execute [--runner-spec <caller-spec.json>]]
+             [--execute [--runner-spec <caller-spec.json>]
+                        [--verification-state <dir>]]
   Form a headless shadow plan over the caller-authorized --root at one
   --boundary <name> (read_only|trigger|deadline|handoff). --base and --head, when
   given, must be a complete pair of full lowercase commit OIDs (40 or 64 hex
@@ -268,6 +269,15 @@ plan:
   the exact boundary with authority execution_shadow_only, never review,
   integration, or merge authority. Stop by omitting --execute; return to the
   v1 check/preview lanes without changing policy, pins, gates, or receipts.
+  --verification-state <dir> is an explicit opt-in to a caller-owned local
+  state directory for reuse/join of equivalent native measurements; it
+  requires --execute and an explicit --runner-spec grant (never a grant
+  substitute), is invalid with plan-only, and is never read or written when
+  omitted. On opt-in, output uses the separate versioned
+  aw-swe-plan-verification/1 report (schema/plan-verification-v1.schema.json)
+  whose provenance distinguishes ran, reused, joined, and miss_gap with true
+  invocation counts and the linked original run; authority remains
+  execution_shadow_only. Plain --execute keeps the M3 aw-swe-plan/1 report.
 
 catalog init:
   Use when vendoring the rule catalog embedded in this binary into a repository before running
@@ -804,7 +814,8 @@ Exit codes:
 ```text
 plan:
   aw-swe plan --root <dir> [--base <B> --head <H>] --boundary <name> [--json]
-             [--execute [--runner-spec <caller-spec.json>]]
+             [--execute [--runner-spec <caller-spec.json>]
+                        [--verification-state <dir>]]
   Form a headless shadow plan over the caller-authorized --root at one
   --boundary <name> (read_only|trigger|deadline|handoff). --base and --head, when
   given, must be a complete pair of full lowercase commit OIDs (40 or 64 hex
@@ -825,6 +836,15 @@ plan:
   the exact boundary with authority execution_shadow_only, never review,
   integration, or merge authority. Stop by omitting --execute; return to the
   v1 check/preview lanes without changing policy, pins, gates, or receipts.
+  --verification-state <dir> is an explicit opt-in to a caller-owned local
+  state directory for reuse/join of equivalent native measurements; it
+  requires --execute and an explicit --runner-spec grant (never a grant
+  substitute), is invalid with plan-only, and is never read or written when
+  omitted. On opt-in, output uses the separate versioned
+  aw-swe-plan-verification/1 report (schema/plan-verification-v1.schema.json)
+  whose provenance distinguishes ran, reused, joined, and miss_gap with true
+  invocation counts and the linked original run; authority remains
+  execution_shadow_only. Plain --execute keeps the M3 aw-swe-plan/1 report.
 
 Exit codes:
   plan:                  0 plan formed/read (never a code pass), or execution shadow pass on the exact

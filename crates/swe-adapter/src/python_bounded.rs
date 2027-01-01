@@ -58,10 +58,16 @@ pub struct RawCollection {
     pub(crate) policy: BoundedPolicy,
 }
 
+/// Exact host environment key allowlist copied after `env_clear` for every
+/// bounded native probe and invoke. Only key names are published; values are
+/// never persisted as execution contract metadata.
+pub const SCRUBBED_ENV_KEYS: &[&str] =
+    &["PATH", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP"];
+
 fn scrubbed_command(executable: &Path) -> Command {
     let mut command = Command::new(executable);
     command.env_clear();
-    for key in ["PATH", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP"] {
+    for key in SCRUBBED_ENV_KEYS {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
         }

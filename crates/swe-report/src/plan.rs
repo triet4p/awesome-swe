@@ -16,12 +16,18 @@ use serde_json::Value;
 
 mod protocol;
 mod validation;
+mod verification;
 
 pub use protocol::{
     ActualResult, CallerVerifierScope, PlanRunEnvelope, RUN_ENVELOPE_SCHEMA, RunnerSpec,
     action_matches, validate_actual_result, validate_runner_spec,
 };
 pub use validation::{ValidationError, validate_v1};
+pub use verification::{
+    LegOrigin, LegProvenanceView, VERIFICATION_ACTUAL_SCHEMA, VERIFICATION_SCHEMA,
+    VerificationActualView, VerificationReport, VerificationStateView, miss_gap_report,
+    to_verification_json, to_verification_text, validate_verification_v1,
+};
 
 /// Exact plan schema identifier and its major version (1).
 pub const SCHEMA: &str = "aw-swe-plan/1";
@@ -447,7 +453,7 @@ pub fn to_report_text(report: &PlanReport) -> String {
     out
 }
 
-fn state_label(state: ObligationState) -> &'static str {
+pub(crate) fn state_label(state: ObligationState) -> &'static str {
     match state {
         ObligationState::Selected => "selected",
         ObligationState::SkippedNotApplicable => "skipped_not_applicable",
@@ -456,14 +462,14 @@ fn state_label(state: ObligationState) -> &'static str {
     }
 }
 
-fn coverage_label(coverage: CoverageState) -> &'static str {
+pub(crate) fn coverage_label(coverage: CoverageState) -> &'static str {
     match coverage {
         CoverageState::Discharged => "discharged",
         CoverageState::NotDischarged => "not_discharged",
     }
 }
 
-fn join_or_none(items: &[String]) -> String {
+pub(crate) fn join_or_none(items: &[String]) -> String {
     if items.is_empty() {
         "none".to_string()
     } else {

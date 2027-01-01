@@ -106,8 +106,57 @@ pub fn admit(request: NativeAdmissionRequest<'_>) -> NativePlan {
     }
 }
 
-/// Revalidate binding and affirmative invocation permit, then measure each
-/// admitted leg with separated probe, materialize, invoke, and parse phases.
+/// Revalidate the admitted plan binding and every admitted leg against the
+/// current ledger, grant, and schedule before any probe, materialize, or spawn.
+pub(crate) fn revalidation_issue(
+    request: &NativeRunRequest<'_>,
+) -> Option<(AdmissionGapReason, String)> {
+    let plan = request.plan;
+    let expected_policies: Vec<ToolPolicy> = plan
+        .admitted
+        .iter()
+        .map(|admitted| admitted.leg.policy.clone())
+        .collect();
+    let expected_binding = PlanBinding {
+        candidate: plan.binding.candidate.clone(),
+        ledger_identity: request.ledger.identity.clone(),
+        boundary: request.grant.boundary.clone(),
+        grant: request.grant.clone(),
+        policies: expected_policies,
+    };
+    if plan.binding != expected_binding {
+        return Some((
+            AdmissionGapReason::StaleExecutionGrant,
+            "plan binding or grant changed before execution".to_string(),
+        ));
+    }
+    validate_binding(
+        request.ledger,
+        &plan.binding.candidate,
+        request.grant,
+        request.schedule,
+    )
+    .or_else(|| {
+        for admitted in &plan.admitted {
+            let leg = &admitted.leg;
+            if let Some(issue) = validate_obligation(
+                request.ledger,
+                &plan.binding.candidate,
+                leg.obligation_index,
+            ) {
+                return Some(issue);
+            }
+            if let Some(issue) = validate_invocation(request.grant, leg.tool) {
+                return Some(issue);
+            }
+            if let Err(issue) = validate_policy(&leg.policy, request.grant, leg) {
+                return Some(issue);
+            }
+        }
+        None
+    })
+}
+
 pub fn run(request: NativeRunRequest<'_>) -> NativeResult {
     let plan = request.plan;
     let expected_policies: Vec<ToolPolicy> = plan
@@ -122,40 +171,8 @@ pub fn run(request: NativeRunRequest<'_>) -> NativeResult {
         grant: request.grant.clone(),
         policies: expected_policies,
     };
-    let revalidation = if plan.binding == expected_binding {
-        validate_binding(
-            request.ledger,
-            &plan.binding.candidate,
-            request.grant,
-            request.schedule,
-        )
-        .or_else(|| {
-            for admitted in &plan.admitted {
-                let leg = &admitted.leg;
-                if let Some(issue) = validate_obligation(
-                    request.ledger,
-                    &plan.binding.candidate,
-                    leg.obligation_index,
-                ) {
-                    return Some(issue);
-                }
-                if let Some(issue) = validate_invocation(request.grant, leg.tool) {
-                    return Some(issue);
-                }
-                if let Err(issue) = validate_policy(&leg.policy, request.grant, leg) {
-                    return Some(issue);
-                }
-            }
-            None
-        })
-    } else {
-        Some((
-            AdmissionGapReason::StaleExecutionGrant,
-            "plan binding or grant changed before execution".to_string(),
-        ))
-    };
 
-    if let Some((reason, detail)) = revalidation {
+    if let Some((reason, detail)) = revalidation_issue(&request) {
         let observations = plan
             .admitted
             .iter()

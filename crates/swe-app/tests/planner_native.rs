@@ -6,6 +6,10 @@
 
 #[path = "planner_native/fixture.rs"]
 mod fixture;
+#[path = "planner_native/join.rs"]
+mod join;
+#[path = "planner_native/reuse.rs"]
+mod reuse;
 
 use fixture::{Fixture, observation, real_tools};
 use swe_app::planning::impact::{
