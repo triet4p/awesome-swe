@@ -36,6 +36,33 @@ export {
   projectFeedback,
   sameFeedbackBinding,
 } from "./feedback";
+export {
+  createDeliveryRouter,
+  DeliveryConsents,
+  DELIVERY_SCHEMA,
+  deliveryCapabilities,
+  feedbackFingerprint,
+} from "./delivery";
+export type {
+  DeliveryCapabilities,
+  DeliveryChannel,
+  DeliveryChannelPort,
+  DeliveryConsentGrant,
+  DeliveryConsentRecord,
+  DeliveryConsentSource,
+  DeliveryCounts,
+  DeliveryObservation,
+  DeliveryOutcome,
+  DeliveryPayload,
+  DeliveryPlan,
+  DeliveryReceipt,
+  DeliveryRequest,
+  DeliveryResult,
+  DeliveryRole,
+  DeliveryRouterOptions,
+  DeliverySourceLabel,
+  DeliveryTarget,
+} from "./delivery";
 export type {
   FeedbackActionKind,
   FeedbackActual,

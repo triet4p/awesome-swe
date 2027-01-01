@@ -336,6 +336,71 @@ fixture with `HEAD~1`/`HEAD`) and `AW_SWE_FEEDBACK_RUNNER` (absolute Ruff
 executable; otherwise resolved from `PATH`). Without `AW_SWE_FEEDBACK_ROOT` the
 test builds a disposable Git fixture under `.tmp/`.
 
+
+## Delivery routing
+
+`integrations/omp/delivery.ts` routes one projected `aw-swe-feedback/1` delta
+to an authorized recipient. It consumes the caller binding correlation
+(`correlation.ts`), observed OMP identity (`readOmpSessionIdentity`), the
+session capability snapshot (`deliveryCapabilities`), and a per-recipient
+consent source. It does not start workflows, handle gates, stop processes,
+reopen a closed child, or call `sendMessage` unless the capability model
+explicitly reports proven next-turn semantics.
+
+A delivery has two phases. `receive(request, observation)` checks the observed
+identity, capability repository/session/view, caller binding work/attempt/
+revision and scope/candidate refs, active recipient, and active consent, then
+returns either a rejected outcome or a frozen pending plan. It never delivers,
+never marks a dedupe key, and never counts a delivery. `forward(receipt,
+observation)` repeats every check from fresh observations; if the plan changed
+mid-flight it fails closed as `stale`, then delivers at most once per
+fingerprint + recipient identity + attempt. Forwarding the same delta again is
+`duplicate_suppressed` and is counted separately. Channel failures are not
+counted as delivered and may be retried; a pending receipt that is never
+forwarded is not a delivery.
+
+Outcomes stay distinct: `closed` (binding handed off or cancelled), `stale`
+(superseded attempt/revision/terminal, old terminal, or changed session or
+parent), `revoked` (consent grant revoked), `owner_run` (delivered to a caller
+with rights over the child or shared candidate), `duplicate_suppressed`,
+`consent_missing`, `binding_missing`, `binding_mismatch`,
+`candidate_mismatch`, `repo_mismatch`, `view_mismatch`, `identity_unavailable`,
+`identity_mismatch`, `channel_unverified`, `channel_unavailable`,
+`channel_failed`, `source_unavailable`, `unavailable`, and `invalid_request`.
+A closed child's or shared-candidate delta is not sent to that child or to a
+non-caller sibling; it goes only to the exact caller recorded for the target
+binding, or for a matching shared-candidate target binding, when consent
+allows, and the child binding is never reopened. Holding another active
+binding on the same shared candidate ref is not entitlement on its own. The
+projected `consumer` label is descriptive and never used for recipient
+selection; siblings and same-role replacements are matched by exact runtime
+identity.
+
+Consent is keyed by exact recipient identity, channel (`report` or
+`next_turn`), repository key, view, and optional scope/candidate refs. The
+caller source port is the trusted file source (`createTrustedFileCallerSource`)
+or any caller-provided `CallerRecordSource`. The repository has no CAS caller
+source, so the default source label is `trusted_file_replay` and payloads,
+receipts, and results carry that label rather than claiming CAS. Payloads carry
+only the projected feedback, recipient, binding, target, and candidate
+metadata.
+
+The model channel stays report-only: `next_turn` is selected only if the
+session capability reports `state: "ready"` with `reason: "ready"` and an
+active `next_turn` consent exists. The current capability model reports
+`next_turn_semantics_unverified`, so a `next_turn`-only consent is rejected as
+`channel_unverified` with no send; when `report` is also consented the delta
+uses `report`.
+
+`bun test integrations/omp/tests/correlation.test.ts
+integrations/omp/tests/file-caller-source.test.ts
+integrations/omp/tests/delivery.test.ts` covers receipt and forward
+revalidation, same-role replacement, closed/stale/revoked vs owner-run
+outcomes, shared candidates, missing bindings, duplicate/reversed terminal
+events, consent and capability changes mid-flight, trusted-file replay
+labeling, and sibling canary isolation. Tests use deterministic event/result
+barriers and no sleeps.
+
 ## Optional Git signal and cleanup
 
 The package also contains the existing passive Git post-commit hook and
