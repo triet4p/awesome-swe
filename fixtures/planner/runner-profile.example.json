@@ -1,0 +1,17 @@
+{
+  "schema": "aw-swe-planner-replay-runner/1",
+  "tools": {
+    "ruff": {
+      "executable": "<absolute path to caller-owned ruff.exe>",
+      "version": "0.11.13"
+    },
+    "pyright": {
+      "executable": "<absolute path to caller-owned pyright.exe>",
+      "version": "1.1.411"
+    },
+    "powershell": {
+      "executable": "<absolute path to pwsh.exe>",
+      "version": "7.6.11"
+    }
+  }
+}
