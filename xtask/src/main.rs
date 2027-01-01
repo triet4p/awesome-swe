@@ -39,10 +39,10 @@ mod seam;
 mod seam_cases;
 mod skills_content;
 mod skills_install;
+mod verification_reference_package;
 
 use std::ffi::OsString;
-const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check schema-docs\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]\n       cargo xtask release-package [--output <dir>] [--allow-dirty]\n       cargo xtask release-package --reference [--output <dir>]\n       cargo xtask release-package --omp-reference [--output <dir>]\n       cargo xtask release-package --discovery-reference [--output <dir>]
-       cargo xtask release-package --planner-reference [--output <dir>]";
+const USAGE: &str = "Usage: cargo xtask [--help]\n       cargo xtask release-check change-hygiene\n       cargo xtask release-check cpp-floor\n       cargo xtask release-check edge-policy\n       cargo xtask release-check java-floor\n       cargo xtask release-check pilot\n       cargo xtask release-check pilot-policy\n       cargo xtask release-check plugin-v1\n       cargo xtask release-check protected-inputs\n       cargo xtask release-check python-floor\n       cargo xtask release-check r1\n       cargo xtask release-check r2\n       cargo xtask release-check r3\n       cargo xtask release-check r4\n       cargo xtask release-check r5\n       cargo xtask release-check r6\n       cargo xtask release-check rust-floor\n       cargo xtask release-check schema-description\n       cargo xtask release-check schema-docs\n       cargo xtask release-check scope-registry\n       cargo xtask release-check seam\n       cargo xtask release-check skills-content\n       cargo xtask release-check skills-install\n       cargo xtask docs rules [--check]\n       cargo xtask docs cli [--check]\n       cargo xtask release-package [--output <dir>] [--allow-dirty]\n       cargo xtask release-package --reference [--output <dir>]\n       cargo xtask release-package --omp-reference [--output <dir>]\n       cargo xtask release-package --discovery-reference [--output <dir>]\n       cargo xtask release-package --planner-reference [--output <dir>]\n       cargo xtask release-package --verification-reference [--output <dir>]";
 
 enum Decision {
     Help,
@@ -84,6 +84,9 @@ enum Decision {
         output: Option<String>,
     },
     PlannerReferencePackage {
+        output: Option<String>,
+    },
+    VerificationReferencePackage {
         output: Option<String>,
     },
     ReleasePackage {
@@ -158,6 +161,25 @@ fn decide(args: &[OsString]) -> Decision {
         | [Some("release-package"), Some("--allow-dirty"), Some("--planner-reference")] => {
             Decision::Unsupported(
                 "planner reference packages require --output <dir> when supplied and do not accept --allow-dirty"
+                    .to_string(),
+            )
+        }
+        [Some("release-package"), Some("--verification-reference")] => {
+            Decision::VerificationReferencePackage { output: None }
+        }
+        [Some("release-package"), Some("--verification-reference"), Some("--output"), Some(dir)]
+            if !dir.is_empty() =>
+        {
+            Decision::VerificationReferencePackage {
+                output: Some(dir.to_string()),
+            }
+        }
+        [Some("release-package"), Some("--verification-reference"), Some("--output"), Some("")]
+        | [Some("release-package"), Some("--verification-reference"), Some("--output")]
+        | [Some("release-package"), Some("--verification-reference"), Some("--allow-dirty")]
+        | [Some("release-package"), Some("--allow-dirty"), Some("--verification-reference")] => {
+            Decision::Unsupported(
+                "verification reference packages require --output <dir> when supplied and do not accept --allow-dirty"
                     .to_string(),
             )
         }
@@ -340,6 +362,9 @@ fn main() {
         Decision::PlannerReferencePackage { output } => {
             std::process::exit(planner_reference_package::run(output))
         }
+        Decision::VerificationReferencePackage { output } => {
+            std::process::exit(verification_reference_package::run(output))
+        }
         Decision::ReleasePackage {
             output,
             allow_dirty,
@@ -491,6 +516,73 @@ mod tests {
         assert!(matches!(
             decide_text(&["release-package", "--discovery-reference", "--output", "dist"]),
             Decision::DiscoveryReferencePackage { output: Some(path) } if path == "dist"
+        ));
+    }
+
+    #[test]
+    fn verification_reference_package_routes_to_separate_path() {
+        assert!(matches!(
+            decide_text(&["release-package", "--verification-reference"]),
+            Decision::VerificationReferencePackage { output: None }
+        ));
+        assert!(matches!(
+            decide_text(&[
+                "release-package",
+                "--verification-reference",
+                "--output",
+                ".tmp/verification-package-smoke"
+            ]),
+            Decision::VerificationReferencePackage { output: Some(path) }
+                if path == ".tmp/verification-package-smoke"
+        ));
+        assert!(matches!(
+            decide_text(&[
+                "release-package",
+                "--verification-reference",
+                "--allow-dirty"
+            ]),
+            Decision::Unsupported(message) if message.contains("do not accept --allow-dirty")
+        ));
+        assert!(matches!(
+            decide_text(&[
+                "release-package",
+                "--allow-dirty",
+                "--verification-reference"
+            ]),
+            Decision::Unsupported(message) if message.contains("do not accept --allow-dirty")
+        ));
+        assert!(matches!(
+            decide_text(&["release-package", "--verification-reference", "--output"]),
+            Decision::Unsupported(message) if message.contains("require --output <dir>")
+        ));
+        assert!(matches!(
+            decide_text(&[
+                "release-package",
+                "--verification-reference",
+                "--output",
+                ""
+            ]),
+            Decision::Unsupported(message) if message.contains("require --output <dir>")
+        ));
+        assert!(matches!(
+            decide_text(&["release-package", "--planner-reference"]),
+            Decision::PlannerReferencePackage { output: None }
+        ));
+        assert!(matches!(
+            decide_text(&["release-package", "--reference", "--output", "dist"]),
+            Decision::ReferencePackage { output: Some(path) } if path == "dist"
+        ));
+        assert!(matches!(
+            decide_text(&["release-package", "--omp-reference", "--output", "dist"]),
+            Decision::OmpReferencePackage { output: Some(path) } if path == "dist"
+        ));
+        assert!(matches!(
+            decide_text(&["release-package", "--discovery-reference", "--output", "dist"]),
+            Decision::DiscoveryReferencePackage { output: Some(path) } if path == "dist"
+        ));
+        assert!(matches!(
+            decide_text(&["release-package", "--output", "dist"]),
+            Decision::ReleasePackage { output: Some(path), allow_dirty: false } if path == "dist"
         ));
     }
 

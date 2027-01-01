@@ -104,18 +104,25 @@ whether a declared gate or an unapproved head proposal was spawned.
 
 The ZIP carries no test runner, release installer, or host configuration.
 Supply `-Binary` as the absolute path of `aw-swe.exe` extracted from the
-owner-authorized planner reference ZIP (or from this checkout when working
-in source); never resolve it from `PATH` or rebuild it. Supply
-`-RunnerSpec` as a caller-owned profile declaring absolute `ruff`,
+owner-authorized planner or verification reference ZIP (or from this
+checkout when working in source); never resolve it from `PATH` or rebuild
+it. The verification reference ZIP carries only the extracted `aw-swe.exe`
+and these cold/verification fixtures; it ships no pre-existing state.
+Supply `-RunnerSpec` as a caller-owned profile declaring absolute `ruff`,
 `pyright`, and `powershell` executables outside the candidate head; the
 launcher derives bounded per-case grants from that profile and the frozen
 `matrix.json`.
 
 Every Git fixture, grant, canary marker, and ledger is created under
 `-Scratch`, which must be outside this launcher directory and outside any
-user repository. The launcher does not install anything, change `PATH`,
+user repository. Optimization is off by default: omitting
+`-VerificationState` runs the cold matrix with zero state IO, while
+`-VerificationState` writes only `<Scratch>/verification-state`. Cleanup
+is scoped to deleting that state directory (or all of `-Scratch`) and the
+ZIP extraction directory, never a user repository, receipt, or other
+caller work. The launcher does not install anything, change `PATH`,
 edit a shell profile, write daily `.swe/` configuration, or modify a user
-repository. To roll back, delete `-Scratch` and the ZIP extraction
-directory; omit `--execute` to stop the execution shadow and keep the
-read-only `plan` lane. `preview`, `observer`, `plugin`, `check`, and
-`receipt` v1 keep their existing flags and authority.
+repository. To roll back, delete the scoped state or `-Scratch` directory
+and the ZIP extraction directory; omit `--execute` to stop the execution
+shadow and keep the read-only `plan` lane. `preview`, `observer`, `plugin`,
+`check`, and `receipt` v1 keep their existing flags and authority.

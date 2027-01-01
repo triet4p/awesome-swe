@@ -1272,12 +1272,16 @@ each Git fixture inside `-Scratch`, derives per-case runner grants from
 the frozen matrix, runs `plan` and an independent cold reference in
 separate cwds, and writes a per-row mismatch ledger. It needs no build
 tree, `cargo`, or `PATH` lookup; see `fixtures/planner/README.md`. From an
-extracted planner reference ZIP, pass the absolute path of its extracted
-`aw-swe.exe` as `-Binary` and a caller-owned `-RunnerSpec` profile as the
-test runner supply. All Git fixtures and evidence stay in `-Scratch`; the
-launcher never modifies a user repository, persists configuration, or
-changes `PATH`. Rollback is deleting `-Scratch` and the extraction
-directory, and omitting `--execute` to stop the execution shadow.
+extracted planner or verification reference ZIP, use only the extracted
+`aw-swe.exe` as `-Binary` and supply a caller-owned `-RunnerSpec` profile
+outside the candidate head; the ZIP carries no runner, installer, or host
+configuration. Optimization is off by default: without `-VerificationState`
+the launcher runs the cold matrix with zero state IO, and with it the only
+state directory is `<Scratch>/verification-state`. All Git fixtures, state,
+and evidence stay in `-Scratch`; the launcher never modifies a user
+repository, persists configuration, or changes `PATH`. Cleanup is scoped
+to deleting the state directory (or `-Scratch`) and the extraction
+directory, and omitting `--execute` stops the execution shadow.
 
 **Stop and return to the old lane:** omit `--execute` to stop the
 execution shadow and keep read-only plan formation. `preview`,
