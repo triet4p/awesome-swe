@@ -6,6 +6,8 @@
 mod fixture;
 #[path = "plan/schema.rs"]
 mod schema_contract;
+#[path = "plan/verification_state.rs"]
+mod verification_state;
 
 use std::fs;
 use std::process::Output;

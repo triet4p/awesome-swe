@@ -31,6 +31,7 @@ mod validation;
 pub use types::*;
 pub use validation::is_supported_positive_leg;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -295,6 +296,17 @@ pub struct RunIdentityRequest<'a> {
     pub not_applicable: &'a [(IdentityAxis, AxisReason)],
 }
 
+fn strip_extended_prefix(path: &str) -> Cow<'_, str> {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        // `\\?\UNC\server\share` -> `\\server\share`
+        return Cow::Owned(format!(r"\\{rest}"));
+    }
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) => Cow::Borrowed(rest),
+        None => Cow::Borrowed(path),
+    }
+}
+
 fn declared_reason(
     declarations: &[(IdentityAxis, AxisReason)],
     axis: IdentityAxis,
@@ -504,11 +516,26 @@ pub fn derive(request: RunIdentityRequest<'_>) -> IdentityOutcome {
             ""
         });
 
-    let path = Path::new(executable);
-    if !path.starts_with(&grant.tool_root)
-        || path.starts_with(&grant.cwd)
-        || path.starts_with(&grant.scratch_root)
-        || observation.tool_executable.as_deref() != Some(executable)
+    // `std::fs::canonicalize` preserves the Windows `\\?\` prefix on grant
+    // roots while the resolved executable fact strips it for lexical binding;
+    // compare normalized paths so both representations agree on containment.
+    let tool_root_text = grant.tool_root.to_string_lossy();
+    let cwd_text = grant.cwd.to_string_lossy();
+    let scratch_text = grant.scratch_root.to_string_lossy();
+    let normalized_executable = strip_extended_prefix(executable);
+    let normalized_tool_root = strip_extended_prefix(&tool_root_text);
+    let normalized_cwd = strip_extended_prefix(&cwd_text);
+    let normalized_scratch = strip_extended_prefix(&scratch_text);
+    let path = Path::new(normalized_executable.as_ref());
+    if !path.starts_with(normalized_tool_root.as_ref())
+        || path.starts_with(normalized_cwd.as_ref())
+        || path.starts_with(normalized_scratch.as_ref())
+        || observation
+            .tool_executable
+            .as_deref()
+            .map(strip_extended_prefix)
+            .as_deref()
+            != Some(normalized_executable.as_ref())
     {
         push_unique(
             &mut reasons,

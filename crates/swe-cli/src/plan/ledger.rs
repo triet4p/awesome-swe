@@ -68,6 +68,7 @@ pub(super) struct PlannerCore {
     pub(super) scope_diff: Option<ScopeDiff>,
     pub(super) schedule: SchedulePlan,
     pub(super) root: std::path::PathBuf,
+    pub(super) snapshot_digest: Option<String>,
 }
 
 pub(super) fn derive_core(inputs: PlanInputs<'_>) -> (PlanReport, PlannerCore) {
@@ -166,7 +167,7 @@ pub(super) fn derive_core(inputs: PlanInputs<'_>) -> (PlanReport, PlannerCore) {
     } else {
         Vec::new()
     };
-    let schedule = schedule::derive(ScheduleRequest {
+    let mut schedule = schedule::derive(ScheduleRequest {
         ledger: &ledger,
         impact: &impact,
         timings: &timings,
@@ -197,6 +198,8 @@ pub(super) fn derive_core(inputs: PlanInputs<'_>) -> (PlanReport, PlannerCore) {
         },
         grant: execution_grant,
     });
+    let snapshot_digest =
+        super::snapshot_digest::bind_verified_snapshot(&mut schedule, git_snapshot.as_ref(), fresh);
 
     let obligation_gaps: BTreeSet<usize> = impact
         .gaps
@@ -521,6 +524,7 @@ pub(super) fn derive_core(inputs: PlanInputs<'_>) -> (PlanReport, PlannerCore) {
         scope_diff,
         schedule,
         root: root.to_path_buf(),
+        snapshot_digest,
     };
     (report, core)
 }
