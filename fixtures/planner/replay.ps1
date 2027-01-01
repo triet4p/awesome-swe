@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Binary,
     [Parameter(Mandatory = $true)][string]$Scratch,
-    [Parameter(Mandatory = $true)][string]$RunnerSpec
+    [Parameter(Mandatory = $true)][string]$RunnerSpec,
+    [switch]$VerificationState
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +29,16 @@ if (-not (Test-Path -LiteralPath $runnerSpecPath -PathType Leaf)) { throw "Runne
 
 $matrix = Get-Content -LiteralPath (Join-Path $launcherDir 'matrix.json') -Raw | ConvertFrom-Json
 $profile = Get-Content -LiteralPath $runnerSpecPath -Raw | ConvertFrom-Json
+$activeCases = @($matrix.cases)
+$stateRootBase = $null
+if ($VerificationState) {
+    . (Join-Path $launcherDir 'replay-verification.ps1')
+    $stateRootBase = Join-Path $scratchPath 'verification-state'
+    if (-not $stateRootBase.StartsWith($scratchPath + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Verification state root must be under the caller scratch root.'
+    }
+    $activeCases += @($matrix.verification_cases)
+}
 if ($profile.schema -ne 'aw-swe-planner-replay-runner/1') {
     throw 'RunnerSpec schema must be aw-swe-planner-replay-runner/1.'
 }
@@ -81,6 +92,12 @@ foreach ($dir in @($caseRoot, $grantRoot, $contractRoot, $canaryBin, $referenceR
     if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
 }
+if ($VerificationState) {
+    foreach ($dir in @($stateRootBase, (Join-Path $scratchPath 'verification-barriers'), (Join-Path $scratchPath 'verification-tools'))) {
+        if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+}
 $canaryMarker = Join-Path $scratchPath 'canary-marker.txt'
 foreach ($name in $script:CANARY_BINARIES) {
     Write-Utf8NoBom -Path (Join-Path $canaryBin $name) -Text (
@@ -92,8 +109,9 @@ $baseDir = Join-Path $launcherDir 'base'
 $ledgerCases = New-Object 'System.Collections.Generic.List[object]'
 $setupError = $null
 
-foreach ($case in $matrix.cases) {
+foreach ($case in $activeCases) {
     $caseId = [string]$case.id
+    $isVerificationCase = ($VerificationState -and $case.PSObject.Properties.Name -contains 'steps')
     Write-Output "CASE=$caseId"
     $caseDir = Join-Path $caseRoot $caseId
     $repo = Join-Path $caseDir 'repo'
@@ -112,7 +130,17 @@ foreach ($case in $matrix.cases) {
     $allOutput = ''
     $planExit = -1
     $executeExit = -1
+    $caseRecord = $null
     try {
+        if ($isVerificationCase) {
+            $caseRecord = Invoke-VerificationCase -Case $case -Matrix $matrix -Binary $binaryPath -LauncherDir $launcherDir `
+                -CaseRoot $caseRoot -GrantRoot $grantRoot -ContractRoot $contractRoot -ReferenceRoot $referenceRoot `
+                -OutputRoot $outputRoot -StateRootBase $stateRootBase -CanaryBin $canaryBin `
+                -CanaryMarker $canaryMarker -ToolPaths $toolPaths
+            $ledgerCases.Add($caseRecord)
+            Write-Output ("RESULT={0} VERDICT={1} MISMATCHES={2}" -f $caseId, $caseRecord.verdict, @($caseRecord.mismatches).Count)
+            continue
+        }
         $fixture = New-CaseRepository -Case $case -Matrix $matrix -BaseDir $baseDir -Repo $repo -Bin $binaryPath -ToolsDir $caseToolsDir -ToolPaths $caseToolPaths
         $baseOid = $fixture.base
         $headOid = $fixture.head
@@ -200,14 +228,18 @@ foreach ($case in $matrix.cases) {
             expected_red = ([int]$reference.pyright.error_count -gt 0)
         }
     } catch {
-        $setupError = "$caseId`: $($_.Exception.Message)"
+        $setupError = "$caseId [setup_error]: $($_.Exception.Message)"
         $caseRecord = [ordered]@{
             case_id = $caseId
             family = [string]$case.family
             dimension = [string]$case.dimension
-            verdict = 'fail'
+            verification = [bool]$isVerificationCase
+            verdict = 'setup_error'
+            setup_error = $true
             rows = @()
-            mismatches = @([pscustomobject]@{ row_id = 'harness/setup'; expected = 'complete fixture, plan, reference'; observed = $setupError; match = $false; note = $_.ScriptStackTrace })
+            steps = @()
+            reference = [ordered]@{ pyright = [ordered]@{ error_count = 0 }; ruff = [ordered]@{ error_count = 0 }; offered = 0; type_root_files = @() }
+            mismatches = @([pscustomobject]@{ row_id = 'harness/setup_error'; expected = 'complete fixture, plan, reference'; observed = $setupError; match = $false; note = $_.ScriptStackTrace })
             explained_invocation_deltas = @()
             intentional_gap = $false
             expected_red = $false
@@ -219,10 +251,13 @@ foreach ($case in $matrix.cases) {
 }
 
 $failures = @($ledgerCases | Where-Object { $_.verdict -ne 'pass' })
+$setupErrors = @($ledgerCases | Where-Object { $_.verdict -eq 'setup_error' })
 $totalMismatches = 0
 foreach ($record in $ledgerCases) { $totalMismatches += @($record.mismatches).Count }
 $ledger = [ordered]@{
     schema = 'aw-swe-planner-replay-ledger/1'
+    verification_state = [bool]$VerificationState
+    state_root = $stateRootBase
     binary = $binaryPath
     runner_spec = $runnerSpecPath
     scratch = $scratchPath
@@ -237,11 +272,18 @@ $ledger = [ordered]@{
         cases = $ledgerCases.Count
         pass = ($ledgerCases.Count - $failures.Count)
         fail = $failures.Count
+        setup_errors = $setupErrors.Count
         mismatches = $totalMismatches
     }
     cases = @($ledgerCases.ToArray())
 }
 Write-Utf8NoBom -Path (Join-Path $scratchPath 'replay-ledger.json') -Text ($ledger | ConvertTo-Json -Depth 18)
+if ($VerificationState) {
+    $summary = New-VerificationSummary -Ledger $ledger `
+        -VerificationRecords @($ledgerCases | Where-Object { $_.verification }) `
+        -BinaryDigest (Get-Sha256Hex -Path $binaryPath)
+    Write-Utf8NoBom -Path (Join-Path $scratchPath 'verification-summary.json') -Text ($summary | ConvertTo-Json -Depth 14)
+}
 
 $markdown = New-Object 'System.Collections.Generic.List[string]'
 $markdown.Add('# Cold planner replay ledger')
@@ -267,14 +309,17 @@ foreach ($record in $ledgerCases) {
 }
 Write-Utf8NoBom -Path (Join-Path $scratchPath 'replay-ledger.md') -Text (($markdown -join "`n") + "`n")
 
-Write-Output ("CASES={0} PASS={1} FAIL={2} MISMATCHES={3}" -f $ledger.counts.cases, $ledger.counts.pass, $ledger.counts.fail, $ledger.counts.mismatches)
+Write-Output ("CASES={0} PASS={1} FAIL={2} SETUP_ERRORS={3} MISMATCHES={4}" -f $ledger.counts.cases, $ledger.counts.pass, $ledger.counts.fail, $ledger.counts.setup_errors, $ledger.counts.mismatches)
 Write-Output ("LEDGER={0}" -f (Join-Path $scratchPath 'replay-ledger.json'))
+if ($VerificationState) {
+    Write-Output ("SUMMARY={0}" -f (Join-Path $scratchPath 'verification-summary.json'))
+}
 if ($setupError) {
-    Write-Error "Harness setup or case failure: $setupError"
+    [Console]::Error.WriteLine("SETUP_ERROR (never a pass): $setupError")
     exit 2
 }
 if ($failures.Count -gt 0) {
-    Write-Error ("Observed outcomes did not match {0} case oracle(s); see the ledger." -f $failures.Count)
+    [Console]::Error.WriteLine(("Observed outcomes did not match {0} case oracle(s); see the ledger." -f $failures.Count))
     exit 1
 }
 exit 0

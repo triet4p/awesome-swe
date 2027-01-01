@@ -605,5 +605,361 @@
         ]
       }
     }
+  ],
+  "verification_profiles": {
+    "cold_ran": {
+      "schema": "aw-swe-plan-verification/1",
+      "status": "incomplete",
+      "authority": "execution_shadow_only",
+      "origin": "ran",
+      "invoked_processes": { "min": 1, "max": 10 },
+      "process_count": { "min": 1, "max": 10 },
+      "materialized_count": { "min": 1, "max": 10 },
+      "original_run_ref": "null",
+      "findings": [],
+      "reasons_include": ["required_incomplete"],
+      "reasons_exclude": ["permission_not_granted", "digest_mismatch"],
+      "executed_cfg002": {
+        "status": "pass",
+        "coverage": "discharged",
+        "tool": "rufflintformat",
+        "targets": ["src/app.py"]
+      }
+    },
+    "warm_reused": {
+      "schema": "aw-swe-plan-verification/1",
+      "status": "incomplete",
+      "authority": "execution_shadow_only",
+      "origin": "reused",
+      "invoked_processes": { "min": 0, "max": 0 },
+      "process_count": { "min": 0, "max": 0 },
+      "materialized_count": { "min": 0, "max": 0 },
+      "original_run_ref": "non_null",
+      "findings": [],
+      "reasons_include": ["required_incomplete"],
+      "reasons_exclude": ["permission_not_granted", "digest_mismatch"],
+      "executed_cfg002": {
+        "status": "pass",
+        "coverage": "discharged",
+        "tool": "rufflintformat",
+        "targets": ["src/app.py"]
+      }
+    },
+    "disabled_v1": {
+      "schema": "aw-swe-plan/1",
+      "status": "incomplete",
+      "authority": "execution_shadow_only",
+      "process_count": { "min": 1, "max": 10 },
+      "materialized_count": { "min": 1, "max": 10 },
+      "findings": [],
+      "executed_cfg002": {
+        "status": "pass",
+        "coverage": "discharged",
+        "tool": "rufflintformat",
+        "targets": ["src/app.py"]
+      }
+    },
+    "drift_no_reuse": {
+      "schema": "aw-swe-plan-verification/1",
+      "status": "incomplete",
+      "authority": "execution_shadow_only",
+      "no_reuse": true,
+      "findings": [],
+      "reasons_exclude": ["permission_not_granted", "digest_mismatch"]
+    },
+    "denied_miss_gap": {
+      "schema": "aw-swe-plan-verification/1",
+      "status": "incomplete",
+      "authority": "execution_shadow_only",
+      "origin": "<none>",
+      "invoked_processes": { "min": 0, "max": 0 },
+      "process_count": { "min": 0, "max": 0 },
+      "materialized_count": { "min": 0, "max": 0 },
+      "no_reuse": true,
+      "findings": [],
+      "reasons_include": ["no_execution_permission"]
+    }
+  },
+  "verification_cases": [
+    {
+      "id": "M4-REUSE-COLD-SEED-WARM",
+      "family": "M4-reuse",
+      "dimension": "E1",
+      "purpose": "Cold seed then warm on the same B/H, grant and state: native CFG-002 is measured once and reused on the second run with zero invocations, unchanged findings/coverage and linked original run.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "seed", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" },
+        { "id": "warm", "verb": "cli", "boundary": "handoff", "profile": "warm_reused", "compare_to_seed": true, "state_files": "present" }
+      ],
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Seed invokes native ruff for CFG-002; warm reuses the exact record with 0 invocations and links the original run. Independent cold reference still checks the whole declared type root src; coverage and findings are unchanged."
+      ]
+    },
+    {
+      "id": "M4-DISABLED",
+      "family": "M4-reuse",
+      "dimension": "E4",
+      "purpose": "Disabled opt-in keeps M3 aw-swe-plan/1, full native measurement, and zero verification state IO; plan-only with --verification-state is a usage error with no state IO.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "disabled", "verb": "disabled", "boundary": "handoff", "profile": "disabled_v1", "state_files": "absent" },
+        { "id": "plan_only", "verb": "plan_only", "boundary": "handoff", "expect": { "exit": 2 }, "state_files": "absent" }
+      ],
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Disabled run performs the full cold native measurement with no state files and emits the unchanged v1 report; cold reference checks full src."
+      ]
+    },
+    {
+      "id": "M4-RESET",
+      "family": "M4-reuse",
+      "dimension": "E4",
+      "purpose": "Deleting disposable state returns the next run to cold measurement; no hidden cache survives outside the caller state directory.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "seed", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" },
+        { "id": "warm", "verb": "cli", "boundary": "handoff", "profile": "warm_reused", "compare_to_seed": true, "state_files": "present" },
+        { "id": "reset", "verb": "reset", "state_files": "absent" },
+        { "id": "cold_again", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" }
+      ],
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "State deletion removes the published record; cold_again re-measures natively and recreates the disposable state. Cold reference on full src is unchanged."
+      ]
+    },
+    {
+      "id": "M4-DRIFT-BASE",
+      "family": "M4-reuse",
+      "dimension": "E2",
+      "purpose": "Changed base OID (alternate base commit) with the same head must not hit the seed record; cold reference on the drifted pair stays the oracle.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "base_alt": { "files": { "docs/architecture.txt": "# alternate base architecture note\n" } },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "seed", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" },
+        { "id": "drift_base", "verb": "cli", "boundary": "handoff", "base_ref": "B2", "head_ref": "H", "profile": "drift_no_reuse", "state_files": "present" }
+      ],
+      "reference_pair": { "base": "B2", "head": "H" },
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Base OID drift invalidates equivalence: no reused row or linked original run; cold reference on (B2,H) checks full src."
+      ]
+    },
+    {
+      "id": "M4-DRIFT-RUNNER",
+      "family": "M4-reuse",
+      "dimension": "E2",
+      "purpose": "Changed runner version in an otherwise identical grant must not hit the seed record.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "seed", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" },
+        { "id": "drift_runner", "verb": "cli", "boundary": "handoff", "runner_version": "0.11.13-alt", "profile": "drift_no_reuse", "state_files": "present" }
+      ],
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Runner version drift changes trusted tool facts: no reused row or linked original run; cold reference on src is unchanged."
+      ]
+    },
+    {
+      "id": "M4-DRIFT-DEPENDENCY",
+      "family": "M4-reuse",
+      "dimension": "E2",
+      "purpose": "Changed dependency lock in H2 while src/app.py stays identical to H must not reuse the H record.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "extra_commits": [
+        { "id": "H2", "message": "dependency drift", "files": { "tools/ruff.lock": "# dependency pin changed for drift\n" } }
+      ],
+      "steps": [
+        { "id": "seed", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" },
+        { "id": "drift_dep", "verb": "cli", "boundary": "handoff", "base_ref": "B", "head_ref": "H2", "profile": "drift_no_reuse", "state_files": "present" }
+      ],
+      "reference_pair": { "base": "B", "head": "H2" },
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Dependency lock drift changes the bound head: no reused row or linked original run; cold reference on (B,H2) checks full src."
+      ]
+    },
+    {
+      "id": "M4-DRIFT-PERMISSION",
+      "family": "M4-reuse",
+      "dimension": "E2",
+      "purpose": "Revoking native permission on an identical B/H must not reuse the prior native measurement; reports no_execution_permission with zero spawns.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "seed", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" },
+        { "id": "deny", "verb": "cli", "boundary": "handoff", "permissions": { "native": false, "external": false, "model": false }, "profile": "denied_miss_gap", "state_files": "present" }
+      ],
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Permission revocation blocks native admission: miss_gap with zero invocation and no reuse of the earlier grant's record; cold reference on src is unchanged."
+      ]
+    },
+    {
+      "id": "M4-FAULT-RECORDS",
+      "family": "M4-reuse",
+      "dimension": "E4",
+      "purpose": "Tampered (forged digest/status) and corrupt (truncated JSON) published records must not produce a false pass or a reused row; each falls back to a cold measurement.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "seed", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" },
+        { "id": "forge", "verb": "forge", "state_files": "present" },
+        { "id": "forged_run", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" },
+        { "id": "corrupt", "verb": "corrupt", "state_files": "present" },
+        { "id": "corrupt_run", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "state_files": "present" }
+      ],
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Forged and corrupt records are rejected by digest/schema checks; both runs measure natively instead of claiming a false pass. Cold reference on src is unchanged."
+      ]
+    },
+    {
+      "id": "M4-MULTI-PROCESS",
+      "family": "M4-reuse",
+      "dimension": "E3",
+      "purpose": "Two concurrent CLI processes against one state: lease handshake ensures one owner spawns native ruff while the contending consumer gets a truthful gap with zero spawns; a later sequential run reuses the owner's record.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "pair", "verb": "pair", "boundary": "handoff", "runner_wrapper": true, "state_files": "present" }
+      ],
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Concurrent pair produces exactly one spawn-equivalent native measurement; the dependent consumer emits a gap with zero spawns, and the subsequent sequential run reuses the owner's record. Cold reference checks full src."
+      ]
+    },
+    {
+      "id": "M4-LATE-STALE",
+      "family": "M4-reuse",
+      "dimension": "E3",
+      "purpose": "Late owner publish after a fenced higher generation must not downgrade the lease or overwrite the newer published record; subsequent run reuses the newer record.",
+      "boundary": "handoff",
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "permissions": { "native": true, "external": false, "model": false },
+      "head": { "files": { "src/app.py": "# clean reuse fixture head edit\n" } },
+      "steps": [
+        { "id": "seed", "verb": "cli", "boundary": "handoff", "profile": "cold_ran", "runner_wrapper": true, "state_files": "present" },
+        { "id": "late", "verb": "late", "boundary": "handoff", "runner_wrapper": true, "state_files": "present" }
+      ],
+      "expect": {
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 }
+      },
+      "explained_invocation_deltas": [
+        "Fenced takeover generation survives the stale owner's late publish; later run reuses the valid published record with zero invocations. Cold reference on src is unchanged."
+      ]
+    }
   ]
 }

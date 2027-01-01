@@ -1,0 +1,603 @@
+{
+  "schema": "aw-swe-verification-summary/1",
+  "binary_digest": "1813cb62fee469847f157f1af2e521275879540e072bb0fdfaa82c64aabc2688",
+  "runner_tool_digests": {
+    "ruff": "8ecdda3199f1264eeedc224a8aee9181269b1be61cdfae6492bfbbe2d6005ce6"
+  },
+  "counts": {
+    "matrix_cases": 12,
+    "verification_cases": 10,
+    "pass": 10,
+    "fail": 0,
+    "setup_errors": 0,
+    "mismatches": 0
+  },
+  "cases": [
+    {
+      "case_id": "M4-REUSE-COLD-SEED-WARM",
+      "dimension": "E1",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "seed",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "warm",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "reused",
+          "invoked_processes": 0,
+          "process_count": 0,
+          "materialized_count": 0,
+          "original_run_ref": "run:caller-a6a272d4f1f90a09",
+          "identity_hash": "ecb7a4adb95fc0ebe9dc85a4ba4d3d0618cb4be2e548a0ab589291ff4c4ee50d",
+          "record_digest": "f144ecc4b96fbe8e59c00fa4661f9460fab9ce5ab9b6ee590c75a995d955f3a4",
+          "state_files": 4,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Seed invokes native ruff for CFG-002; warm reuses the exact record with 0 invocations and links the original run. Independent cold reference still checks the whole declared type root src; coverage and findings are unchanged."
+      ]
+    },
+    {
+      "case_id": "M4-DISABLED",
+      "dimension": "E4",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "disabled",
+          "verb": "disabled",
+          "exit": 2,
+          "schema": "aw-swe-plan/1",
+          "status": "incomplete",
+          "origin": "<none>",
+          "invoked_processes": 0,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 0,
+          "mismatch_count": 0
+        },
+        {
+          "step": "plan_only",
+          "verb": "plan_only",
+          "exit": 2,
+          "schema": "<none>",
+          "status": "<none>",
+          "origin": "<none>",
+          "invoked_processes": 0,
+          "process_count": 0,
+          "materialized_count": 0,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 0,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Disabled run performs the full cold native measurement with no state files and emits the unchanged v1 report; cold reference checks full src."
+      ]
+    },
+    {
+      "case_id": "M4-RESET",
+      "dimension": "E4",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "seed",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "warm",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "reused",
+          "invoked_processes": 0,
+          "process_count": 0,
+          "materialized_count": 0,
+          "original_run_ref": "run:caller-a6a272d4f1f90a09",
+          "identity_hash": "a5362fe135e7aba4694644ae1b9ab4d26dfe396dcf3ff7fe7ce1635b190e5d85",
+          "record_digest": "04dd436ef1f696d9f868128488a39e7451570c634e9e2620dfa086826c878cf9",
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "cold_again",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "State deletion removes the published record; cold_again re-measures natively and recreates the disposable state. Cold reference on full src is unchanged."
+      ]
+    },
+    {
+      "case_id": "M4-DRIFT-BASE",
+      "dimension": "E2",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "seed",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "drift_base",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 8,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 0,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Base OID drift invalidates equivalence: no reused row or linked original run; cold reference on (B2,H) checks full src."
+      ]
+    },
+    {
+      "case_id": "M4-DRIFT-RUNNER",
+      "dimension": "E2",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "seed",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "drift_runner",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Runner version drift changes trusted tool facts: no reused row or linked original run; cold reference on src is unchanged."
+      ]
+    },
+    {
+      "case_id": "M4-DRIFT-DEPENDENCY",
+      "dimension": "E2",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "seed",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "drift_dep",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "<none>",
+          "invoked_processes": 0,
+          "process_count": 0,
+          "materialized_count": 0,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Dependency lock drift changes the bound head: no reused row or linked original run; cold reference on (B,H2) checks full src."
+      ]
+    },
+    {
+      "case_id": "M4-DRIFT-PERMISSION",
+      "dimension": "E2",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "seed",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "deny",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "<none>",
+          "invoked_processes": 0,
+          "process_count": 0,
+          "materialized_count": 0,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Permission revocation blocks native admission: miss_gap with zero invocation and no reuse of the earlier grant's record; cold reference on src is unchanged."
+      ]
+    },
+    {
+      "case_id": "M4-FAULT-RECORDS",
+      "dimension": "E4",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "seed",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "forged_run",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "corrupt_run",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Forged and corrupt records are rejected by digest/schema checks; both runs measure natively instead of claiming a false pass. Cold reference on src is unchanged."
+      ]
+    },
+    {
+      "case_id": "M4-MULTI-PROCESS",
+      "dimension": "E3",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "pair",
+          "verb": "pair",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran+miss_gap+reused",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": "run:caller-13ef346440be8c0d",
+          "identity_hash": "09bb94b649f8169ee4cd2aead4dd480d09a329550d654d5ce535f8339f4a2017",
+          "record_digest": "c32e1ef147ae7a2c54eb50a3b548af48ce042fdd9128e84096cf80aa90ff7909",
+          "state_files": 4,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Concurrent pair produces exactly one spawn-equivalent native measurement; the dependent consumer emits a gap with zero spawns, and the subsequent sequential run reuses the owner's record. Cold reference checks full src."
+      ]
+    },
+    {
+      "case_id": "M4-LATE-STALE",
+      "dimension": "E3",
+      "verdict": "pass",
+      "base_oid": "78298cf616e9479b8d1425c46dff95fae6db2a21",
+      "head_oid": "d4cb032e4021f75a39b2d8686e5b697c7b2af271",
+      "extra_oids": {},
+      "step_summaries": [
+        {
+          "step": "seed",
+          "verb": "cli",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": null,
+          "identity_hash": null,
+          "record_digest": null,
+          "state_files": 4,
+          "mismatch_count": 0
+        },
+        {
+          "step": "late",
+          "verb": "late",
+          "exit": 2,
+          "schema": "aw-swe-plan-verification/1",
+          "status": "incomplete",
+          "origin": "ran+reused",
+          "invoked_processes": 2,
+          "process_count": 3,
+          "materialized_count": 1,
+          "original_run_ref": "run:caller-e23de274dd1922ee",
+          "identity_hash": "dc8630970f55b411f48b5f58c4a4f85c4e646f37d81adb48caee8f0df4ab5205",
+          "record_digest": "939ca83b329617eab28ebd563799928682b5812595edab8c1c27d5774ed8c2ca",
+          "state_files": 5,
+          "mismatch_count": 0
+        }
+      ],
+      "reference": {
+        "pyright_error_count": 0,
+        "ruff_error_count": 0,
+        "offered": 1,
+        "type_root_files": [
+          "src/app.py",
+          "src/consumer.py",
+          "src/provider.py"
+        ],
+        "expected_red": false
+      },
+      "mismatch_rows": [],
+      "explained_invocation_deltas": [
+        "Fenced takeover generation survives the stale owner's late publish; later run reuses the valid published record with zero invocations. Cold reference on src is unchanged."
+      ]
+    }
+  ]
+}

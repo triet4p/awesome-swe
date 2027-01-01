@@ -69,9 +69,11 @@ function Invoke-Captured {
         $proc.StandardInput.Write($StdinText)
         $proc.StandardInput.Close()
     }
-    $stdout = $proc.StandardOutput.ReadToEnd()
-    $stderr = $proc.StandardError.ReadToEnd()
+    $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+    $stderrTask = $proc.StandardError.ReadToEndAsync()
     $proc.WaitForExit()
+    $stdout = $stdoutTask.GetAwaiter().GetResult()
+    $stderr = $stderrTask.GetAwaiter().GetResult()
     return [pscustomobject]@{
         exit = $proc.ExitCode
         stdout = $stdout
@@ -181,6 +183,7 @@ function New-CaseRepository {
     $hooks = Join-Path (Split-Path -Parent $Repo) 'empty-hooks'
     New-Item -ItemType Directory -Path $hooks -Force | Out-Null
     Invoke-GitFixture -Repo $Repo -Arguments @('init', '--quiet') | Out-Null
+    $branch = Invoke-GitFixture -Repo $Repo -Arguments @('symbolic-ref', '--short', 'HEAD') -Text
     Invoke-GitFixture -Repo $Repo -Arguments @('config', 'core.autocrlf', 'false') | Out-Null
     Invoke-GitFixture -Repo $Repo -Arguments @('config', 'core.hooksPath', $hooks) | Out-Null
     Invoke-GitFixture -Repo $Repo -Arguments @('config', 'commit.gpgsign', 'false') | Out-Null
@@ -205,6 +208,18 @@ function New-CaseRepository {
     Invoke-GitFixture -Repo $Repo -Arguments @('add', '--all') | Out-Null
     Invoke-GitFixture -Repo $Repo -Arguments @('commit', '--quiet', '-m', 'base') | Out-Null
     $baseOid = Invoke-GitFixture -Repo $Repo -Arguments @('rev-parse', 'HEAD') -Text
+    $extraOids = @{}
+
+    if ($Case.PSObject.Properties.Name -contains 'base_alt' -and $Case.base_alt -and $Case.base_alt.files) {
+        Invoke-GitFixture -Repo $Repo -Arguments @('checkout', '--quiet', '-b', 'replay-base-alt', $baseOid) | Out-Null
+        foreach ($name in $Case.base_alt.files.PSObject.Properties.Name) {
+            Write-Utf8NoBom -Path (Join-Path $Repo $name) -Text ([string]$Case.base_alt.files.$name)
+        }
+        Invoke-GitFixture -Repo $Repo -Arguments @('add', '--all') | Out-Null
+        Invoke-GitFixture -Repo $Repo -Arguments @('commit', '--quiet', '-m', 'base-alt') | Out-Null
+        $extraOids['B2'] = Invoke-GitFixture -Repo $Repo -Arguments @('rev-parse', 'HEAD') -Text
+        Invoke-GitFixture -Repo $Repo -Arguments @('checkout', '--quiet', $branch) | Out-Null
+    }
 
     $head = $Case.head
     if ($head.files) {
@@ -237,9 +252,23 @@ function New-CaseRepository {
     Invoke-GitFixture -Repo $Repo -Arguments @('commit', '--quiet', '-m', 'head') | Out-Null
     $headOid = Invoke-GitFixture -Repo $Repo -Arguments @('rev-parse', 'HEAD') -Text
 
+    if ($Case.PSObject.Properties.Name -contains 'extra_commits' -and @($Case.extra_commits).Count -gt 0) {
+        Invoke-GitFixture -Repo $Repo -Arguments @('checkout', '--quiet', '-b', 'replay-extra-commits') | Out-Null
+        foreach ($extra in @($Case.extra_commits)) {
+            foreach ($name in $extra.files.PSObject.Properties.Name) {
+                Write-Utf8NoBom -Path (Join-Path $Repo $name) -Text ([string]$extra.files.$name)
+            }
+            Invoke-GitFixture -Repo $Repo -Arguments @('add', '--all') | Out-Null
+            Invoke-GitFixture -Repo $Repo -Arguments @('commit', '--quiet', '-m', $extra.message) | Out-Null
+            $extraOids[[string]$extra.id] = Invoke-GitFixture -Repo $Repo -Arguments @('rev-parse', 'HEAD') -Text
+        }
+        Invoke-GitFixture -Repo $Repo -Arguments @('checkout', '--quiet', $branch) | Out-Null
+    }
+
     return [pscustomobject]@{
         base = $baseOid
         head = $headOid
+        extra_oids = $extraOids
         diff = (Invoke-GitFixture -Repo $Repo -Arguments @('diff', '--name-status', $baseOid, $headOid) -Text)
     }
 }
