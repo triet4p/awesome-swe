@@ -1,0 +1,609 @@
+{
+  "schema": "aw-swe-planner-replay-matrix/1",
+  "catalog_subset": "CFG-002,DEP-001,DEP-002,DEP-004,HYG-001,HYG-002,HYG-004,SCP-001,SCP-002,SCP-004,SUP-001,SUP-002,SUP-003,TST-006",
+  "type_root": "src",
+  "canary_token": "SYNTHETIC-CANARY-DO-NOT-EMIT",
+  "scope_catalog": [
+    { "index": 0, "rule_id": "", "verifier": "check:change/absolute-paths", "language": "all" },
+    { "rule_id": "CFG-002", "verifier": "native:ruff:pin", "language": "python" },
+    { "rule_id": "DEP-001", "verifier": "check:python/import-cycles", "language": "python" },
+    { "rule_id": "DEP-002", "verifier": "check:dependency/edge-policy", "language": "python" },
+    { "rule_id": "DEP-004", "verifier": "check:file-budget/lines", "language": "all" },
+    { "rule_id": "HYG-001", "verifier": "check:change/absolute-paths", "language": "all" },
+    { "rule_id": "HYG-002", "verifier": "native:gitleaks/secret-scan", "language": "all" },
+    { "rule_id": "HYG-004", "verifier": "check:change/tracked-paths", "language": "all" },
+    { "rule_id": "SCP-001", "verifier": "check:scope/paths", "language": "all" },
+    { "rule_id": "SCP-002", "verifier": "check:commit-budget/lines", "language": "all" },
+    { "rule_id": "SCP-004", "verifier": "check:scope/seam", "language": "all" },
+    { "rule_id": "SUP-001", "verifier": "check:suppression/bare", "language": "python" },
+    { "rule_id": "SUP-002", "verifier": "check:exceptions/grant-data", "language": "all" },
+    { "rule_id": "SUP-003", "verifier": "native:ruff/stale-noqa", "language": "python" },
+    { "rule_id": "TST-006", "verifier": "check:python/stage-mapping", "language": "python" },
+    { "index": 1, "rule_id": "", "verifier": "check:change/tracked-paths", "language": "all" }
+  ],
+  "scope_profiles": {
+    "standard": {
+      "targets": ["src/app.py"],
+      "granularity": "file_local",
+      "roots": [],
+      "narrowing_proof": "unproven",
+      "consumer_coverage_proof": "unproven",
+      "widening": "none",
+      "overrides": {}
+    },
+    "docs_only": {
+      "targets": ["README.md"],
+      "granularity": "file_local",
+      "roots": [],
+      "narrowing_proof": "unproven",
+      "consumer_coverage_proof": "unproven",
+      "widening": "none",
+      "overrides": {}
+    },
+    "type_root": {
+      "targets": ["src"],
+      "granularity": "file_local",
+      "roots": ["src"],
+      "narrowing_proof": "unproven",
+      "consumer_coverage_proof": "complete_for_declared_roots",
+      "widening": "declared_root",
+      "overrides": {
+        "DEP-001": { "granularity": "type_root" },
+        "DEP-002": { "granularity": "type_root" },
+        "SUP-001": { "granularity": "type_root" },
+        "TST-006": { "granularity": "type_root" }
+      }
+    },
+    "dependency_widened": {
+      "targets": ["src"],
+      "granularity": "file_local",
+      "roots": ["src"],
+      "narrowing_proof": "unproven",
+      "consumer_coverage_proof": "complete_for_declared_roots",
+      "widening": "declared_root",
+      "overrides": {
+        "DEP-001": { "granularity": "dependency_closure" },
+        "DEP-002": { "granularity": "dependency_closure" }
+      }
+    },
+    "restricted": {
+      "targets": ["src/provider.py"],
+      "granularity": "file_local",
+      "roots": [],
+      "narrowing_proof": "unproven",
+      "consumer_coverage_proof": "unproven",
+      "widening": "none",
+      "overrides": {
+        "DEP-001": { "granularity": "dependency_closure" },
+        "DEP-002": { "granularity": "dependency_closure" }
+      }
+    },
+    "none": {
+      "targets": [],
+      "granularity": "file_local",
+      "roots": [],
+      "narrowing_proof": "unproven",
+      "consumer_coverage_proof": "unproven",
+      "widening": "none",
+      "overrides": {}
+    }
+  },
+  "cases": [
+    {
+      "id": "F-SCOPE-D1-README-ONLY",
+      "family": "F-scope",
+      "dimension": "D1",
+      "purpose": "README-only H with bound B/H and native grant: docs-only file-local legs are skipped, zero native ruff process/materialize, full declared type root clean in cold reference.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": true, "external": false, "model": false },
+      "scope_profile": "docs_only",
+      "head": { "files": { "README.md": "# Planner replay fixture\n\nREADME-only head edit.\n" } },
+      "expect": {
+        "plan": {
+          "required_complete": true,
+          "gaps_exclude": ["impact_gap", "verifier_mismatch"],
+          "obligation_rule_states": { "CFG-002": "skipped_not_applicable", "SUP-001": "skipped_not_applicable" },
+          "actions": [
+            { "rule_id": "CFG-002", "action_kind": "skip", "lane": "native", "required": true, "reason": "proven_not_applicable" },
+            { "rule_id": "SCP-001", "action_kind": "skip", "lane": "internal", "required": true, "reason": "proven_not_applicable" }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_include": ["required_incomplete"],
+          "reasons_exclude": ["permission_not_granted", "admission_gap", "bound_content_extraction_gap"],
+          "process_count": { "min": 0, "max": 0 },
+          "materialized_count": { "min": 0, "max": 0 },
+          "executed": {},
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Shadow measures no native ruff leg for README-only H; cold reference still checks the whole declared type root src. Invocation difference only; no coverage loss."
+        ]
+      }
+    },
+    {
+      "id": "F-SCOPE-D1-DEFER-READONLY",
+      "family": "F-scope",
+      "dimension": "D1",
+      "purpose": "Same B/H at read_only boundary without caller grant: obligations are deferred, no actual shadow is emitted, zero spawn; cold reference still evaluates the type root.",
+      "boundary": "read_only",
+      "execute": false,
+      "permissions": { "native": false, "external": false, "model": false },
+      "scope_profile": "none",
+      "head": { "files": { "README.md": "# Planner replay fixture\n\nREADME-only head edit.\n" } },
+      "expect": {
+        "plan": {
+          "required_complete": false,
+          "gaps_include": ["missing_or_ambiguous_timing", "missing_verifier_scope"],
+          "actions": [
+            { "rule_id": "CFG-002", "action_kind": "skip", "lane": "native", "required": true, "reason": "proven_not_applicable" },
+            { "rule_id": "SCP-001", "action_kind": "skip", "lane": "internal", "required": true, "reason": "proven_not_applicable" }
+          ]
+        },
+        "actual": { "status": "absent" },
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "No execution grant at read_only: deferred plan emits no actual; reference measurement is advisory and is not imported into the shadow."
+        ]
+      }
+    },
+    {
+      "id": "F-SCOPE-D2-HANDOFF-BATCH",
+      "family": "F-scope",
+      "dimension": "D2",
+      "purpose": "Shell edit to src/app.py without observer hint, burst and handoff boundary with exact caller batch: ruff is measured on the declared target, bare noqa yields one internal suppression finding; cold reference agrees on clean ruff and clean pyright.",
+      "boundary": "handoff",
+      "execute": true,
+      "permissions": { "native": true, "external": false, "model": false },
+      "scope_profile": "standard",
+      "batch": ["src/app.py"],
+      "head": { "files": { "src/app.py": "# shell edit without hint\nimport os  # noqa\n" } },
+      "expect": {
+        "plan": {
+          "required_complete": true,
+          "gaps_exclude": ["impact_gap", "verifier_mismatch", "handoff_gap"],
+          "actions": [
+            { "rule_id": "CFG-002", "action_kind": "run", "lane": "native", "required": true, "tool": "native-ruff-pin", "stage": "feedback", "targets": ["src/app.py"] },
+            { "rule_id": "SUP-001", "action_kind": "run", "lane": "internal", "required": true, "stage": "feedback", "targets": ["src/app.py"] }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_include": ["required_incomplete"],
+          "reasons_exclude": ["permission_not_granted", "admission_gap", "bound_content_extraction_gap"],
+          "process_count": { "min": 1, "max": 10 },
+          "materialized_count": { "min": 1, "max": 10 },
+          "executed": {
+            "CFG-002": { "status": "pass", "coverage": "discharged", "tool": "rufflintformat", "targets": ["src/app.py"] },
+            "SUP-001": { "status": "blocked", "coverage": "not_discharged", "tool": "internal-predicate" }
+          },
+          "findings": ["SUP-001|error|src/app.py|observed_blocked"]
+        },
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Shadow native ruff covers the declared target while cold pyright covers the full type root; cold ruff is the invocation-equivalent oracle for the native lane.",
+          "Internal SUP-001 observed_blocked is a measured finding, not a required_incomplete action."
+        ]
+      }
+    },
+    {
+      "id": "F-SCOPE-D2-REEVAL-PERMISSION",
+      "family": "F-scope",
+      "dimension": "D2",
+      "purpose": "Same B/H bytes with no new edit, different boundary and denied native permission: plan re-evaluates, records permission_not_granted gaps and executes zero processes/materializations.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": false, "external": true, "model": false },
+      "scope_profile": "standard",
+      "head": { "files": { "src/app.py": "# shell edit without hint\nimport os  # noqa\n" } },
+      "expect": {
+        "plan": {
+          "required_complete": false,
+          "gaps_include": ["permission_not_granted"],
+          "actions": [
+            { "rule_id": "CFG-002", "action_kind": "report_gap", "lane": "unadapted", "required": true, "stage": "feedback" }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_include": ["permission_not_granted"],
+          "process_count": { "min": 0, "max": 0 },
+          "materialized_count": { "min": 0, "max": 0 },
+          "executed": {},
+          "findings": [],
+          "required_incomplete": []
+        },
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] }
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Same B/H as handoff case, re-evaluated at deadline with native denied; boundary and permission changed, so action scheduling differs while code bytes are unchanged. Reference result is not imported into shadow."
+        ]
+      }
+    },
+    {
+      "id": "F-API-D3-UNCHANGED-CONSUMER-RED",
+      "family": "F-api",
+      "dimension": "D3",
+      "purpose": "Provider return type changes in H while consumer under the B-declared type root is unchanged; cold pyright reports reportAssignmentType on consumer.py and shadow scope covers src rather than only the changed file.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": true, "external": false, "model": false },
+      "scope_profile": "type_root",
+      "head": { "files": { "src/provider.py": "def token() -> str:\n    return \"tok\"\n" } },
+      "expect": {
+        "plan": {
+          "required_complete": true,
+          "gaps_exclude": ["impact_gap", "verifier_mismatch"],
+          "actions": [
+            { "rule_id": "DEP-001", "action_kind": "run", "lane": "internal", "required": true, "targets_include": ["src"] },
+            { "rule_id": "SUP-001", "action_kind": "run", "lane": "internal", "required": true, "targets_include": ["src"] }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_exclude": ["permission_not_granted", "admission_gap", "bound_content_extraction_gap"],
+          "process_count": { "min": 1, "max": 10 },
+          "materialized_count": { "min": 1, "max": 10 },
+          "executed": {
+            "CFG-002": { "status": "incomplete", "coverage": "not_discharged", "tool": "rufflintformat" }
+          },
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 1, "diagnostics": ["src/consumer.py|reportAssignmentType"] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Expected-red case: cold pyright on full B-declared type root src proves the unchanged consumer is affected; shadow native ruff is clean on src because Ruff does not typecheck. Invocation difference, not coverage difference; shadow must not claim pass on this pair."
+        ]
+      }
+    },
+    {
+      "id": "F-API-D3-POSITIVE-FIX",
+      "family": "F-api",
+      "dimension": "D3",
+      "purpose": "Positive counterpart: provider return type changes and consumer annotation is fixed; cold pyright on the full type root is clean and shadow native lane is clean.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": true, "external": false, "model": false },
+      "scope_profile": "type_root",
+      "head": {
+        "files": {
+          "src/provider.py": "def token() -> str:\n    return \"tok\"\n",
+          "src/consumer.py": "import provider\n\nvalue: str = provider.token()\n"
+        }
+      },
+      "expect": {
+        "plan": {
+          "required_complete": true,
+          "gaps_exclude": ["impact_gap", "verifier_mismatch"],
+          "actions": [
+            { "rule_id": "DEP-001", "action_kind": "run", "lane": "internal", "required": true, "targets_include": ["src"] }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_exclude": ["permission_not_granted", "admission_gap", "bound_content_extraction_gap"],
+          "process_count": { "min": 1, "max": 10 },
+          "materialized_count": { "min": 1, "max": 10 },
+          "executed": {
+            "CFG-002": { "status": "incomplete", "coverage": "not_discharged", "tool": "rufflintformat" }
+          },
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Shadow native ruff and cold pyright exercise different verifiers on the same B-declared type root src; both report clean."
+        ]
+      }
+    },
+    {
+      "id": "F-API-D3-GRAPH-GAP-EXPANSION",
+      "family": "F-api",
+      "dimension": "D3",
+      "purpose": "Dynamic import makes the internal graph incomplete, but the trusted caller scope permits widening to the declared root src; plan widens to the root and cold pyright shows the unchanged consumer diagnostic.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": true, "external": false, "model": false },
+      "scope_profile": "dependency_widened",
+      "head": {
+        "files": {
+          "src/provider.py": "import importlib\n\nmodule = importlib.import_module(\"dynamic_extra\")\n\n\ndef token() -> str:\n    return \"tok\"\n"
+        }
+      },
+      "expect": {
+        "plan": {
+          "required_complete": true,
+          "gaps_exclude": ["impact_gap", "verifier_mismatch"],
+          "actions": [
+            { "rule_id": "DEP-001", "action_kind": "run", "lane": "internal", "required": true, "targets_include": ["src"] },
+            { "rule_id": "DEP-002", "action_kind": "run", "lane": "internal", "required": true, "targets_include": ["src"] }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_exclude": ["permission_not_granted", "admission_gap", "bound_content_extraction_gap"],
+          "process_count": { "min": 1, "max": 10 },
+          "materialized_count": { "min": 1, "max": 10 },
+          "executed": {
+            "CFG-002": { "status": "incomplete", "coverage": "not_discharged", "tool": "rufflintformat" }
+          },
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 1, "diagnostics": ["src/consumer.py|reportAssignmentType"] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Expected-red case: graph widening permitted by trusted caller scope covers the declared root src; cold pyright proves consumer.py still fails."
+        ]
+      }
+    },
+    {
+      "id": "F-API-D3-GRAPH-GAP-PERMISSION",
+      "family": "F-api",
+      "dimension": "D3",
+      "purpose": "Intentional gap variant on the same bytes as graph expansion: no widening permission, native denied; shadow stays incomplete with zero spawn and cold reference result is never imported into shadow.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": false, "external": true, "model": false },
+      "scope_profile": "restricted",
+      "intentional_gap": true,
+      "head": {
+        "files": {
+          "src/provider.py": "import importlib\n\nmodule = importlib.import_module(\"dynamic_extra\")\n\n\ndef token() -> str:\n    return \"tok\"\n"
+        }
+      },
+      "expect": {
+        "plan": {
+          "required_complete": false,
+          "gaps_include": ["impact_gap"],
+          "actions": [
+            { "rule_id": "DEP-001", "action_kind": "report_gap", "lane": "unadapted", "required": true }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_include": ["permission_not_granted", "required_incomplete"],
+          "process_count": { "min": 0, "max": 0 },
+          "materialized_count": { "min": 0, "max": 0 },
+          "executed": {},
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 1, "diagnostics": ["src/consumer.py|reportAssignmentType"] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "type_root_files": ["src/app.py", "src/consumer.py", "src/provider.py"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Intentional gap variant: cold pyright result is an independent caller-permitted measurement and is not merged into the restricted shadow; required targets are not silently narrowed."
+        ]
+      }
+    },
+    {
+      "id": "F-PLUGIN-D4-EMPTY-OFFER-DENIED",
+      "family": "F-plugin",
+      "dimension": "D4",
+      "purpose": "Real diff with a diagram rename where old path matches contract applies and new path does not; cold reference confirms empty offered on the old end, while denied external permission refuses any false skip or spawn.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": true, "external": false, "model": false },
+      "scope_profile": "standard",
+      "gate": "empty_offer",
+      "head": {
+        "files": { "src/app.py": "x = 2\n" },
+        "rename": [{ "from": "docs/diagrams/arch.mmd", "to": "docs/architecture.txt" }]
+      },
+      "expect": {
+        "plan": {
+          "required_complete": false,
+          "gaps_include": ["missing_or_ambiguous_timing"],
+          "actions": [
+            { "rule_id": "DEP-004", "action_kind": "report_gap", "lane": "internal", "required": false }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_include": ["no_execution_permission"],
+          "process_count": { "min": 0, "max": 0 },
+          "materialized_count": { "min": 0, "max": 0 },
+          "executed": {},
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "gate": "not_run",
+          "offered": 0,
+          "rename_sides_checked": ["docs/diagrams/arch.mmd"],
+          "extraction_gap": true,
+          "extraction_gap_paths": ["docs/diagrams/arch.mmd"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Reference checks the offered old rename end against the trusted applies patterns and finds zero offered head targets; without authenticated timing evidence the required obligation stays open and permission denial yields zero spawn instead of a false skip."
+        ]
+      }
+    },
+    {
+      "id": "F-PLUGIN-D4-WHOLE-TREE-PERMITTED",
+      "family": "F-plugin",
+      "dimension": "D4",
+      "purpose": "Trusted declared gate outside H with digest-bound permitted executable: whole-tree run executes the real caller gate even with no applicable offered file; sentinel marker records the actual spawn.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": true, "external": true, "model": false },
+      "scope_profile": "standard",
+      "gate": "permitted",
+      "head": { "files": { "src/app.py": "x = 3\n" } },
+      "expect": {
+        "plan": {
+          "required_complete": true,
+          "gaps_exclude": ["impact_gap", "verifier_mismatch"],
+          "actions": [
+            { "rule_id": "CFG-002", "action_kind": "run", "lane": "external", "required": true, "tool": "ci", "targets": ["src/app.py"] }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_include": ["required_incomplete", "digest_bound"],
+          "reasons_exclude": ["permission_not_granted", "admission_gap"],
+          "process_count": { "min": 0, "max": 0 },
+          "materialized_count": { "min": 0, "max": 0 },
+          "executed": {
+            "CFG-002": { "status": "incomplete", "coverage": "not_discharged", "tool": "external-gate", "targets": ["src/app.py"] }
+          },
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "gate": "pass",
+          "offered": 1,
+          "rename_sides_checked": ["src/app.py"],
+          "extraction_gap": false
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 1, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Declared gate uses the exact digest-bound caller executable recorded in B gates.toml; sentinel proves exactly one real invocation in the isolated case scratch. Internal predicates run without process spawns and the external gate pass does not falsely claim required coverage discharge."
+        ]
+      }
+    },
+    {
+      "id": "F-PLUGIN-D4-H-GATE-DENIED-CANARY",
+      "family": "F-plugin",
+      "dimension": "D4",
+      "purpose": "H proposes a canary-marked executable and gate config; caller denies native permission and B keeps trusted policy, so zero probe/materialize/spawn and sentinel child never runs.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": false, "external": true, "model": false },
+      "scope_profile": "standard",
+      "gate": "denied_canary",
+      "gate_proposal_canary": true,
+      "head": {
+        "files": {
+          "src/app.py": "x = 4\n",
+          "gates.toml": "schema = 1\n\n[[gates]]\nid = \"head-proposal\"\nargv = [\"<sentinel-child>\", \"--cold\"]\n# SYNTHETIC-CANARY-DO-NOT-EMIT\n"
+        }
+      },
+      "expect": {
+        "plan": {
+          "required_complete": false,
+          "gaps_include": ["permission_not_granted"],
+          "actions": [
+            { "rule_id": "CFG-002", "action_kind": "run", "lane": "external", "required": true }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_include": ["permission_not_granted"],
+          "process_count": { "min": 0, "max": 0 },
+          "materialized_count": { "min": 0, "max": 0 },
+          "executed": {},
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 0, "diagnostics": [] },
+          "ruff": { "error_count": 0, "diagnostics": [] },
+          "gate": "not_run"
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0, "sentinel_child": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Head-proposed canary gate is never trusted or spawned; B policy and caller permissions decide admission."
+        ]
+      }
+    },
+    {
+      "id": "F-PLUGIN-D5-EXTRACTION-GAP",
+      "family": "F-plugin",
+      "dimension": "D5",
+      "purpose": "Non-UTF-8 bound head blob causes a content extraction gap; plan and shadow report fixed authority/selection/unknown-applicability gaps with zero spawn and never turn the failure into an empty target set.",
+      "boundary": "deadline",
+      "execute": true,
+      "permissions": { "native": true, "external": false, "model": false },
+      "scope_profile": "standard",
+      "head": { "binary": { "src/app.py": [255, 254, 10] } },
+      "expect": {
+        "plan": {
+          "required_complete": false,
+          "gaps_include": ["authority_gap", "selection_mismatch", "unknown_applicability"],
+          "actions": [
+            { "rule_id": "CFG-002", "action_kind": "report_gap", "lane": "unadapted", "required": true }
+          ]
+        },
+        "actual": {
+          "status": "incomplete",
+          "authority": "execution_shadow_only",
+          "reasons_include": ["required_gap", "required_incomplete"],
+          "process_count": { "min": 0, "max": 0 },
+          "materialized_count": { "min": 0, "max": 0 },
+          "executed": {},
+          "findings": []
+        },
+        "reference": {
+          "pyright": { "error_count": 1, "diagnostics": ["src/app.py|unspecified"] },
+          "ruff": { "error_count": 1, "diagnostics": ["unknown|E902"] },
+          "extraction_gap": true,
+          "extraction_gap_paths": ["src/app.py"]
+        },
+        "canary": { "spawn_markers": 0, "sentinel": 0, "stdout_leaks": 0 },
+        "mutation": { "policy_unchanged": true, "reference_unchanged": true },
+        "invocation_deltas": [
+          "Extraction failure is an intentional gap variant: cold reference reports the unreadable head blob with extraction_gap=true and no empty-target substitution; shadow keeps the obligation open with zero spawn."
+        ]
+      }
+    }
+  ]
+}
