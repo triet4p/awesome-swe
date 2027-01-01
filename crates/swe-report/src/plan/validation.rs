@@ -307,12 +307,12 @@ fn validate_actual(value: &Value, boundary: &str) -> Result<(), ValidationError>
     exact_keys(runner, RUNNER_KEYS, RUNNER_REQUIRED)?;
     string_value(runner, "name")?;
     nonempty_string(runner, "version")?;
-    if !runner["digest"].is_null() {
-        if !runner["digest"].as_str().is_some_and(|d| {
+    if !runner["digest"].is_null()
+        && !runner["digest"].as_str().is_some_and(|d| {
             d.len() == 64 && d.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        }) {
-            return Err(ValidationError::InvalidValue("digest"));
-        }
+        })
+    {
+        return Err(ValidationError::InvalidValue("digest"));
     }
     u32_value(runner, "process_count")?;
     u32_value(runner, "materialized_count")?;

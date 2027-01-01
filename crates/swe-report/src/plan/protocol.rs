@@ -237,12 +237,11 @@ pub fn validate_runner_spec(
     if !spec.permissions.native && !spec.permissions.external {
         return Err("no_execution_permission");
     }
-    if let Some(batch) = &spec.batch {
-        if batch.dirty_paths.len() > 256
-            || !batch.dirty_paths.iter().all(|path| is_safe_target(path))
-        {
-            return Err("malformed_caller_batch");
-        }
+    if let Some(batch) = &spec.batch
+        && (batch.dirty_paths.len() > 256
+            || !batch.dirty_paths.iter().all(|path| is_safe_target(path)))
+    {
+        return Err("malformed_caller_batch");
     }
     if let Some(external) = &spec.external {
         if !spec.permissions.external {
@@ -362,6 +361,7 @@ fn is_safe_target(text: &str) -> bool {
 
 /// Validate a runner's actual-result JSON on the exact B/H boundary.
 /// Only fixed reason codes are returned.
+#[allow(clippy::too_many_arguments)]
 pub fn validate_actual_result(
     text: &str,
     expected_boundary: BoundaryName,
