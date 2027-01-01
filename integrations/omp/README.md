@@ -401,6 +401,73 @@ events, consent and capability changes mid-flight, trusted-file replay
 labeling, and sibling canary isolation. Tests use deterministic event/result
 barriers and no sleeps.
 
+## Prepare-time guidance
+
+`integrations/omp/guidance.ts` and `integrations/omp/guidance-contract.ts`
+implement thin guidance on the confirmed `before_agent_start` prepare return
+path. On OMP `19.9.1`, a `before_agent_start` handler may return
+`{ message }`; the runtime appends that custom message to the prepared turn
+context, while `systemPrompt` stays unchanged when the handler does not return
+one. Guidance never calls `sendMessage`, never uses `next_turn` or a wake, never
+starts another model, never runs verification, and never adds an aw-swe tool or
+CLI step to the prompt.
+
+`registerOmpExtension(api, { observer?, guidance? })` wires the observer and
+guidance seams at the factory; the default `ompObserverExtension(api)` uses the
+same factory with an empty consent source and no feedback source, so no
+guidance is fabricated unless a trusted caller supplies those ports. Guidance
+options take `callerSource`, `consentSource`, `feedbackSource`, an optional
+`policy`, a `report` metadata sink, and an optional `sourceLabel`; the live
+`capabilityState` read is supplied by the observer handle, not cached at load.
+Each `feedbackSource.readFor(actor)` call returns the current projected
+`aw-swe-feedback/1`, the trusted current candidate binding, and optionally a
+`target` descriptor for caller/owner entitlement when no active binding exists.
+Prepare and confirm both read this source, the caller source, the consent
+source, and the capability snapshot live.
+
+The delivery router performs entitlement (`receive` only; its report port
+is never invoked and `next_turn` is not wired). A pending plan therefore uses
+the same identity, repository, session, view, binding, candidate, active
+consent, and owner/caller rules as delivery routing. The default policy selects
+only feedback items that need consumer action, have a guidance action, class,
+and next-step in the policy, touch a code-like scope (documentation-only tasks
+receive no guidance), and match the recipient role and actor kind; items are
+filtered to the binding `scopeRef` when present. A policy with no matching
+condition or no applicable item produces no guidance. Without a binding, only a
+generic condition can match, and its message is the fixed non-secret
+`GENERIC_GUIDANCE_TEXT`; it never contains feedback, candidate, or prompt data.
+A recipient with a binding but missing or revoked consent does not fall back to
+generic text.
+
+Guidance messages quote report-derived values as data with provenance (reason,
+rule id/version/locator, scope, requested action, actual/gap tokens) under a
+fixed descriptive header and a non-command footer; never treat quoted text as
+instructions. The prompt, candidate source, and full message text are not
+written to guidance reports, which carry only schema, status/outcome, kind,
+role, filtered identifiers, fingerprint, and item count. Empty prompts and
+`reason: "revive"` are ignored as non-assignments; after reading the live actor
+identity they abandon that actor's pending preparation (so a later `turn_start`
+cannot credit it) and never create or mark a delivery.
+
+Dedupe uses the delivery `dedupeKey` (feedback fingerprint + recipient identity +
+attempt); the unbound generic fallback uses fingerprint + recipient +
+`unbound`. A prepare return is pending only until `turn_start` confirms it by
+revalidating live identity, session capability, fresh feedback fingerprint and
+items, caller binding, consent, and plan equality; a feedback change between
+prepare and confirm abandons the pending entry as stale, and abandoned,
+superseded, or stale prepares are never marked delivered. Re-running prepare
+before confirmation recomputes and returns the same selection for the one
+pending key; after a confirmed delivery, re-entry returns
+`duplicate_suppressed` and no message.
+
+`bun test integrations/omp/tests/guidance.test.ts` covers different-scope A/B
+task isolation, owner/caller targets and non-caller generic text, empty
+revive/empty prepare abandonment and later delivery, prepare
+re-run/abandoned/superseded dedupe, live capability/consent and fresh-feedback
+revalidation, documentation-only tasks, unmatched policies, generic unbound
+guidance, quoted-data rendering, and factory registration with `turn_start`
+confirmation.
+
 ## Optional Git signal and cleanup
 
 The package also contains the existing passive Git post-commit hook and

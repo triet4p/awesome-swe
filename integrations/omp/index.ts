@@ -1,6 +1,49 @@
-import { type OmpExtensionApi, registerOmpObserver } from "./observer";
+import type { DeliveryConsentSource } from "./delivery";
+import {
+  type GuidanceHandle,
+  type GuidanceWiringOptions,
+  registerOmpGuidance,
+} from "./guidance";
+import {
+  type OmpExtensionApi,
+  type ObserverHandle,
+  type ObserverOptions,
+  registerOmpObserver,
+} from "./observer";
 
 export { registerOmpObserver } from "./observer";
+export {
+  createGuidanceInjector,
+  DEFAULT_GUIDANCE_POLICY,
+  GENERIC_GUIDANCE_TEXT,
+  GUIDANCE_CUSTOM_TYPE,
+  GUIDANCE_SCHEMA,
+  registerOmpGuidance,
+  renderScopedGuidance,
+  selectGenericItems,
+  selectScopedItems,
+} from "./guidance";
+export type {
+  GuidanceActorKind,
+  GuidanceChannelMessage,
+  GuidanceCondition,
+  GuidanceConfirmation,
+  GuidanceConfirmOutcome,
+  GuidanceCounts,
+  GuidanceDecision,
+  GuidanceHandle,
+  GuidanceInput,
+  GuidanceKind,
+  GuidanceNotPrepared,
+  GuidanceOptions,
+  GuidancePolicy,
+  GuidancePrepared,
+  GuidancePrepareOutcome,
+  GuidanceReport,
+  GuidanceSource,
+  GuidanceTargetInput,
+  GuidanceWiringOptions,
+} from "./guidance";
 export type {
   CallerAssignmentRecord,
   CallerBindingRecord,
@@ -83,6 +126,31 @@ export type {
   FeedbackSource,
 } from "./feedback";
 
+export interface OmpExtensionOptions {
+  observer?: ObserverOptions;
+  guidance?: GuidanceWiringOptions;
+}
+
+export interface OmpExtensionHandle {
+  observer: ObserverHandle;
+  guidance: GuidanceHandle;
+}
+
+const NO_CONSENTS: DeliveryConsentSource = { readFor: () => [] };
+
+export function registerOmpExtension(
+  api: OmpExtensionApi,
+  options: OmpExtensionOptions = {},
+): OmpExtensionHandle {
+  const observer = registerOmpObserver(api, options.observer);
+  const guidance = registerOmpGuidance(api, {
+    consentSource: NO_CONSENTS,
+    ...options.guidance,
+    capabilityState: () => observer.capabilityState(),
+  });
+  return { observer, guidance };
+}
+
 export default function ompObserverExtension(api: unknown): void {
-  registerOmpObserver(api as OmpExtensionApi);
+  registerOmpExtension(api as OmpExtensionApi);
 }
