@@ -412,10 +412,11 @@ one. Guidance never calls `sendMessage`, never uses `next_turn` or a wake, never
 starts another model, never runs verification, and never adds an aw-swe tool or
 CLI step to the prompt.
 
-`registerOmpExtension(api, { observer?, guidance? })` wires the observer and
-guidance seams at the factory; the default `ompObserverExtension(api)` uses the
-same factory with an empty consent source and no feedback source, so no
-guidance is fabricated unless a trusted caller supplies those ports. Guidance
+`registerOmpExtension(api, { observer?, guidance?, status? })` wires the
+observer, guidance, and status seams at the factory; the default
+`ompObserverExtension(api)` uses the same factory with an empty consent source
+and no feedback source, so no guidance or status is fabricated unless a trusted
+caller supplies those ports. Guidance
 options take `callerSource`, `consentSource`, `feedbackSource`, an optional
 `policy`, a `report` metadata sink, and an optional `sourceLabel`; the live
 `capabilityState` read is supplied by the observer handle, not cached at load.
@@ -467,6 +468,51 @@ re-run/abandoned/superseded dedupe, live capability/consent and fresh-feedback
 revalidation, documentation-only tasks, unmatched policies, generic unbound
 guidance, quoted-data rendering, and factory registration with `turn_start`
 confirmation.
+
+## Feedback status views
+
+`integrations/omp/status.ts` and its status-contract, status-record,
+status-project, status-projection, and status-render modules present one
+projection of the same filtered feedback and observer `StatusRecord` state.
+`registerOmpExtension(api, { observer?, guidance?, status? })` wires the status
+seam at the same factory; the default export passes an empty consent source and
+no feedback source, so no status is fabricated without trusted ports.
+
+When OMP reports UI support (`hasUI` and ready `ui_status`/`ui_notify`
+capabilities with `ctx.ui.setStatus` and `ctx.ui.notify` methods), the presenter
+sets the compact status line and notifies with the same rendered view. Without
+UI support, including `--no-ui` sessions, UI presentation is reported as not
+presented with the observed reason and the presentation is delivered through the
+readable `report` sink instead. A notification is never treated as delivery
+acknowledgement or proof that the agent received anything.
+
+`/swe status`, `/swe findings`, `/swe explain <query>`, `/swe coverage`,
+`/swe report`, and `/swe config` all read one projection over the live
+capability snapshot, caller binding/source, consent source, and feedback source
+at presentation time. Consent and binding gating use the delivery router's
+`receive` rules (report channel only); unentitled, missing-consent, revoked,
+stale, or mismatched-candidate callers receive no feedback items, and filtered
+state never includes raw prompts, candidate text, engine output, or raw
+environment values. `config` is read-only: it reports only configured/missing/
+not-absolute source state and effective values, never the raw paths, and never
+grants authority.
+
+States stay distinct instead of collapsing into a clean result: stale/revoked
+gating, resolved items, pending review, unmeasured obligations, missing-tool
+gaps, and coverage loss each keep their own counts and groups, and coverage
+loss takes precedence over generic gaps in the health summary. On
+`session_stop`, the handler returns no continuation or block request; termination
+is allowed and the stop projection preserves blockers (including caller-reported
+blockers), gaps, pending items, advisory items, resolved obligations, and stale/
+unavailable meaning. No wake, `sendMessage`, or extra model start is issued.
+
+`bun test integrations/omp/tests/feedback-view.test.ts` compares UI and headless
+projections for the same candidate on candidate, missing-tool, and pending-PR
+cases; keeps stale, resolved, and coverage-loss states distinct; verifies stop
+allows termination while preserving pending/gaps/caller blockers and never wakes;
+checks read-only filtered config; exercises live binding/consent reads and
+sibling canary isolation; and verifies command registration only when the
+confirmed `registerCommand` API exists.
 
 ## Optional Git signal and cleanup
 

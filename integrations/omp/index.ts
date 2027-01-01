@@ -9,7 +9,13 @@ import {
   type ObserverHandle,
   type ObserverOptions,
   registerOmpObserver,
+  type StatusRecord,
 } from "./observer";
+import {
+  type StatusHandle,
+  type StatusWiringOptions,
+  registerOmpStatus,
+} from "./status";
 
 export { registerOmpObserver } from "./observer";
 export {
@@ -106,6 +112,61 @@ export type {
   DeliverySourceLabel,
   DeliveryTarget,
 } from "./delivery";
+export {
+  createStatusPresenter,
+  FEEDBACK_VIEW_SCHEMA,
+  projectFeedbackStatus,
+  registerOmpStatus,
+  renderStatusLine,
+  renderViewText,
+  STATUS_KEY,
+  STATUS_VIEWS,
+} from "./status";
+export type {
+  CoverageItem,
+  CoverageView,
+  ExplainView,
+  FeedbackItemKind,
+  FeedbackItemState,
+  FeedbackProvenance,
+  FeedbackViewState,
+  FindingsView,
+  ProjectedFeedbackItem,
+  ReportEvidence,
+  ReportView,
+  StatusActor,
+  StatusBlockerInput,
+  StatusConfigFieldState,
+  StatusConfigInput,
+  StatusConfigSource,
+  StatusConfigView,
+  StatusConnection,
+  StatusCounts,
+  StatusEntitlement,
+  StatusExtensionApi,
+  StatusGapEntry,
+  StatusGapSource,
+  StatusHandle,
+  StatusHandleCounts,
+  StatusHealth,
+  StatusInput,
+  StatusObservation,
+  StatusOptions,
+  StatusPresentation,
+  StatusProjection,
+  StatusProjectionInput,
+  StatusQueue,
+  StatusReport,
+  StatusScope,
+  StatusSource,
+  StatusUiPresentation,
+  StatusView,
+  StatusViewName,
+  StatusWiringOptions,
+  StopEntry,
+  StopMeaning,
+  StopProjection,
+} from "./status";
 export type {
   FeedbackActionKind,
   FeedbackActual,
@@ -129,11 +190,13 @@ export type {
 export interface OmpExtensionOptions {
   observer?: ObserverOptions;
   guidance?: GuidanceWiringOptions;
+  status?: StatusWiringOptions;
 }
 
 export interface OmpExtensionHandle {
   observer: ObserverHandle;
   guidance: GuidanceHandle;
+  status: StatusHandle;
 }
 
 const NO_CONSENTS: DeliveryConsentSource = { readFor: () => [] };
@@ -142,13 +205,32 @@ export function registerOmpExtension(
   api: OmpExtensionApi,
   options: OmpExtensionOptions = {},
 ): OmpExtensionHandle {
-  const observer = registerOmpObserver(api, options.observer);
+  let statusHandle: StatusHandle | undefined;
+  const pendingRecords: StatusRecord[] = [];
+  const userReport = options.observer?.report;
+  const observer = registerOmpObserver(api, {
+    ...options.observer,
+    report: (record) => {
+      if (statusHandle) statusHandle.observe(record);
+      else pendingRecords.push(record);
+      if (userReport) userReport(record);
+      else console.error(`[aw-swe-omp-observer] ${JSON.stringify(record)}`);
+    },
+  });
+  const status = registerOmpStatus(api, {
+    consentSource: NO_CONSENTS,
+    ...options.status,
+    capabilityState: () => observer.capabilityState(),
+  });
+  statusHandle = status;
+  for (const record of pendingRecords) status.observe(record);
+  pendingRecords.length = 0;
   const guidance = registerOmpGuidance(api, {
     consentSource: NO_CONSENTS,
     ...options.guidance,
     capabilityState: () => observer.capabilityState(),
   });
-  return { observer, guidance };
+  return { observer, guidance, status };
 }
 
 export default function ompObserverExtension(api: unknown): void {
