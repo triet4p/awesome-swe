@@ -1,0 +1,183 @@
+{
+  "schema": "aw-swe-omp-acceptance-matrix/1",
+  "catalog_subset": "CFG-002,DEP-001,DEP-002,DEP-004,HYG-001,HYG-002,HYG-004,SCP-001,SCP-002,SCP-004,SUP-001,SUP-002,SUP-003,TST-006",
+  "replay": {
+    "input_files": [
+      "integrations/omp",
+      ".swe/policy.toml",
+      "tools/python-floor.lock",
+      "tools/ruff.lock",
+      "install.ps1"
+    ],
+    "cases": [
+      {
+        "id": "capability-session-state",
+        "criterion": "M5-E1",
+        "title": "installed, loaded, ready and per-session capability state",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/session.test.ts"],
+        "expected_tests": 5,
+        "oracle": "bun test exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "capability-observer-ack",
+        "criterion": "M5-E1",
+        "title": "observer readiness is distinct from installed and loaded; ack is not planner readiness",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/observer.test.ts"],
+        "expected_tests": 11,
+        "oracle": "bun test exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "capability-observer-wire",
+        "criterion": "M5-E1",
+        "title": "observer batch client and protocol contract",
+        "runner": "bun",
+        "suites": [
+          "integrations/omp/tests/batch-client.test.ts",
+          "integrations/omp/tests/protocol.test.ts"
+        ],
+        "expected_tests": 11,
+        "oracle": "bun test exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "feedback-planner-projection",
+        "criterion": "M5-E2",
+        "title": "planner report projects to filtered feedback; no-run, cold actual, provenance and missing grant gaps",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/feedback-rust.integration.test.ts"],
+        "expected_tests": 5,
+        "needs_binary_fixture": true,
+        "oracle": "bun test with candidate binary, Git fixture and Ruff exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "preview-consumer-contract",
+        "criterion": "M5-E2",
+        "title": "candidate binary preview consumer contract over a Git fixture pair",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/preview-rust.integration.test.ts"],
+        "expected_tests": 3,
+        "needs_binary_fixture": true,
+        "oracle": "bun test with candidate binary and Git fixture exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "delivery-correlation",
+        "criterion": "M5-E3",
+        "title": "caller binding correlation exact identities, out-of-order handoffs and stale attempts",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/correlation.test.ts"],
+        "expected_tests": 8,
+        "oracle": "bun test exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "delivery-caller-source",
+        "criterion": "M5-E3",
+        "title": "trusted file caller source binds only observed identities and fails closed",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/file-caller-source.test.ts"],
+        "expected_tests": 4,
+        "oracle": "bun test exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "delivery-delta-routing",
+        "criterion": "M5-E3",
+        "title": "delivery routing outcomes closed, stale, revoked, owner_run, duplicate suppression and sibling canaries",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/delivery.test.ts"],
+        "expected_tests": 19,
+        "oracle": "bun test exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "guidance-prepare-confirm",
+        "criterion": "M5-E2",
+        "title": "prepare-time guidance scope, revive/empty abandonment, dedupe and live confirm revalidation",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/guidance.test.ts"],
+        "expected_tests": 12,
+        "oracle": "bun test exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "presentation-parity-stop",
+        "criterion": "M5-E4",
+        "title": "one status projection for UI and headless, read-only config, canary gating, stop preservation",
+        "runner": "bun",
+        "suites": ["integrations/omp/tests/feedback-view.test.ts"],
+        "expected_tests": 7,
+        "oracle": "bun test exit 0; 0 fail; pass == expected_tests; ran == expected_tests"
+      },
+      {
+        "id": "install-lifecycle-scratch",
+        "criterion": "M5-E1",
+        "title": "ownership-checked install lifecycle: preview, install, duplicates, upgrade, conflict, rollback and uninstall in isolated scratch",
+        "runner": "pwsh",
+        "script": "integrations/omp/tests/install-lifecycle.ps1",
+        "min_checks": 654,
+        "oracle": "pwsh script exit 0; ALL n CHECKS PASSED with n >= min_checks; no failed assertion"
+      },
+      {
+        "id": "capability-observer-batch-rust",
+        "criterion": "M5-E1",
+        "title": "Rust observer batch endpoint consumer contract (source-coupled crate test; not candidate-binary evidence)",
+        "runner": "cargo",
+        "package": "swe-cli",
+        "test_target": "observer_batch",
+        "expected_tests": 3,
+        "source_coupled": true,
+        "candidate_binary_evidence": false,
+        "oracle": "source-coupled crate test, not candidate-binary evidence; cargo test runs on a scratch mirror with CARGO_TARGET_DIR under -Scratch; exit 0; 0 failed; passed == expected_tests; requires crate workspace inputs and source-tree -Binary, otherwise unmeasured"
+      }
+    ]
+  },
+  "live": {
+    "cases": [
+      {
+        "id": "live-capability-states",
+        "criterion": "M5-E1",
+        "title": "live OMP: extension loaded, observer ready, planner never ready, engine missing, no extension",
+        "handler": "capability",
+        "channels": ["rpc_startup_probe"],
+        "oracle": "explicit extension: ready frame, extension_loaded, loaded, handshake compatible, observer_batch ready, batch_result ok, planner never ready; no extension: zero extension events; missing/incompatible engine: not ready, planner not promoted"
+      },
+      {
+        "id": "live-install-lifecycle-isolated-profile",
+        "criterion": "M5-E1",
+        "title": "live OMP isolated profile: installed != loaded -> loaded+ready -> uninstall -> fresh session does not load",
+        "handler": "install-lifecycle",
+        "channels": ["installer_scratch", "rpc_startup_probe"],
+        "oracle": "isolated profile: baseline no extension; Preview exit 0 writes false tree unchanged; Install -Consent writes inventory/entry; installed with --no-extensions loads nothing; default discovery loads with observer ready; Uninstall -Consent removes owned files; fresh session loads nothing; profile and Git hook sentinels preserved"
+      },
+      {
+        "id": "live-guidance-honesty",
+        "criterion": "M5-E2",
+        "title": "live prepare/confirm guidance: prepared is not delivered; delivered only after turn_start confirmation",
+        "handler": "guidance",
+        "channels": ["rpc_probe", "interactive_tty"],
+        "oracle": "prepared report appears before any delivery; delivered report only after turn_start confirmation (hook confirms delivered >= 1); no delivery counted from prepare alone; otherwise unmeasured when no turn was confirmed"
+      },
+      {
+        "id": "live-delivery-routing-channel",
+        "criterion": "M5-E3",
+        "title": "live child cancel/replace routing with real caller source and sibling canary isolation",
+        "handler": "delivery",
+        "channels": ["operator_journey"],
+        "oracle": "operator journey with real caller source and child cancel/replace: old attempt stale, replacement receives only its own delta, closed child routes only to entitled caller (owner_run), revoked consent rejected, sibling canary absent from UI, payload, report and state; launcher reports unmeasured and never substitutes Replay"
+      },
+      {
+        "id": "live-presentation-parity",
+        "criterion": "M5-E4",
+        "title": "live presentation parity: same projection for headless no-UI, RPC UI bridge and interactive TUI",
+        "handler": "presentation",
+        "channels": ["rpc_probe", "rpc_ui_bridge", "interactive_tty"],
+        "oracle": "six /swe views (status, findings, explain, coverage, report, config) invoke no agent turn; headless reports ui.presented false with no_ui_mode; UI bridge and TUI present UI (setStatus/notify frames for RPC UI bridge); normalized projection digest matches headless baseline per view"
+      },
+      {
+        "id": "live-stop-preservation",
+        "criterion": "M5-E4",
+        "title": "live stop allows termination and preserves blockers, gaps and pending without blocking or waking",
+        "handler": "stop",
+        "channels": ["rpc_probe", "interactive_tty"],
+        "oracle": "stop report after a settled turn has allowed true, decision allow, preserves blockers, gaps, pending and resolved counts from the pre-stop status report, and never blocks, continues or wakes; missing stop evidence is unmeasured"
+      }
+    ]
+  }
+}
