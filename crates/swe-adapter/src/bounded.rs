@@ -149,16 +149,15 @@ fn kill_process_tree(pid: u32, child: &mut Child) {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
+        let _ = child.kill();
+        let _ = child.wait();
     }
     #[cfg(not(windows))]
     {
         let _ = child.kill();
         let _ = child.wait();
         let _ = pid;
-        return;
     }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 /// Run one already-configured command directly, bounded by `policy`.
