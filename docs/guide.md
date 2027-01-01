@@ -1238,6 +1238,17 @@ runner spec, scratch, tool paths, and permissions caller-owned; never
 grant `model` or rely on the candidate's `PATH`, cwd, hooks, or local
 config to authorize execution.
 
+**Cold replay harness:** `fixtures/planner/replay.ps1` with
+`fixtures/planner/matrix.json` and `fixtures/planner/base/` ships both in
+the source tree and inside the portable ZIP. Pass an explicit `-Binary`,
+a disposable `-Scratch` directory outside the fixture tree, and a
+caller-owned `-RunnerSpec` profile (`aw-swe-planner-replay-runner/1`,
+see `fixtures/planner/runner-profile.example.json`). The launcher builds
+each Git fixture inside `-Scratch`, derives per-case runner grants from
+the frozen matrix, runs `plan` and an independent cold reference in
+separate cwds, and writes a per-row mismatch ledger. It needs no build
+tree, `cargo`, or `PATH` lookup; see `fixtures/planner/README.md`.
+
 **Stop and return to the old lane:** omit `--execute` to stop the
 execution shadow and keep read-only plan formation. `preview`,
 `observer`, `plugin`, `check`, and `receipt` v1 keep their existing
