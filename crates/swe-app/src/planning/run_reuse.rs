@@ -156,6 +156,7 @@ pub fn producer_binding(
 pub enum LegProvenanceKind {
     Ran,
     Reused,
+    Joined,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,7 +171,7 @@ pub struct LegProvenance {
 }
 
 impl LegProvenance {
-    fn ran(leg: &NativeLeg) -> Self {
+    pub(crate) fn ran(leg: &NativeLeg) -> Self {
         Self {
             obligation_index: leg.obligation_index,
             tool: leg.tool,
@@ -182,7 +183,7 @@ impl LegProvenance {
         }
     }
 
-    fn reused(leg: &NativeLeg, record: &StoredRunRecord) -> Self {
+    pub(crate) fn reused(leg: &NativeLeg, record: &StoredRunRecord) -> Self {
         Self {
             obligation_index: leg.obligation_index,
             tool: leg.tool,
@@ -191,6 +192,18 @@ impl LegProvenance {
             identity_hash: Some(record.identity_lookup_hash.clone()),
             record_digest: Some(record.record_digest.clone()),
             producer_id: Some(record.producer.producer_id.clone()),
+        }
+    }
+
+    pub(crate) fn joined(leg: &NativeLeg, producer: &ProducerBinding, identity_hash: &str) -> Self {
+        Self {
+            obligation_index: leg.obligation_index,
+            tool: leg.tool,
+            kind: LegProvenanceKind::Joined,
+            original_run_ref: Some(producer.original_run_ref.clone()),
+            identity_hash: Some(identity_hash.to_string()),
+            record_digest: None,
+            producer_id: Some(producer.producer_id.clone()),
         }
     }
 }
@@ -259,7 +272,7 @@ fn cold_run(request: &ReuseRunRequest<'_>) -> ReuseRunResult {
 
 /// Expected completed-stage observation derived from current trusted input.
 /// This is only an identity-derivation input, never outcome evidence.
-fn expected_observation(
+pub(crate) fn expected_observation(
     plan: &NativePlan,
     leg: &NativeLeg,
     facts: &ResolvedToolFacts,
@@ -293,7 +306,7 @@ fn expected_observation(
     }
 }
 
-fn derive_for(
+pub(crate) fn derive_for(
     request: &ReuseRunRequest<'_>,
     ctx: &ReuseContext<'_>,
     observation: &NativeObservation,
@@ -313,7 +326,7 @@ fn derive_for(
 
 /// Map one verified stored record onto the current obligation/action.
 /// Returns `None` when the stored coverage is not the exact current scope.
-fn map_record_to_observation(
+pub(crate) fn map_record_to_observation(
     record: &StoredRunRecord,
     plan: &NativePlan,
     leg: &NativeLeg,
@@ -378,7 +391,7 @@ fn map_record_to_observation(
     })
 }
 
-fn filtered_plan(plan: &NativePlan, reused_indices: &BTreeSet<usize>) -> NativePlan {
+pub(crate) fn filtered_plan(plan: &NativePlan, reused_indices: &BTreeSet<usize>) -> NativePlan {
     let admitted: Vec<native::AdmittedLeg> = plan
         .admitted
         .iter()
@@ -468,6 +481,44 @@ fn publish_completed(
     published
 }
 
+/// Read-only exact lookup of one completed record for a supported positive
+/// leg. No spawn and no store write; returns the mapped observation with its
+/// reuse provenance when the current input matches exactly.
+pub(crate) fn lookup_completed_for_leg(
+    request: &ReuseRunRequest<'_>,
+    ctx: &ReuseContext<'_>,
+    leg: &NativeLeg,
+) -> Option<(NativeObservation, LegProvenance)> {
+    if !run_identity::is_supported_positive_leg(leg) {
+        return None;
+    }
+    let expected = expected_observation(request.plan, leg, ctx.facts);
+    let IdentityOutcome::Eligible(identity) = derive_for(request, ctx, &expected) else {
+        return None;
+    };
+    let index_digest = identity.pre_invocation_index();
+    let verify = |record: &StoredRunRecord| -> bool {
+        let Some(mut observed) = map_record_to_observation(record, request.plan, leg, ctx) else {
+            return false;
+        };
+        // The immutable record already proves the original invocation;
+        // the phase guard only rejects a partial observation of *this*
+        // run, so apply it to the derived check and not the reused value.
+        observed.phases.invoke_processes = 1;
+        let IdentityOutcome::Eligible(derived) = derive_for(request, ctx, &observed) else {
+            return false;
+        };
+        derived.canonical == record.identity_canonical
+            && derived.lookup_key().to_hex() == record.identity_lookup_hash
+            && derived.pre_invocation_index() == index_digest
+            && record.producer.original_run_ref == ctx.producer.original_run_ref
+    };
+    let record =
+        run_store::lookup_by_index(ctx.roots, &index_digest, ctx.producer, ctx.limits, verify)?;
+    let observation = map_record_to_observation(&record, request.plan, leg, ctx)?;
+    Some((observation, LegProvenance::reused(leg, &record)))
+}
+
 /// Run the current admitted plan with opt-in reuse for the one positive leg.
 pub fn run(request: ReuseRunRequest<'_>) -> ReuseRunResult {
     let Some(ctx) = request.reuse.as_ref() else {
@@ -489,46 +540,11 @@ pub fn run(request: ReuseRunRequest<'_>) -> ReuseRunResult {
     let mut reused: Vec<(usize, NativeObservation, LegProvenance)> = Vec::new();
     let mut reused_indices = BTreeSet::new();
     for (index, admitted) in request.plan.admitted.iter().enumerate() {
-        if !run_identity::is_supported_positive_leg(&admitted.leg) {
-            continue;
-        }
-        let expected = expected_observation(request.plan, &admitted.leg, ctx.facts);
-        let IdentityOutcome::Eligible(identity) = derive_for(&request, ctx, &expected) else {
-            continue;
-        };
-        let index_digest = identity.pre_invocation_index();
-        let verify = |record: &StoredRunRecord| -> bool {
-            let Some(mut observed) =
-                map_record_to_observation(record, request.plan, &admitted.leg, ctx)
-            else {
-                return false;
-            };
-            // The immutable record already proves the original invocation;
-            // the phase guard only rejects a partial observation of *this*
-            // run, so apply it to the derived check and not the reused value.
-            observed.phases.invoke_processes = 1;
-            let IdentityOutcome::Eligible(derived) = derive_for(&request, ctx, &observed) else {
-                return false;
-            };
-            derived.canonical == record.identity_canonical
-                && derived.lookup_key().to_hex() == record.identity_lookup_hash
-                && derived.pre_invocation_index() == index_digest
-                && record.producer.original_run_ref == ctx.producer.original_run_ref
-        };
-        let Some(record) =
-            run_store::lookup_by_index(ctx.roots, &index_digest, ctx.producer, ctx.limits, verify)
-        else {
-            continue;
-        };
-        if let Some(observation) =
-            map_record_to_observation(&record, request.plan, &admitted.leg, ctx)
+        if let Some((observation, provenance)) =
+            lookup_completed_for_leg(&request, ctx, &admitted.leg)
         {
             reused_indices.insert(index);
-            reused.push((
-                index,
-                observation,
-                LegProvenance::reused(&admitted.leg, &record),
-            ));
+            reused.push((index, observation, provenance));
         }
     }
 

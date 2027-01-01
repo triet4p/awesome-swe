@@ -272,6 +272,7 @@ pub struct LeaseGuard {
     key: LeaseKey,
     token: FencingToken,
     consumer_id: String,
+    expected_index: String,
     liveness: LivenessLock,
 }
 
@@ -305,6 +306,32 @@ impl LeaseGuard {
         }
     }
 
+    /// Bind an already committed equivalent record to this lease generation
+    /// without writing a second record. Used on exact store hits so joined
+    /// consumers can verify the published record hash under the lease token.
+    pub fn confirm_published(&self, record_hash: &str) -> bool {
+        let Ok(scope) = Scope::new(&self.canonical_state, &self.roots) else {
+            return false;
+        };
+        let stem = self.key.file_stem();
+        let Some(_state_lock) = StateLock::acquire(&scope.state_lock_path(&stem)) else {
+            return false;
+        };
+        let Some(mut state) = read_state(&scope.state_path(&stem)) else {
+            return false;
+        };
+        if state.key != self.key
+            || state.token != self.token
+            || state.generation != self.token.generation
+            || !state.consumers.contains(&self.consumer_id)
+        {
+            return false;
+        }
+        state.status = LeaseStatus::Published;
+        state.record_hash = Some(record_hash.to_string());
+        write_state(&scope, &stem, &state).is_ok()
+    }
+
     fn publish_inner(
         &self,
         request: GuardPublishRequest<'_>,
@@ -314,13 +341,17 @@ impl LeaseGuard {
         let _state_lock =
             StateLock::acquire(&scope.state_lock_path(&stem)).ok_or(LeaseError::StateLockFailed)?;
         let mut state = read_state(&scope.state_path(&stem)).ok_or(LeaseError::StateCorrupt)?;
-        // Fencing, key binding, and consumer membership are all checked under
-        // the same state lock as the record publication.
+        // Fencing, key binding, consumer membership, and the expected
+        // pre-invocation index are checked under the same state lock as the
+        // record publication. A genuine observed identity shares those 15
+        // axes even though outcome-dependent Target/Coverage axes change its
+        // full lookup hash; a foreign index is fenced out.
         if state.key != self.key
-            || state.key.identity_hash != request.identity.lookup_key().to_hex()
             || state.token != self.token
             || state.generation != self.token.generation
             || !state.consumers.contains(&self.consumer_id)
+            || request.identity.pre_invocation_index() != self.expected_index
+            || request.lookup_index != self.expected_index
         {
             return Ok(GuardPublishOutcome::StaleOwner);
         }
@@ -387,6 +418,7 @@ impl LeaseGuard {
 /// Acquire a new lease, join a compatible live owner, or take over only when
 /// OS liveness locks prove the previous generation is gone.
 pub fn acquire(request: AcquireRequest<'_>) -> AcquireOutcome {
+    let expected_index = request.identity.pre_invocation_index();
     let (scope, key) = match prepare(
         request.roots,
         request.identity,
@@ -405,7 +437,14 @@ pub fn acquire(request: AcquireRequest<'_>) -> AcquireOutcome {
         return AcquireOutcome::Canceled;
     }
     match read_state(&scope.state_path(&stem)) {
-        None => match create_generation(&scope, &key, request.rights, request.consumer_id, 1) {
+        None => match create_generation(
+            &scope,
+            &key,
+            request.rights,
+            request.consumer_id,
+            1,
+            &expected_index,
+        ) {
             Ok(guard) => AcquireOutcome::Acquired(Box::new(guard)),
             Err(err) => AcquireOutcome::Failed(err),
         },
@@ -420,6 +459,7 @@ pub fn acquire(request: AcquireRequest<'_>) -> AcquireOutcome {
                     request.rights,
                     request.consumer_id,
                     state.generation + 1,
+                    &expected_index,
                 ) {
                     Ok(guard) => AcquireOutcome::Acquired(Box::new(guard)),
                     Err(err) => AcquireOutcome::Failed(err),
@@ -438,6 +478,7 @@ pub fn acquire(request: AcquireRequest<'_>) -> AcquireOutcome {
                         key,
                         token: state.token,
                         consumer_id: request.consumer_id.to_string(),
+                        expected_index: expected_index.clone(),
                         liveness,
                     })),
                     Ok(None) => AcquireOutcome::Canceled,
@@ -450,6 +491,7 @@ pub fn acquire(request: AcquireRequest<'_>) -> AcquireOutcome {
 
 /// Join an existing compatible live owner without taking over.
 pub fn join(request: AcquireRequest<'_>) -> JoinOutcome {
+    let expected_index = request.identity.pre_invocation_index();
     let (scope, key) = match prepare(
         request.roots,
         request.identity,
@@ -487,6 +529,7 @@ pub fn join(request: AcquireRequest<'_>) -> JoinOutcome {
                 key,
                 token: state.token,
                 consumer_id: request.consumer_id.to_string(),
+                expected_index,
                 liveness,
             })),
             Ok(None) => JoinOutcome::Canceled,
@@ -499,6 +542,7 @@ pub fn join(request: AcquireRequest<'_>) -> JoinOutcome {
 /// Take over an existing lease only after every registered consumer's OS
 /// liveness lock is proven free. Never relies on TTL or wall-clock time.
 pub fn takeover(request: AcquireRequest<'_>) -> TakeoverOutcome {
+    let expected_index = request.identity.pre_invocation_index();
     let (scope, key) = match prepare(
         request.roots,
         request.identity,
@@ -531,10 +575,20 @@ pub fn takeover(request: AcquireRequest<'_>) -> TakeoverOutcome {
         request.rights,
         request.consumer_id,
         state.generation + 1,
+        &expected_index,
     ) {
         Ok(guard) => TakeoverOutcome::TakenOver(Box::new(guard)),
         Err(err) => TakeoverOutcome::Failed(err),
     }
+}
+
+/// Read the current committed lease state for a key without mutating it.
+/// Returns `None` for untrusted roots, corrupt state, or lock contention.
+pub fn lease_status(roots: &StoreRoots, key: &LeaseKey) -> Option<LeaseState> {
+    let scope = Scope::for_roots(roots).ok()?;
+    let _state_lock = StateLock::acquire(&scope.state_lock_path(&key.file_stem()))?;
+    let state = read_state(&scope.state_path(&key.file_stem()))?;
+    (state.key == *key).then_some(state)
 }
 
 /// Prune only this module's own temp files under `<state>/leases/v1/tmp`.
@@ -588,6 +642,7 @@ fn create_generation(
     rights: &LeaseRights,
     consumer_id: &str,
     generation: u64,
+    expected_index: &str,
 ) -> Result<LeaseGuard, LeaseError> {
     let stem = key.file_stem();
     let liveness = open_liveness(scope, &stem, consumer_id)?;
@@ -616,6 +671,7 @@ fn create_generation(
         key: key.clone(),
         token,
         consumer_id: consumer_id.to_string(),
+        expected_index: expected_index.to_string(),
         liveness,
     })
 }

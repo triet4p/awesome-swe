@@ -14,7 +14,7 @@ use crate::planning::native::{
     CoverageState, NativeObservation, NativeSide, NativeStatus, NativeTool, PolicySource,
     RequestedActual,
 };
-use crate::planning::run_identity::{IdentityHash, RUN_IDENTITY_VERSION};
+use crate::planning::run_identity::{IdentityAxis, IdentityHash, RUN_IDENTITY_VERSION, RunnerAxis};
 use crate::planning::run_store::ProducerBinding;
 
 fn hex(bytes: impl AsRef<[u8]>) -> String {
@@ -32,7 +32,29 @@ fn test_identity(label: &str) -> RunIdentity {
     let canonical = format!("v{RUN_IDENTITY_VERSION}\tlease-test\t{label}\n");
     RunIdentity {
         version: RUN_IDENTITY_VERSION,
-        axes: BTreeMap::new(),
+        axes: BTreeMap::from([(
+            IdentityAxis::Runner,
+            crate::planning::run_identity::AxisValue::Runner(RunnerAxis {
+                runner_version: label.to_string(),
+                toolchain_revision: String::new(),
+                policy_revision: String::new(),
+            }),
+        )]),
+        lookup_hash: IdentityHash::from_bytes(Sha256::digest(canonical.as_bytes()).into()),
+        canonical,
+    }
+}
+
+/// Same 15 pre-invocation axes, different outcome-dependent canonical/hash.
+fn outcome_identity(identity: &RunIdentity, label: &str) -> RunIdentity {
+    let canonical = format!(
+        "{}{}\t{label}\n",
+        identity.canonical,
+        identity.lookup_hash.to_hex()
+    );
+    RunIdentity {
+        version: identity.version,
+        axes: identity.axes.clone(),
         lookup_hash: IdentityHash::from_bytes(Sha256::digest(canonical.as_bytes()).into()),
         canonical,
     }
@@ -430,6 +452,35 @@ fn join_rejects_mismatched_deadline_or_isolation() {
         BTreeSet::from(["owner-a".to_string()])
     );
     owner.release().unwrap();
+}
+
+#[test]
+fn same_index_different_outcome_publish_is_allowed() {
+    let env = Env::new("same-index-outcome");
+    let guard = match acquire(env.req("owner-a", None)) {
+        AcquireOutcome::Acquired(guard) => *guard,
+        other => panic!("expected acquire: {other:?}"),
+    };
+    let observed = outcome_identity(&env.identity, "observed-outcome");
+    assert_eq!(
+        observed.pre_invocation_index(),
+        env.identity.pre_invocation_index()
+    );
+    assert_ne!(observed.lookup_key(), env.identity.lookup_key());
+    let outcome = guard.publish(GuardPublishRequest {
+        identity: &observed,
+        lookup_index: &observed.pre_invocation_index(),
+        producer: &env.producer,
+        observation: &env.obs,
+        limits: env.limits,
+    });
+    assert!(matches!(outcome, GuardPublishOutcome::Published(_)));
+    assert_eq!(env.record_count(), 1);
+    assert_eq!(
+        guard.status().unwrap().record_hash,
+        Some(observed.lookup_key().to_hex())
+    );
+    guard.release().unwrap();
 }
 
 #[test]
