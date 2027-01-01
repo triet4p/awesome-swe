@@ -164,6 +164,20 @@ pub struct RecordProvenance {
     pub precedence: String,
     pub version: u64,
     pub severity: String,
+    #[serde(skip)]
+    pub(crate) contract: RuleContract,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RuleContract {
+    pub(crate) kind: String,
+    pub(crate) status: String,
+    pub(crate) trigger: Vec<String>,
+    pub(crate) applies_include: Vec<String>,
+    pub(crate) applies_exclude: Vec<String>,
+    pub(crate) gate: Option<String>,
+    pub(crate) required: bool,
+    pub(crate) consumer: Option<String>,
 }
 
 /// `floor > project > default` ranking inside the catalog domain.

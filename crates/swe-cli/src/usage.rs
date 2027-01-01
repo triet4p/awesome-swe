@@ -28,6 +28,7 @@ pub(crate) enum Section {
     CatalogInit,
     ObserverBatch,
     Preview,
+    Plan,
 }
 
 const HEADER: &str = "\
@@ -47,6 +48,8 @@ Commands:
              [--scope-task <task> --scope-ref <approved-oid>] [--json]
   aw-swe observer batch --root <trusted-root> < request.jsonl
   aw-swe preview --root <dir> [--base <B> --head <H>] [--json]
+  aw-swe plan --root <dir> [--base <B> --head <H>] --boundary <name> [--json]
+             [--execute [--runner-spec <caller-spec.json>]]
   aw-swe plugin test <dir>
   aw-swe skills install [--source <dir>]
   aw-swe skills status
@@ -295,6 +298,32 @@ preview:
                     Diagnostics always go to stderr, never to stdout.
 
 ";
+const PLAN: &str = "\
+plan:
+  aw-swe plan --root <dir> [--base <B> --head <H>] --boundary <name> [--json]
+             [--execute [--runner-spec <caller-spec.json>]]
+  Form a headless shadow plan over the caller-authorized --root at one
+  --boundary <name> (read_only|trigger|deadline|handoff). --base and --head, when
+  given, must be a complete pair of full lowercase commit OIDs (40 or 64 hex
+  digits); they bind the candidate to real Git commits and never grant
+  approval. Default plan consumes typed authority/selection facts only: it
+  runs no verifier, tool probe, plugin, or model, and exit 0 means a plan was
+  formed or read, never a code pass. JSON uses its own versioned schema
+  (schema/plan-v1.schema.json, aw-swe-plan/1), separates the pre-run plan
+  from an optional execution shadow, and ignores only unknown keys inside
+  extensions; text and JSON carry the same meaning.
+  --execute is a request only, never a grant: it requires a bound --base/--head
+  pair and a caller-owned --runner-spec JSON file outside --root declaring
+  aw-swe-plan-runner/1, exact boundary/base/head, an absolute runner executable
+  and optional digest, explicit native/external permissions (model: false), and
+  optional absolute scratch. The runner never uses candidate PATH or cwd; its
+  stdout is validated as aw-swe-plan-actual/1 and reflected only as filtered
+  metadata. Execution status distinguishes pass, blocked, and incomplete on
+  the exact boundary with authority execution_shadow_only, never review,
+  integration, or merge authority. Stop by omitting --execute; return to the
+  v1 check/preview lanes without changing policy, pins, gates, or receipts.
+";
+
 const PLUGIN_TEST: &str = "\
 plugin test:
   Use when authoring a protocol-1 plugin and you want a local verdict before committing it under
@@ -501,6 +530,11 @@ const EXIT_PLUGIN_TEST: &str = "  plugin test:            0 valid, 1 the plugin 
                         green-fixture finding), 2 usage or setup failure (bad directory, manifest, rule, or
                         command, unreadable fixture, or a spawn failure).
 ";
+const EXIT_PLAN: &str = "  plan:                  0 plan formed/read (never a code pass), or execution shadow pass on the exact
+                        boundary (execution_shadow_only, never review/merge authority); 1 execution shadow
+                        blocked; 2 incomplete (including --execute without a caller grant, required gap,
+                        or missing execution permission) or usage error (no report emitted).
+";
 
 /// The full usage text: the command list, every lane section, and
 /// every lane's exit-code lines, printed for top-level `--help` and
@@ -518,6 +552,7 @@ pub(crate) fn full_usage() -> String {
         AUDIT,
         OBSERVER_BATCH,
         PREVIEW,
+        PLAN,
         CATALOG_INIT,
         PLUGIN_TEST,
         SKILLS_INSTALL,
@@ -538,6 +573,7 @@ pub(crate) fn full_usage() -> String {
         EXIT_AUDIT,
         EXIT_OBSERVER_BATCH,
         EXIT_PREVIEW,
+        EXIT_PLAN,
         EXIT_CATALOG_INIT,
         EXIT_SKILLS_INSTALL,
         EXIT_SKILLS_STATUS,
@@ -569,6 +605,7 @@ pub(crate) fn help_for(section: Section) -> String {
         Section::Audit => (&[AUDIT], &[EXIT_AUDIT]),
         Section::ObserverBatch => (&[OBSERVER_BATCH], &[EXIT_OBSERVER_BATCH]),
         Section::Preview => (&[PREVIEW], &[EXIT_PREVIEW]),
+        Section::Plan => (&[PLAN], &[EXIT_PLAN]),
         Section::Plugin | Section::PluginTest => (&[PLUGIN_TEST], &[EXIT_PLUGIN_TEST]),
         Section::Skills => (
             &[SKILLS_INSTALL, SKILLS_STATUS],

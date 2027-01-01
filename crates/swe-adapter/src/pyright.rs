@@ -92,7 +92,7 @@ fn make_run(
     }
 }
 
-fn failed(
+pub(crate) fn failed(
     status: RuffRunStatus,
     version: Option<String>,
     targets: Vec<String>,
@@ -205,7 +205,7 @@ pub(crate) fn resolve_pyright_in(entries: &[PathBuf]) -> Option<PathBuf> {
 /// its own runtime are forwarded from the host process. Settings
 /// such as `PYRIGHT_PYTHON_FORCE_VERSION`, `PYTHONPATH`,
 /// `VIRTUAL_ENV`, or `NODE_OPTIONS` never reach the tool.
-fn trusted_command(executable: &Path) -> Command {
+pub(crate) fn trusted_command(executable: &Path) -> Command {
     let mut command = Command::new(executable);
     command.env_clear();
     for key in ["PATH", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP"] {
@@ -258,7 +258,7 @@ pub(crate) fn probe_pyright(
 /// Success requires exit 0 and an exact version token on the
 /// first output line; later lines (such as an update notice)
 /// carry no version claim and are ignored.
-fn classify_probe_output(
+pub(crate) fn classify_probe_output(
     expected_version: &str,
     exit_code: Option<i32>,
     stdout: &[u8],
@@ -308,7 +308,7 @@ fn parse_version_output(text: &str) -> Option<String> {
 /// only honors `include` paths relative to the config directory,
 /// so the include is expressed relative to `config_dir`; it is
 /// `None` when the two paths share no root.
-fn host_config_json(config_dir: &Path, type_root: &Path) -> Option<String> {
+pub(crate) fn host_config_json(config_dir: &Path, type_root: &Path) -> Option<String> {
     let include = relative_include(config_dir, type_root)?;
     Some(format!(
         "{{\"typeCheckingMode\":\"strict\",\
@@ -381,6 +381,13 @@ fn json_escape(text: &str) -> String {
     out
 }
 
+/// The one trusted typed-check argv over a host-built config directory.
+pub(crate) fn typed_command(executable: &Path, config_dir: &Path) -> Command {
+    let mut command = trusted_command(executable);
+    command.arg("--outputjson").arg("--project").arg(config_dir);
+    command
+}
+
 pub(crate) fn execute_typed_check(
     executable: &Path,
     version: String,
@@ -436,11 +443,7 @@ pub(crate) fn execute_typed_check(
             ),
         );
     }
-    let spawned = trusted_command(executable)
-        .arg("--outputjson")
-        .arg("--project")
-        .arg(&config_dir)
-        .output();
+    let spawned = typed_command(executable, &config_dir).output();
     match spawned {
         Ok(output) => evaluate_typed_output(
             output.status.code(),
@@ -462,7 +465,7 @@ pub(crate) fn execute_typed_check(
 /// Decide a typed run's status from one finished process. Pure,
 /// so exit/payload agreement is testable without spawning
 /// anything.
-pub(crate) fn evaluate_typed_output(
+pub fn evaluate_typed_output(
     exit_code: Option<i32>,
     stdout: &[u8],
     stderr: &[u8],

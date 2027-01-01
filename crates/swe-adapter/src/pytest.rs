@@ -129,7 +129,7 @@ fn make_run(
     }
 }
 
-fn failed(
+pub(crate) fn failed(
     status: RuffRunStatus,
     version: Option<String>,
     scope: &CollectionScope,
@@ -144,7 +144,7 @@ fn failed(
 /// an AST inventory may locate such modules but never substitutes
 /// for native collection. Any non-`.txt` path is likewise a gap.
 /// Duplicates keep their first occurrence.
-pub(crate) fn classify_scope(targets: &[PathBuf]) -> Result<CollectionScope, String> {
+pub fn classify_scope(targets: &[PathBuf]) -> Result<CollectionScope, String> {
     if targets.is_empty() {
         return Err("no collection targets supplied for the pytest run".to_string());
     }
@@ -261,18 +261,56 @@ pub(crate) fn run_collection_core(
     }
 }
 
-struct Staging {
-    data_dir: PathBuf,
-    launcher: PathBuf,
-    config_ini: PathBuf,
-    outfile: PathBuf,
+pub(crate) struct Staging {
+    pub(crate) data_dir: PathBuf,
+    pub(crate) launcher: PathBuf,
+    pub(crate) config_ini: PathBuf,
+    pub(crate) outfile: PathBuf,
+}
+
+/// Derive host-owned staging paths without touching the filesystem.
+pub(crate) fn staging_paths(staging_root: &Path) -> Staging {
+    let root = absolutize(staging_root);
+    let launcher_dir = root.join("launcher");
+    Staging {
+        launcher: launcher_dir.join(LAUNCHER_NAME),
+        config_ini: root.join("pytest.ini"),
+        outfile: root.join("collection.txt"),
+        data_dir: root.join("data"),
+    }
+}
+
+/// The one trusted launcher probe argv.
+pub(crate) fn launcher_probe_command(interpreter: &Path, launcher: &Path) -> Command {
+    let mut command = trusted_command(interpreter, true);
+    command.arg(launcher).arg("--probe");
+    command
+}
+
+/// The one trusted native collection argv over staged text files.
+pub(crate) fn collection_command(
+    interpreter: &Path,
+    staging: &Staging,
+    scope: &CollectionScope,
+) -> Command {
+    let mut command = trusted_command(interpreter, false);
+    command
+        .arg(&staging.launcher)
+        .arg("--collect")
+        .arg(&staging.data_dir)
+        .arg(&staging.config_ini)
+        .arg(&staging.outfile);
+    for relative in &scope.collectible {
+        command.arg(staging.data_dir.join(relative));
+    }
+    command
 }
 
 /// Build the host-owned staging tree: the embedded launcher, an
 /// empty host pytest config, and copies of the requested regular
 /// text files under their repository-relative paths. Symlinks and
 /// non-regular sources are rejected, never followed into staging.
-fn prepare_staging(
+pub(crate) fn prepare_staging(
     snapshot_root: &Path,
     staging_root: &Path,
     collectible: &[String],
@@ -351,7 +389,7 @@ fn prepare_staging(
 /// `PYTEST_ADDOPTS`, or `VIRTUAL_ENV` never reach the run; the
 /// interpreter is also started with `-E` so `PYTHON*` variables
 /// are ignored even if one were forwarded.
-fn trusted_command(interpreter: &Path, capture_stdout: bool) -> Command {
+pub(crate) fn trusted_command(interpreter: &Path, capture_stdout: bool) -> Command {
     let mut command = Command::new(interpreter);
     command.arg("-E");
     command.env_clear();
@@ -428,7 +466,7 @@ pub(crate) fn probe_pytest(
 
 /// Success requires exit 0, empty stderr, and the launcher's sole
 /// stdout line to be exactly the pinned version token.
-fn classify_probe_output(
+pub(crate) fn classify_probe_output(
     expected_version: &str,
     exit_code: Option<i32>,
     stdout: &[u8],
@@ -581,11 +619,16 @@ fn execute_collection(
     }
 }
 
+#[path = "pytest_bounded.rs"]
+pub(crate) mod bounded_impl;
+
+pub(crate) use bounded_impl::{execute_collection_bounded_raw, parse_collection_bounded};
+
 /// Validate one launcher payload against the probed version and
 /// the collectible scope. Pure, so payload agreement is testable
 /// without spawning anything. Returns the node IDs in native
 /// collection order and the native pytest exit.
-pub(crate) fn evaluate_payload(
+pub fn evaluate_payload(
     text: &str,
     probed_version: &str,
     collectible: &[String],

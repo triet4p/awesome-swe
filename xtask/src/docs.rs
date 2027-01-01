@@ -194,6 +194,7 @@ pub(crate) const CLI_HELP_PATHS: &[&[&str]] = &[
     &["doctor"],
     &["audit"],
     &["preview"],
+    &["plan"],
     &["catalog"],
     &["catalog", "init"],
     &["plugin"],

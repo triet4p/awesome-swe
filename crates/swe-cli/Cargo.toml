@@ -12,7 +12,12 @@ path = "src/main.rs"
 
 [dependencies]
 serde_json = "1"
+sha2 = "0.10"
+swe-adapter = { path = "../swe-adapter" }
 swe-app = { path = "../swe-app" }
+swe-check = { path = "../swe-check" }
+swe-context = { path = "../swe-context" }
+swe-model = { path = "../swe-model" }
 swe-report = { path = "../swe-report" }
 
 [dev-dependencies]

@@ -695,7 +695,11 @@ version = "1.0.4"
 dependencies = [
  "serde_json",
  "sha2",
+ "swe-adapter",
  "swe-app",
+ "swe-check",
+ "swe-context",
+ "swe-model",
  "swe-report",
 ]
 

@@ -98,7 +98,7 @@ pub fn version_from_lock(text: &str) -> Option<String> {
 /// Rules selected on every native run.
 pub const RUFF_RULES: [&str; 2] = ["F401", "RUF100"];
 
-const SELECT_ARG: &str = "F401,RUF100";
+pub(crate) const SELECT_ARG: &str = "F401,RUF100";
 pub(crate) const TARGET_VERSION_ARG: &str = "py310";
 
 /// Outcome of one required Ruff run.
@@ -167,7 +167,7 @@ impl RuffRun {
     }
 }
 
-fn make_run(
+pub(crate) fn make_run(
     status: RuffRunStatus,
     version: Option<String>,
     native_exit: Option<i32>,
@@ -271,7 +271,7 @@ fn run_core(
     }
 }
 
-fn failed(
+pub(crate) fn failed(
     status: RuffRunStatus,
     version: Option<String>,
     targets: Vec<String>,
@@ -285,7 +285,9 @@ pub(crate) fn executable_name() -> &'static str {
 }
 
 /// First `<entry>/<executable>` that is a regular file, absolutized.
-pub(crate) fn resolve_in(entries: &[PathBuf]) -> Option<PathBuf> {
+/// Ordered-PATH rule: a later candidate is never considered once the
+/// first candidate fails its probe.
+pub fn resolve_in(entries: &[PathBuf]) -> Option<PathBuf> {
     for entry in entries {
         let candidate = entry.join(executable_name());
         if !candidate.is_file() {
@@ -408,23 +410,7 @@ pub(crate) fn execute_check(
     target_strings: Vec<String>,
 ) -> RuffRun {
     let root = absolutize(snapshot_root);
-    let argv_paths: Vec<PathBuf> = targets.iter().map(|target| root.join(target)).collect();
-    let spawned = Command::new(executable)
-        .args([
-            "check",
-            "--isolated",
-            "--no-cache",
-            "--target-version",
-            TARGET_VERSION_ARG,
-            "--select",
-            SELECT_ARG,
-            "--output-format",
-            "json",
-            "--",
-        ])
-        .args(&argv_paths)
-        .stdin(Stdio::null())
-        .output();
+    let spawned = crate::bounded::ruff_check_command(executable, &root, targets).output();
     match spawned {
         Ok(output) => evaluate_check_output(
             output.status.code(),
@@ -447,7 +433,7 @@ pub(crate) fn execute_check(
 
 /// Decide a run's status from one finished check process. Pure, so
 /// exit/payload agreement is testable without spawning anything.
-fn evaluate_check_output(
+pub fn evaluate_check_output(
     exit_code: Option<i32>,
     stdout: &[u8],
     stderr: &[u8],
@@ -499,7 +485,7 @@ fn evaluate_check_output(
 }
 
 /// Targets must be normalized paths relative to the snapshot root.
-pub(crate) fn validate_targets(targets: &[PathBuf]) -> Result<Vec<String>, String> {
+pub fn validate_targets(targets: &[PathBuf]) -> Result<Vec<String>, String> {
     if targets.is_empty() {
         return Err("no snapshot targets supplied for the Ruff run".to_string());
     }

@@ -1,5 +1,6 @@
 //! Native tool probing, argv construction, and output parsing for the workspace.
 
+pub mod bounded;
 pub mod cargo_test;
 pub mod cpp_compile_db;
 pub(crate) mod cpp_compile_db_scan;
