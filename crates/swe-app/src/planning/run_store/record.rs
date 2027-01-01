@@ -1,6 +1,6 @@
 //! Allowlisted record schema, canonical encoding, and integrity/binding checks.
 //!
-//! Only schema version, T01 identity canonical encoding and lookup hash,
+//! Only schema version, typed identity canonical encoding and lookup hash,
 //! original-run reference, producer/policy binding, and allowlisted outcome
 //! counters are ever serialized. Raw argv, stdout/stderr, config, env, output,
 //! absolute user paths, and secrets have no field in this schema.
@@ -13,7 +13,9 @@ use sha2::{Digest, Sha256};
 use crate::planning::native::{CoverageState, NativeStatus, NativeTool, PolicySource};
 use crate::planning::run_identity::{RUN_IDENTITY_VERSION, RunIdentity};
 
-use super::{AllowedOutcome, ProducerBinding, RUN_STORE_SCHEMA_VERSION, StoredRunRecord};
+use super::{
+    AllowedOutcome, ProducerBinding, RUN_STORE_SCHEMA_VERSION, SafeFinding, StoredRunRecord,
+};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +32,7 @@ pub(super) struct RecordBody {
     pub(super) identity_version: u32,
     pub(super) identity_canonical: String,
     pub(super) identity_lookup_hash: String,
+    pub(super) lookup_index: String,
     pub(super) original_run_ref: String,
     pub(super) producer_id: String,
     pub(super) producer_trust: String,
@@ -43,6 +46,7 @@ pub(super) struct RecordBody {
     pub(super) blocker_count: usize,
     pub(super) covered_targets: Vec<String>,
     pub(super) observed_version: String,
+    pub(super) findings: Vec<SafeFinding>,
 }
 
 pub(super) fn q(value: &str) -> String {
@@ -165,7 +169,7 @@ fn body_digest(body: &RecordBody) -> Option<String> {
     Some(hex(Sha256::digest(bytes)))
 }
 
-fn binding_digest(identity_canonical: &str, producer: &ProducerBinding) -> String {
+pub(super) fn binding_digest(identity_canonical: &str, producer: &ProducerBinding) -> String {
     hex(Sha256::digest(
         format!("{}\n{}\n", identity_canonical, canonical_producer(producer)).as_bytes(),
     ))
@@ -189,7 +193,21 @@ pub(super) fn validate_producer(producer: &ProducerBinding) -> bool {
         && is_safe_token(&producer.original_run_ref)
 }
 
+fn valid_findings(findings: &[SafeFinding]) -> bool {
+    findings.len() <= 128
+        && findings.iter().all(|finding| {
+            finding.rule_id.as_deref().is_none_or(is_safe_token)
+                && is_safe_token(&finding.severity)
+                && is_safe_relative(&finding.path)
+        })
+}
+
 pub(super) fn validate_outcome(outcome: &AllowedOutcome) -> bool {
+    let blocker_count = outcome
+        .findings
+        .iter()
+        .filter(|finding| finding.severity.eq_ignore_ascii_case("error"))
+        .count();
     matches!(
         outcome.status,
         NativeStatus::ObservedClean | NativeStatus::ObservedFinding
@@ -200,10 +218,14 @@ pub(super) fn validate_outcome(outcome: &AllowedOutcome) -> bool {
             .iter()
             .all(|target| is_safe_relative(target))
         && is_safe_token(&outcome.observed_version)
+        && valid_findings(&outcome.findings)
+        && outcome.finding_count == outcome.findings.len()
+        && outcome.blocker_count == blocker_count
 }
 
 pub(super) fn build_envelope(
     identity: &RunIdentity,
+    lookup_index: &str,
     producer: &ProducerBinding,
     outcome: &AllowedOutcome,
 ) -> Option<RecordEnvelope> {
@@ -211,6 +233,7 @@ pub(super) fn build_envelope(
         || !identity
             .canonical
             .starts_with(&format!("v{RUN_IDENTITY_VERSION}\t"))
+        || !is_hex_digest(lookup_index)
         || !validate_producer(producer)
         || !validate_outcome(outcome)
     {
@@ -220,6 +243,7 @@ pub(super) fn build_envelope(
         identity_version: identity.version,
         identity_canonical: identity.canonical.clone(),
         identity_lookup_hash: identity.lookup_key().to_hex(),
+        lookup_index: lookup_index.to_string(),
         original_run_ref: producer.original_run_ref.clone(),
         producer_id: producer.producer_id.clone(),
         producer_trust: trust_tag(producer.trust_source).to_string(),
@@ -233,6 +257,7 @@ pub(super) fn build_envelope(
         blocker_count: outcome.blocker_count,
         covered_targets: outcome.covered_targets.clone(),
         observed_version: outcome.observed_version.clone(),
+        findings: outcome.findings.clone(),
     };
     let record_digest = body_digest(&body)?;
     let binding_digest = binding_digest(&body.identity_canonical, producer);
@@ -278,6 +303,12 @@ pub(super) fn parse_and_verify(bytes: &[u8]) -> Option<StoredRunRecord> {
     {
         return None;
     }
+    if !is_hex_digest(&envelope.body.lookup_index)
+        || envelope.body.identity_version != RUN_IDENTITY_VERSION
+        || !is_hex_digest(&envelope.body.identity_lookup_hash)
+    {
+        return None;
+    }
     let outcome = AllowedOutcome {
         tool: from_tool_tag(&envelope.body.outcome_tool)?,
         status: from_status_tag(&envelope.body.outcome_status)?,
@@ -286,6 +317,7 @@ pub(super) fn parse_and_verify(bytes: &[u8]) -> Option<StoredRunRecord> {
         blocker_count: envelope.body.blocker_count,
         covered_targets: envelope.body.covered_targets.clone(),
         observed_version: envelope.body.observed_version.clone(),
+        findings: envelope.body.findings.clone(),
     };
     if !validate_outcome(&outcome) {
         return None;
@@ -295,6 +327,7 @@ pub(super) fn parse_and_verify(bytes: &[u8]) -> Option<StoredRunRecord> {
         identity_version: envelope.body.identity_version,
         identity_canonical: envelope.body.identity_canonical,
         identity_lookup_hash: envelope.body.identity_lookup_hash,
+        lookup_index: envelope.body.lookup_index,
         producer,
         outcome,
         record_digest: envelope.record_digest,
@@ -302,7 +335,7 @@ pub(super) fn parse_and_verify(bytes: &[u8]) -> Option<StoredRunRecord> {
     })
 }
 
-/// Full acceptance check: T01 typed identity equivalence plus exact
+/// Full acceptance check: typed identity equivalence plus exact
 /// producer/policy binding. A matching lookup hash or record digest alone
 /// never discharges a measurement.
 pub(super) fn verify_binding(

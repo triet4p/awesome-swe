@@ -174,6 +174,35 @@ impl RunIdentity {
         self.lookup_hash
     }
 
+    /// Versioned lookup index over the axes bound before invocation.
+    /// `Target` and `Coverage` depend on the observation itself, so they are
+    /// excluded from the index and verified against the stored outcome by
+    /// recomputing the full identity at acceptance time.
+    pub fn pre_invocation_index(&self) -> String {
+        use sha2::{Digest, Sha256};
+        use std::fmt::Write;
+
+        let mut canonical = String::new();
+        for axis in IdentityAxis::ALL {
+            if matches!(axis, IdentityAxis::Target | IdentityAxis::Coverage) {
+                continue;
+            }
+            if let Some(value) = self.axes.get(axis) {
+                canonical.push_str(&format!(
+                    "v{}\t{}\t{}\n",
+                    super::RUN_IDENTITY_VERSION,
+                    axis.as_str(),
+                    super::encoding::encode_value(value)
+                ));
+            }
+        }
+        let mut out = String::with_capacity(64);
+        for byte in Sha256::digest(canonical.as_bytes()) {
+            let _ = write!(out, "{byte:02x}");
+        }
+        out
+    }
+
     /// Full typed equivalence: a hash collision, label, or timestamp can
     /// never make two different axis maps equivalent.
     pub fn equivalent(&self, other: &Self) -> bool {

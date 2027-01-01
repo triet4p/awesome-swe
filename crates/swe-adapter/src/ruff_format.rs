@@ -18,9 +18,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::ruff::{
-    RuffRunStatus, TARGET_VERSION_ARG, absolutize, normalize_snapshot_path, snippet,
-};
+use crate::ruff::{RuffRunStatus, absolutize, normalize_snapshot_path, snippet};
 
 const REFORMAT_PREFIX: &str = "Would reformat: ";
 
@@ -85,8 +83,9 @@ pub(crate) fn failed_format_run(
 /// `targets` (relative to `snapshot_root`). The argv carries the
 /// absolute snapshot paths directly; `--check` keeps the run
 /// read-only.
-/// The one trusted read-only Ruff format argv: `--check`, `--isolated`,
-/// `--no-cache`, and absolute snapshot paths after `--`.
+/// The one trusted read-only Ruff format argv:
+/// [`crate::bounded::RUFF_FORMAT_TRUSTED_ARGV_FLAGS`] followed by absolute
+/// snapshot paths after `--`.
 pub(crate) fn format_command(
     executable: &Path,
     snapshot_root: &Path,
@@ -96,15 +95,7 @@ pub(crate) fn format_command(
     let argv_paths: Vec<PathBuf> = targets.iter().map(|target| root.join(target)).collect();
     let mut command = Command::new(executable);
     command
-        .args([
-            "format",
-            "--check",
-            "--isolated",
-            "--no-cache",
-            "--target-version",
-            TARGET_VERSION_ARG,
-            "--",
-        ])
+        .args(crate::bounded::RUFF_FORMAT_TRUSTED_ARGV_FLAGS)
         .args(&argv_paths)
         .stdin(Stdio::null());
     command
@@ -613,6 +604,20 @@ mod tests {
         assert_eq!(
             fs::read_to_string(snapshot.root.join(&target)).unwrap(),
             "VALUE=2\n"
+        );
+    }
+
+    #[test]
+    fn format_command_uses_shared_trusted_argv_flags() {
+        let command = format_command(
+            Path::new("ruff"),
+            Path::new("snapshot"),
+            &[PathBuf::from("pkg/provider.py")],
+        );
+        let args: Vec<_> = command.get_args().collect();
+        assert_eq!(
+            &args[..crate::bounded::RUFF_FORMAT_TRUSTED_ARGV_FLAGS.len()],
+            crate::bounded::RUFF_FORMAT_TRUSTED_ARGV_FLAGS
         );
     }
 

@@ -362,9 +362,11 @@ pub(super) fn publish(
     producer: &ProducerBinding,
     observation: &NativeObservation,
 ) -> PublishOutcome {
+    let lookup_index = identity.pre_invocation_index();
     crate::planning::run_store::publish(PublishRequest {
         roots: &store.roots,
         identity,
+        lookup_index: &lookup_index,
         producer,
         observation,
         limits: store.limits,

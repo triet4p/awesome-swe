@@ -8,16 +8,16 @@
 //! `<state_root>/records/v1/<64-hex>.json`); it never removes foreign files,
 //! receipt records, artifacts, or candidate content.
 //!
-//! Backend: one immutable JSON record file per T01 lookup hash under
+//! Backend: one immutable JSON record file per typed identity lookup hash under
 //! `records/v1`, published with temp-file + `sync_all` + atomic rename. A
 //! corrupt, foreign, locked, read-only, or over-quota store always degrades to
 //! a miss so cold verification can proceed; no failure here is propagated as
-//! an error that blocks the cold path. Every lookup re-verifies the T01
+//! an error that blocks the cold path. Every lookup re-verifies the
 //! canonical typed identity and the caller's trusted producer/policy binding;
 //! a matching file or record digest alone never proves producer or discharge.
 //!
 //! Wire schema version 1 stores only allowlisted metadata (schema version,
-//! T01 identity canonical encoding and lookup hash, original-run reference,
+//! typed identity canonical encoding and lookup hash, original-run reference,
 //! producer/policy binding, and outcome counters). Raw argv, stdout/stderr,
 //! config, env, output, absolute user paths, and secrets have no field.
 
@@ -29,6 +29,8 @@ mod tests;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::planning::native::{
@@ -43,7 +45,21 @@ use record::{
 use roots::{canonical_root, is_direct_child_of, validate_roots};
 
 /// Wire schema version of one committed store record.
-pub const RUN_STORE_SCHEMA_VERSION: u32 = 1;
+pub const RUN_STORE_SCHEMA_VERSION: u32 = 2;
+
+const MAX_SAFE_FINDINGS: usize = 128;
+
+/// Redacted finding descriptor: rule, severity, relative path, and location
+/// only. Never carries raw diagnostic text, argv, env, or absolute paths.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SafeFinding {
+    pub rule_id: Option<String>,
+    pub severity: String,
+    pub path: String,
+    pub line: u32,
+    pub column: u32,
+}
 
 const RECORDS_DIR: &str = "records/v1";
 const TEMP_DIR: &str = "tmp";
@@ -92,7 +108,7 @@ pub struct ProducerBinding {
     pub original_run_ref: String,
 }
 
-/// Allowlisted outcome metadata; never raw findings, argv, env, or output.
+/// Allowlisted outcome metadata; never raw diagnostic text, argv, env, or output.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AllowedOutcome {
     pub tool: NativeTool,
@@ -102,6 +118,7 @@ pub struct AllowedOutcome {
     pub blocker_count: usize,
     pub covered_targets: Vec<String>,
     pub observed_version: String,
+    pub findings: Vec<SafeFinding>,
 }
 
 impl AllowedOutcome {
@@ -118,8 +135,28 @@ impl AllowedOutcome {
         {
             return None;
         }
-        let blocker_count = observation
+        if observation.findings.len() > MAX_SAFE_FINDINGS {
+            return None;
+        }
+        let findings: Vec<SafeFinding> = observation
             .findings
+            .iter()
+            .map(|finding| SafeFinding {
+                rule_id: finding.rule_id.clone(),
+                severity: finding.severity.clone(),
+                path: finding.path.clone(),
+                line: finding.line,
+                column: finding.column,
+            })
+            .collect();
+        if !findings.iter().all(|finding| {
+            finding.rule_id.as_deref().is_none_or(is_safe_token)
+                && is_safe_token(&finding.severity)
+                && is_safe_relative(&finding.path)
+        }) {
+            return None;
+        }
+        let blocker_count = findings
             .iter()
             .filter(|finding| finding.severity.eq_ignore_ascii_case("error"))
             .count();
@@ -127,10 +164,11 @@ impl AllowedOutcome {
             tool: observation.tool,
             status: observation.status,
             native_coverage: observation.native_coverage,
-            finding_count: observation.findings.len(),
+            finding_count: findings.len(),
             blocker_count,
             covered_targets: observation.requested_actual.accepted.clone(),
             observed_version: observed_version.to_string(),
+            findings,
         })
     }
 }
@@ -142,6 +180,7 @@ pub struct StoredRunRecord {
     pub identity_version: u32,
     pub identity_canonical: String,
     pub identity_lookup_hash: String,
+    pub lookup_index: String,
     pub producer: ProducerBinding,
     pub outcome: AllowedOutcome,
     pub record_digest: String,
@@ -179,6 +218,7 @@ impl PublishOutcome {
 pub struct PublishRequest<'a> {
     pub roots: &'a StoreRoots,
     pub identity: &'a RunIdentity,
+    pub lookup_index: &'a str,
     pub producer: &'a ProducerBinding,
     pub observation: &'a NativeObservation,
     pub limits: StoreLimits,
@@ -291,7 +331,12 @@ pub fn publish(request: PublishRequest<'_>) -> PublishOutcome {
     let Some(outcome) = AllowedOutcome::from_observation(request.observation) else {
         return PublishOutcome::Skipped(PublishSkipReason::InvalidOutcome);
     };
-    let Some(envelope) = build_envelope(request.identity, request.producer, &outcome) else {
+    let Some(envelope) = build_envelope(
+        request.identity,
+        request.lookup_index,
+        request.producer,
+        &outcome,
+    ) else {
         return PublishOutcome::Skipped(PublishSkipReason::InvalidOutcome);
     };
     let Some(bytes) = encode_envelope(&envelope) else {
@@ -348,6 +393,62 @@ pub fn publish(request: PublishRequest<'_>) -> PublishOutcome {
         Some(record) => PublishOutcome::Stored(Box::new(record)),
         None => PublishOutcome::Skipped(PublishSkipReason::InvalidOutcome),
     }
+}
+
+/// Look up a completed record by its pre-invocation index, accepting only a
+/// record for which `verify` confirms exact typed identity equivalence against
+/// the current request and the record's own stored outcome. The index is a
+/// candidate selector, never sufficient by itself.
+pub fn lookup_by_index(
+    roots: &StoreRoots,
+    lookup_index: &str,
+    producer: &ProducerBinding,
+    limits: StoreLimits,
+    verify: impl Fn(&StoredRunRecord) -> bool,
+) -> Option<StoredRunRecord> {
+    let Ok(canonical_state_root) = validate_roots(roots) else {
+        return None;
+    };
+    if !record::is_hex_digest(lookup_index) || !validate_producer(producer) {
+        return None;
+    }
+    let dir = records_dir(&canonical_state_root);
+    let canonical_dir = canonical_root(&dir)?;
+    let (count, bytes) = inventory(&canonical_state_root);
+    if count > limits.max_records || bytes > limits.max_state_bytes {
+        return None;
+    }
+    let Ok(entries) = fs::read_dir(&canonical_dir) else {
+        return None;
+    };
+    for entry in entries.take(limits.max_records + 1).flatten() {
+        let path = entry.path();
+        if !is_direct_child_of(&path, &canonical_dir)
+            || path.extension().and_then(|ext| ext.to_str()) != Some("json")
+        {
+            continue;
+        }
+        let Ok(metadata) = fs::metadata(&path) else {
+            continue;
+        };
+        if metadata.len() > limits.max_record_bytes as u64 {
+            continue;
+        }
+        let Ok(content) = fs::read(&path) else {
+            continue;
+        };
+        let Some(record) = parse_and_verify(&content) else {
+            continue;
+        };
+        if record.lookup_index != lookup_index
+            || record.binding_digest != record::binding_digest(&record.identity_canonical, producer)
+            || !verify(&record)
+        {
+            continue;
+        }
+        return Some(record);
+    }
+    None
 }
 
 /// Look up one completed record. Returns `None` for untrusted roots, foreign
