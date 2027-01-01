@@ -1247,7 +1247,13 @@ see `fixtures/planner/runner-profile.example.json`). The launcher builds
 each Git fixture inside `-Scratch`, derives per-case runner grants from
 the frozen matrix, runs `plan` and an independent cold reference in
 separate cwds, and writes a per-row mismatch ledger. It needs no build
-tree, `cargo`, or `PATH` lookup; see `fixtures/planner/README.md`.
+tree, `cargo`, or `PATH` lookup; see `fixtures/planner/README.md`. From an
+extracted planner reference ZIP, pass the absolute path of its extracted
+`aw-swe.exe` as `-Binary` and a caller-owned `-RunnerSpec` profile as the
+test runner supply. All Git fixtures and evidence stay in `-Scratch`; the
+launcher never modifies a user repository, persists configuration, or
+changes `PATH`. Rollback is deleting `-Scratch` and the extraction
+directory, and omitting `--execute` to stop the execution shadow.
 
 **Stop and return to the old lane:** omit `--execute` to stop the
 execution shadow and keep read-only plan formation. `preview`,

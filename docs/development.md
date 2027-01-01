@@ -118,6 +118,21 @@ Windows x64 binary. It does not include `install.ps1`, change the stable
 package, or publish anything. Reference packaging requires a clean
 tracked tree and does not accept `--allow-dirty`.
 
+The separate planner opt-in path is:
+
+```powershell
+cargo xtask release-package --planner-reference --output <dir>
+```
+
+It writes `aw-swe-reference-2.0.0-alpha.5-windows-x64.zip` and its
+`.sha256` sidecar to the output directory (default
+`target/release-package`). The ZIP carries the source-built `aw-swe.exe`,
+generated catalog lock, `schema/plan-v1.schema.json`, planner guide and
+report reference, and the canonical `fixtures/planner/` replay inputs and
+launcher. It does not include `install.ps1`, change the stable or earlier
+reference packages, or publish anything. Reference packaging requires a
+clean tracked tree and does not accept `--allow-dirty`.
+
 `cargo xtask release-check pilot` runs the pilot suite. It builds
 `aw-swe` from this checkout, creates real commits in a scratch
 repository from the tracked `fixtures/SUP-001/` cases, runs
