@@ -188,12 +188,28 @@ scope/candidate references are emitted as filtered status metadata.
 - **Packaged/extracted:** the verified alpha.3 files exist in the selected
   pilot directory. Nothing was put on `PATH`, installed globally, or added to
   the default OMP profile.
-- **Loaded:** stderr contains `extension_loaded` after OMP starts with the
-  explicit `--extension` argument. This says nothing about binary reachability.
+- **Loaded:** stderr contains `extension_loaded` and the `session_capability`
+  record reports `loaded: "loaded"` after OMP starts with the explicit
+  `--extension` argument and extension handlers register through the runtime
+  `on` function. A missing `on` function emits `capability_incomplete` with
+  `reason: "extension_api_missing"` (or `extension_registration_failed` when
+  every handler registration throws) and keeps `loaded: "not_loaded"`. Loading
+  says nothing about binary reachability or readiness.
 - **Observer path ready for a probe:** a `batch_result` with `outcome: "ok"`
   confirms one batch was freshly reconciled with no reported conflict. There is
   no separate `engine_ready` event in this version; `capability_incomplete`, an
   unavailable `batch_result`, or an unknown outcome is not ready evidence.
+  The `session_capability` record tracks this per repo/session/view key
+  (`repo_key` is the trusted-root fingerprint, `session_id` the observed
+  identity, `view: "worktree"`): `handshake` is `compatible`, `incompatible`,
+  `unavailable`, or `unknown`, and `capabilities.observer_batch` is `ready`
+  only while the last handshake and batch were freshly reconciled without
+  conflicts for the active key. Session or root changes clear the key and
+  require a fresh probe; engine loss, a protocol-incompatible response, a
+  non-fresh reconciliation, or shutdown makes it not ready with the observed
+  reason. `capabilities.planner` is always `not_ready`
+  (`planner_capability_unavailable`): an observer batch acknowledgement is
+  never planner readiness.
   A successful `batch_result` also carries filtered Git view metadata from the
   observer batch output: `head_oid` (HEAD commit), `index_oid` (hash of the raw
   index bytes, not a tree OID), and `view`, `entry_count`, `entries_sha256` for
@@ -211,21 +227,52 @@ scope/candidate references are emitted as filtered status metadata.
   example loads without a caller source and emits no startup error. Neither
   case is binding-ready; `extension_loaded` and a successful batch do not
   substitute for caller-source readiness.
-- **Caller source write failed:** `caller_source_write_failed` means the
+ - **Caller source write failed:** `caller_source_write_failed` means the
   example could not safely persist or accept an OMP-observed runtime identity
   (for example, an I/O error, invalid ledger, conflict, or limit). Treat this
   as fail-closed and not binding-ready; investigate the caller source before
   trusting any subsequent binding.
+- **Session capability status:** each `session_capability` record (also
+  available from `ObserverHandle.capabilityState()`) reports `installed`
+  (`present`/`absent`/`unknown`), `loaded` (`loaded`/`not_loaded`), the engine
+  `handshake`, key fields, and per-capability `state`/`reason`. A running
+  extension cannot prove the full installed file inventory, so `installed`
+  defaults to `unknown`; a caller may supply a trusted observation through the
+  `installation` observer option, and an explicit `absent` keeps
+  `observer_batch` not ready. The surface capabilities are recognized from the
+  actual OMP runtime objects and fail closed: `prepare` is ready only after a
+  `before_agent_start` handler is observed for the active session; `identity`
+  requires observed `ctx.agent` and session identity; `ui_status`/`ui_notify`
+  require `hasUI: true` and the matching `ctx.ui` function; `command` requires
+  `registerCommand`; `next_turn` stays not ready while `sendMessage` exists but
+  next-turn delivery semantics are unverified (`next_turn_semantics_unverified`)
+  or missing (`next_turn_api_missing`); `stop`/`shutdown` require their hook
+  registration; `rpc` requires `ctx.mode === "rpc"`. Missing or unconfirmed
+  APIs are reported as not ready instead of being assumed.
+
+Observed on OMP `19.9.1` on Windows during source preflight (not a version
+pin): the extension API object exposed `on`, `registerCommand`, `sendMessage`,
+`sendUserMessage`, and an `events` bus; session contexts exposed `ctx.agent`
+(`kind`, `id`, `name`, `depth`, optional `parentId`),
+`ctx.sessionManager.getSessionId()`, `ctx.cwd`, `ctx.ui` (`setStatus`,
+`notify`, and other UI methods), `ctx.hasUI`, and `ctx.mode`. `--mode rpc`
+reported `mode: "rpc"` with `hasUI: false` under `--no-ui` and `hasUI: true`
+without it, while `-p` reported `mode: "print"` and `hasUI: false`.
+`before_agent_start`, `session_stop`, and `session_shutdown` handlers
+registered and fired in print mode; RPC mode fired `session_start` and
+`session_shutdown`. These names and semantics remain version-dependent and are
+checked fail-closed at runtime.
 
 The stderr trace contains filtered status metadata only. It never includes tool
 arguments/results, source or diff content, prompt/transcript messages, or
 secrets. `tool_intent` is intent, `tool_started` is a start signal, and
 `tool_result` is a result signal; none claims a file snapshot. Inspect
 `capability_incomplete`, `unobserved_intents`, `caller_*` dispositions,
-`batch_result`, and observer protocol summaries for missing identity, caller
-source, snapshot, or reconciliation evidence. Wait state and native snapshot
-capabilities remain unavailable in this adapter. Missing or ambiguous binding
-stays unknown/degraded; no synthetic work or attempt is produced.
+`batch_result`, `session_capability`, and observer protocol summaries for
+missing identity, caller source, snapshot, capability, or reconciliation
+evidence. Wait state and native snapshot capabilities remain unavailable in
+this adapter. Missing or ambiguous binding stays unknown/degraded; no synthetic
+work or attempt is produced.
 
 ## Optional Git signal and cleanup
 

@@ -607,6 +607,95 @@ describe("OMP observer adapter", () => {
     expect(JSON.stringify(batch)).not.toContain("undefined");
   });
 
+  it("reports installed, loaded, and per-session readiness without promoting observer ack", async () => {
+    const handlers = new Map<
+      OmpEventName,
+      (event: unknown, context: OmpContext) => void
+    >();
+    const reports: StatusRecord[] = [];
+    let root = "wt-root-a";
+    const handle = registerOmpObserver(
+      { on: (event, handler) => handlers.set(event, handler) },
+      {
+        environment: {
+          AW_SWE_OBSERVER_BINARY: `${testRoot}aw-swe-test`,
+          AW_SWE_OBSERVER_ROOT: testRoot,
+        },
+        installation: "present",
+        rootId: async () => root,
+        sendBatch: async (envelopes) => ({
+          ok: true,
+          summary: {
+            eventCount: envelopes.length,
+            freshlyReconciled: true,
+            conflictCount: 0,
+          },
+        }),
+        report: (record) => reports.push(record),
+      },
+    );
+    expect(handle.capabilityState()).toEqual(expect.objectContaining({
+      installed: "present",
+      loaded: "loaded",
+      handshake: "unknown",
+      capabilities: expect.objectContaining({
+        observer_batch: { state: "not_ready", reason: "session_inactive" },
+        planner: {
+          state: "not_ready",
+          reason: "planner_capability_unavailable",
+        },
+      }),
+    }));
+
+    fire(handlers, "session_start", { type: "session_start" });
+    expect(handle.capabilityState().capabilities.observer_batch.state).toBe(
+      "not_ready",
+    );
+    await handle.whenIdle();
+    const ready = handle.capabilityState();
+    expect(ready).toEqual(expect.objectContaining({
+      installed: "present",
+      loaded: "loaded",
+      handshake: "compatible",
+      repo_key: "wt-root-a",
+      session_id: "session-123",
+      view: "worktree",
+    }));
+    expect(ready.capabilities.observer_batch).toEqual({
+      state: "ready",
+      reason: "ready",
+    });
+    expect(ready.capabilities.planner).toEqual({
+      state: "not_ready",
+      reason: "planner_capability_unavailable",
+    });
+    expect(reports.some((record) =>
+      record.status === "session_capability" &&
+      record.handshake === "compatible"
+    )).toBe(true);
+
+    root = "wt-root-b";
+    fire(
+      handlers,
+      "session_switch",
+      { type: "session_switch" },
+      {
+        agent: { id: "main-agent", kind: "main" },
+        sessionManager: { getSessionId: () => "session-456" },
+      },
+    );
+    expect(handle.capabilityState().session_id).toBe("session-456");
+    expect(handle.capabilityState().capabilities.observer_batch.state).toBe(
+      "not_ready",
+    );
+    await handle.whenIdle();
+    expect(handle.capabilityState()).toEqual(expect.objectContaining({
+      repo_key: "wt-root-b",
+      session_id: "session-456",
+      handshake: "compatible",
+    }));
+  });
+
   it("applies caller-context handoff only after an earlier assignment read", async () => {
     const caller: RuntimeActorIdentity = {
       sessionId: "session-123",

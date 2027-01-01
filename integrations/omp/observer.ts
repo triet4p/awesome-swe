@@ -10,7 +10,6 @@ import {
 } from "./config";
 import {
   CallerBindingObserver,
-  callerEnvelopeFields,
   type CallerBindingRecord,
   type CallerBindingSourceObservation,
   type CallerBindingView,
@@ -22,17 +21,38 @@ import {
   toRuntimeActorIdentity,
 } from "./correlation";
 import {
+  asRecord,
+  classifyTool,
+  createEnvelope,
+  nonEmptyString,
+  type QueuedSignal,
+  resultKind,
+  rootIdentifier,
+  safeCounter,
+} from "./observation";
+import {
   extractViewEvidence,
-  type EventKind, MAX_BATCH_EVENTS,
-  OBSERVER_PROTOCOL,
+  MAX_BATCH_EVENTS,
   type ObservationEnvelope,
 } from "./protocol";
+import {
+  type CapabilityName,
+  type CapabilityReadiness,
+  type HandshakeState,
+  type InstallationState,
+  type LoadState,
+  type ObserverCapabilityTarget,
+  recordEngineObservation,
+  SessionCapabilities,
+  type SessionCapabilitySnapshot,
+} from "./session";
 
 export type OmpEventName =
   | "session_start"
   | "session_switch"
   | "session_stop"
   | "session_shutdown"
+  | "before_agent_start"
   | "turn_start"
   | "turn_end"
   | "tool_call"
@@ -40,7 +60,11 @@ export type OmpEventName =
   | "tool_execution_end"
   | "before_subagent_spawn";
 
-export type OmpContext = OmpIdentityContext;
+export type OmpContext = OmpIdentityContext & {
+  ui?: unknown;
+  hasUI?: unknown;
+  mode?: unknown;
+};
 
 export interface OmpExtensionApi {
   on(
@@ -65,6 +89,7 @@ export interface StatusRecord {
     | "session_shutdown_observed"
     | "spawn_intent_observed"
     | "caller_record"
+    | "session_capability"
     | "hook_unavailable";
   tool_class?: "edit" | "write" | "shell" | "other";
   outcome?: "ok" | "unavailable" | "error" | "unknown";
@@ -96,11 +121,18 @@ export interface StatusRecord {
   boundary_id?: string;
   scope_ref?: string;
   candidate_ref?: string;
+  installed?: InstallationState;
+  loaded?: LoadState;
+  load_reason?: string;
+  handshake?: HandshakeState;
+  repo_key?: string;
+  capabilities?: Record<CapabilityName, CapabilityReadiness>;
 }
 
 export interface ObserverOptions {
   callerSource?: CallerRecordSource;
   environment?: Record<string, string | undefined>;
+  installation?: InstallationState;
   sendBatch?: (
     envelopes: readonly ObservationEnvelope[],
   ) => Promise<BatchOutcome>;
@@ -110,27 +142,14 @@ export interface ObserverOptions {
 
 export interface ObserverHandle {
   whenIdle(): Promise<void>;
+  capabilityState(): SessionCapabilitySnapshot;
 }
 
 interface PendingTool {
   toolClass: StatusRecord["tool_class"];
 }
 
-interface QueuedSignal {
-  kind: EventKind;
-  generation: number;
-  reason: "tool_result" | "tool_result_unobserved";
-  callerBinding?: CallerBindingView;
-}
-
 const MAX_PENDING_TOOLS = MAX_BATCH_EVENTS;
-const PRODUCER = "aw-swe-omp-observer";
-const LIMITATIONS = [
-  "caller_binding_unavailable",
-  "native_snapshot_unavailable",
-  "tool_result_not_encoded",
-  "wait_state_unavailable",
-];
 
 export function registerOmpObserver(
   api: OmpExtensionApi,
@@ -143,6 +162,12 @@ export function registerOmpObserver(
   const sendBatch = options.sendBatch ?? client?.send.bind(client);
   const report = options.report ?? defaultReport;
   const makeRootId = options.rootId ?? rootIdentifier;
+  const capabilities = new SessionCapabilities({
+    installation: options.installation,
+  });
+  capabilities.setConfig(configResult.ok ? undefined : configResult.reason);
+  const canRegister = typeof asRecord(api)?.on === "function";
+  const registeredHooks = new Set<OmpEventName>();
 
   let identity: OmpSessionIdentity | undefined;
   let activeCallerBinding: CallerBindingView | undefined;
@@ -195,7 +220,6 @@ export function registerOmpObserver(
     },
   );
 
-  report({ status: "extension_loaded" });
   if (!configResult.ok) {
     report({
       status: "capability_incomplete",
@@ -204,11 +228,16 @@ export function registerOmpObserver(
     });
   }
 
+  function reportCapability(): void {
+    report({ status: "session_capability", ...capabilities.snapshot() });
+  }
+
   function schedule(
     send: () => Promise<BatchOutcome>,
     eventCount: number,
     batchIdentity?: OmpSessionIdentity,
     callerBoundEventCount = 0,
+    capabilityTarget?: ObserverCapabilityTarget,
   ): void {
     const batchContext = batchIdentity
       ? {
@@ -223,6 +252,9 @@ export function registerOmpObserver(
     tail = tail
       .then(async () => {
         const outcome = await send();
+        if (capabilityTarget) {
+          await recordEngineObservation(capabilities, capabilityTarget, outcome);
+        }
         const viewEvidence = outcome.ok ? extractViewEvidence(outcome.summary) : {};
         report({
           status: outcome.ok ? "batch_result" : "capability_incomplete",
@@ -241,8 +273,17 @@ export function registerOmpObserver(
           ...viewEvidence,
           reason: outcome.ok ? undefined : outcome.reason,
         });
+        if (capabilityTarget) reportCapability();
       })
       .catch(() => {
+        if (
+          capabilityTarget &&
+          capabilities.activationId() === capabilityTarget.activation &&
+          capabilities.recordEngineFailure(
+            capabilityTarget.identity.sessionId,
+            "adapter_error",
+          )
+        ) reportCapability();
         report({
           status: "capability_incomplete",
           outcome: "error",
@@ -255,8 +296,12 @@ export function registerOmpObserver(
   }
 
   function scheduleProbe(): void {
-    if (!config || !sendBatch) return;
-    schedule(() => sendBatch([]), 0);
+    if (!config || !sendBatch || !identity || !rootIdPromise) return;
+    schedule(() => sendBatch([]), 0, undefined, 0, {
+      identity,
+      rootIdPromise,
+      activation: capabilities.activationId(),
+    });
   }
 
   function syncCallerRecords(context: OmpContext): void {
@@ -308,11 +353,13 @@ export function registerOmpObserver(
       queuedSignals = [];
       queuedOverflow = 0;
       activeTurn = undefined;
+      capabilities.activate(undefined, context, api, registeredHooks);
       report({
         status: "capability_incomplete",
         outcome: "unavailable",
         reason: "omp_identity_unavailable",
       });
+      reportCapability();
       return;
     }
     if (identity && !sameIdentity(identity, next)) {
@@ -340,6 +387,7 @@ export function registerOmpObserver(
     }
     identity = next;
     syncCallerRecords(context);
+    capabilities.activate(next, context, api, registeredHooks);
     rootIdPromise = config
       ? makeRootId(config.root).catch(() => undefined)
       : undefined;
@@ -354,6 +402,7 @@ export function registerOmpObserver(
       parent_id: next.parentId,
     });
     scheduleProbe();
+    reportCapability();
   }
 
   function onToolCall(event: unknown, context: OmpContext): void {
@@ -583,7 +632,11 @@ export function registerOmpObserver(
     signals.reduce(
       (count, signal) => count + (signal.callerBinding ? 1 : 0),
       0,
-    ));
+    ), {
+      identity: capturedIdentity,
+      rootIdPromise: capturedRootId,
+      activation: capabilities.activationId(),
+    });
   }
 
   function observeStop(
@@ -604,14 +657,20 @@ export function registerOmpObserver(
     pendingOverflow = 0;
     if (queuedSignals.length > 0 || queuedOverflow > 0) flushQueued();
     report({ status, outcome: "ok" });
+    if (status === "session_shutdown_observed") {
+      capabilities.deactivate("session_shutdown");
+      reportCapability();
+    }
   }
 
   function register(
     event: OmpEventName,
     handler: (event: unknown, context: OmpContext) => void,
   ): void {
+    if (!canRegister) return;
     try {
       api.on(event, handler);
+      registeredHooks.add(event);
     } catch {
       report({
         status: "hook_unavailable",
@@ -629,6 +688,13 @@ export function registerOmpObserver(
     "session_switch",
     (_event, context) => activateSession(context, "session_switched"),
   );
+  register("before_agent_start", (_event, context) => {
+    const observed = readOmpSessionIdentity(context);
+    if (!observed || !matchesCurrentIdentity(context, identity)) return;
+    if (capabilities.markPrepareObserved(observed.sessionId)) {
+      reportCapability();
+    }
+  });
   register("turn_start", (event, context) => {
     if (!matchesCurrentIdentity(context, identity)) {
       report({
@@ -676,7 +742,30 @@ export function registerOmpObserver(
     }
   });
 
-  return { whenIdle: () => tail };
+  if (!canRegister) {
+    capabilities.markLoadFailed("extension_api_missing");
+    report({
+      status: "capability_incomplete",
+      outcome: "unavailable",
+      reason: "extension_api_missing",
+    });
+  } else if (registeredHooks.size === 0) {
+    capabilities.markLoadFailed("extension_registration_failed");
+    report({
+      status: "capability_incomplete",
+      outcome: "unavailable",
+      reason: "extension_registration_failed",
+    });
+  } else {
+    capabilities.markLoaded();
+    report({ status: "extension_loaded" });
+  }
+  reportCapability();
+
+  return {
+    whenIdle: () => tail,
+    capabilityState: () => capabilities.snapshot(),
+  };
 }
 
 function matchesCurrentIdentity(
@@ -691,107 +780,6 @@ function sameIdentity(left: OmpSessionIdentity, right: OmpSessionIdentity): bool
   return left.sessionId === right.sessionId && left.actorId === right.actorId &&
     left.actorKind === right.actorKind && left.actorName === right.actorName &&
     left.depth === right.depth && left.parentId === right.parentId;
-}
-
-function safeCounter(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-    ? value
-    : undefined;
-}
-
-function nonEmptyString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : undefined;
-}
-
-function classifyTool(name: string): StatusRecord["tool_class"] {
-  if (name === "edit" || name === "apply_patch") return "edit";
-  if (name === "write") return "write";
-  if (name === "bash") return "shell";
-  return "other";
-}
-
-function resultKind(toolName: string, isError: boolean): EventKind {
-  if (
-    !isError &&
-    (toolName === "edit" || toolName === "write" || toolName === "apply_patch")
-  ) {
-    return "files_changed";
-  }
-  if (!isError && toolName === "bash") return "worktree_changed";
-  return "reconcile_required";
-}
-
-function createEnvelope(
-  identity: OmpSessionIdentity,
-  worktreeId: string,
-  signal: QueuedSignal,
-  sequence: number,
-  batchSequence: number,
-): ObservationEnvelope {
-  const eventId = `evt-${identity.sessionId}-${sequence}`;
-  const batchId = `batch-${identity.sessionId}-${batchSequence}`;
-  return {
-    protocol: OBSERVER_PROTOCOL,
-    message_type: "observation",
-    request_id: batchId,
-    producer_id: PRODUCER,
-    capabilities: {
-      required: ["observer.events.v1"],
-      optional: [],
-      readiness: "degraded",
-      limitations: signal.callerBinding
-        ? LIMITATIONS.filter((reason) => reason !== "caller_binding_unavailable")
-        : LIMITATIONS,
-    },
-    context: {
-      context_id: identity.sessionId,
-      worktree: { worktree_id: worktreeId, view: "worktree" },
-    },
-    session: {
-      session_id: identity.sessionId,
-      actor: { actor_id: identity.actorId, role: identity.actorKind },
-    },
-    ...(signal.callerBinding
-      ? callerEnvelopeFields(identity, signal.callerBinding)
-      : {}),
-    delivery: {
-      delivery_id: `delivery-${identity.sessionId}-${sequence}`,
-      attempt: 1,
-    },
-    event: {
-      event_id: eventId,
-      sequence,
-      generation: signal.generation,
-      kind: signal.kind,
-      path_hints: [],
-      completeness: "missing",
-    },
-    snapshot: {
-      generation: signal.generation,
-      state: "missing",
-      unavailable_reason: signal.reason === "tool_result_unobserved"
-        ? "tool_result_unobserved"
-        : "native_snapshot_unavailable",
-    },
-  };
-}
-
-async function rootIdentifier(root: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(root),
-  );
-  const hex = Array.from(
-    new Uint8Array(digest),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
-  return `wt-${hex}`;
 }
 
 function defaultReport(record: StatusRecord): void {

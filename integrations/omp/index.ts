@@ -18,6 +18,17 @@ export type {
   OmpExtensionApi,
   StatusRecord,
 } from "./observer";
+export type {
+  CapabilityKey,
+  CapabilityName,
+  CapabilityReadiness,
+  CapabilityState,
+  CapabilityView,
+  HandshakeState,
+  InstallationState,
+  LoadState,
+  SessionCapabilitySnapshot,
+} from "./session";
 
 export default function ompObserverExtension(api: unknown): void {
   registerOmpObserver(api as OmpExtensionApi);
