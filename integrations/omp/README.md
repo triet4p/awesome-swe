@@ -274,6 +274,68 @@ evidence. Wait state and native snapshot capabilities remain unavailable in
 this adapter. Missing or ambiguous binding stays unknown/degraded; no synthetic
 work or attempt is produced.
 
+## Planner feedback projection
+
+`integrations/omp/feedback.ts` projects one engine plan or verification report
+into the minimal versioned `aw-swe-feedback/1` shape at the engine-to-adapter
+boundary. The input is an unmodified `aw-swe-plan/1` report (plan-only or cold
+`--execute`) or `aw-swe-plan-verification/1` report (opt-in
+`--verification-state`); `aw-swe-preview/1`, plan/verification schemas, and the
+observer wire are unchanged, and cold plan-only behavior still performs no
+state read or write.
+
+`projectFeedback(report, binding)` is pure: it consumes only the supplied JSON
+report and the caller's current candidate binding, reads no verification state
+directory, receipts, or candidate tree, and performs no recipient routing,
+message send, UI update, or guidance delivery. It rejects a report whose
+schema is not a supported plan/verification schema, whose candidate or actual
+base/head differs from the supplied binding (`binding_mismatch`), or whose
+structure/enums are malformed (`invalid_report`).
+
+The projected shape carries:
+
+- `schema: "aw-swe-feedback/1"` and `binding: {view, base_oid, head_oid}`
+  matching the caller's current view/candidate.
+- `consumer_needs_action`: true when any item or unassigned gap requires
+  attention. It is descriptive data only, never a gate, wake, or recipient
+  authority.
+- `items`: one row per obligation/action with `obligation_id`, `action_id`,
+  filtered `consumer` label (the plan's rule-defined consumer, not a routing
+  recipient), `consumer_needs_action`, `reason`, `source`
+  (`rule_id`/`version`/`locator`), `scope`, `requested`
+  (`action`/`lane`/`required`/`class`/`obligation_state`), `actual`
+  (`status`/`coverage`/`reason` or null when not measured), `origin`
+  (`ran`/`reused`/`joined`/`miss_gap` or null), `gap`
+  (`reason_code`/`scope`/`next_step` or null), and `next_step`.
+- `gaps`: plan gaps that did not attach to one item, so every planner gap is
+  preserved either on its item or in this list.
+
+Origin follows the engine report: a verification report supplies per-action
+provenance (matched by action or obligation id), while a cold report infers
+`ran` from executed rows and `miss_gap` for execution attempts that planned
+work but produced no measurement. Only the origin enum is projected; state
+paths, plan/grant ids, run references, identity/record digests, runner
+identity, finding payloads, and provenance `detail` are not copied. A plan
+without `--execute` projects gaps with no actual/origin. A missing grant leaves
+the planner gap intact, records `miss_gap` rather than a measurement, and never
+spawns a verifier.
+
+`guide` and `request_review` actions stay advisory delegated rows with no
+actual/origin and a next step of `review_guidance` or `review_proposal`; they
+are not converted to runs or delivered. Skipped and deferred actions do not
+ask the consumer to act. Gaps derived from execution must be explicit:
+`admission_gap` maps to `bind_required_runner_tool`, missing grant/permission
+to `grant_and_bind_execution_adapter`, incomplete required coverage to
+`resolve_required_incomplete` or `complete_required_coverage`, and measured
+blocking findings to `address_findings`.
+
+`bun test integrations/omp/tests/feedback-rust.integration.test.ts` needs an
+assigned binary and a caller Ruff executable: set `AW_SWE_FEEDBACK_BINARY`
+(absolute path, required), and optionally `AW_SWE_FEEDBACK_ROOT` (a Git
+fixture with `HEAD~1`/`HEAD`) and `AW_SWE_FEEDBACK_RUNNER` (absolute Ruff
+executable; otherwise resolved from `PATH`). Without `AW_SWE_FEEDBACK_ROOT` the
+test builds a disposable Git fixture under `.tmp/`.
+
 ## Optional Git signal and cleanup
 
 The package also contains the existing passive Git post-commit hook and

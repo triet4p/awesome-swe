@@ -29,6 +29,32 @@ export type {
   LoadState,
   SessionCapabilitySnapshot,
 } from "./session";
+export {
+  FEEDBACK_PLAN_SCHEMA,
+  FEEDBACK_PLAN_VERIFICATION_SCHEMA,
+  FEEDBACK_SCHEMA,
+  projectFeedback,
+  sameFeedbackBinding,
+} from "./feedback";
+export type {
+  FeedbackActionKind,
+  FeedbackActual,
+  FeedbackBinding,
+  FeedbackClass,
+  FeedbackCoverage,
+  FeedbackExecutionStatus,
+  FeedbackGap,
+  FeedbackInputSchema,
+  FeedbackItem,
+  FeedbackLane,
+  FeedbackObligationState,
+  FeedbackOrigin,
+  FeedbackProjection,
+  FeedbackProjectionResult,
+  FeedbackRejection,
+  FeedbackRequested,
+  FeedbackSource,
+} from "./feedback";
 
 export default function ompObserverExtension(api: unknown): void {
   registerOmpObserver(api as OmpExtensionApi);
